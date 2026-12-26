@@ -160,8 +160,7 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
         editObservation = nil
         libraryObservation = nil
         judging.stop()
-        detail.cancelPending()
-        guard window != nil else { return }
+        guard window != nil else { return show(nil) }
         editObservation = model.editRenders.observe { [weak self] photos in self?.editsShown(photos) }
         libraryObservation = model.library.observe { [weak self] diff in self?.libraryChanged(diff) }
         judging.start()
@@ -169,7 +168,7 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
             Tracker { [weak self] in
                 guard let self else { return }
                 let (selection, active) = (model.selection, model.photoSelection.active)
-                guard model.module == .library, model.libraryView == .loupe else { return }
+                guard model.module == .library, model.libraryView == .loupe else { return show(nil) }
                 show(Self.shownPhoto(selection, active: active, in: model.library))
             },
             Tracker { [weak self] in
@@ -295,6 +294,9 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
         guard let shown, photos.contains(shown), let item = item(shown) else { return }
         let edit = model.editRenders.shownEdit(for: item)
         if showsFullPhoto, edit == shownEdit {
+            if zoom == .fit, model.libraryJudging.magnification == nil {
+                zoomChanged()
+            }
             updateMark()
             return
         }
@@ -356,6 +358,13 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
             }
         } else {
             detail.cancelPending()
+            // Fit can use the preview again. Keep the rendered pixels on screen
+            // until a preview of the same edit is available.
+            if showsFullPhoto, let shown, let item = item(shown),
+               shownEdit == model.editRenders.shownEdit(for: item) {
+                detail.reset()
+                requestPreview(of: item)
+            }
         }
         layoutPhoto()
     }

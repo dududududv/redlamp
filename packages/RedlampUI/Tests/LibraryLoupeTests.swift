@@ -74,6 +74,27 @@ struct LibraryLoupeTests {
         }
     }
 
+    @Test func `fit replaces a full image and a hidden loupe drops its pixels`() async throws {
+        let fixture = ModuleFixture()
+        defer { fixture.cleanUp() }
+        fixture.engine.decodedThumbnail = { _, edge in ModuleFixture.image(edge > 2048 ? 2400 : 960) }
+        try await fixture.open(count: 1)
+        let loupe = fixture.showModules().content.library.loupe
+        let model = fixture.model
+        model.showLibrary(.loupe)
+        try await fixture.eventually { loupe.showsPreview }
+        model.setLoupeZoom(.actual)
+        try await fixture.eventually { loupe.showsFullPhoto && loupe.image?.width == 2400 }
+        model.setLoupeZoom(.fit)
+        try await fixture.eventually { !loupe.showsFullPhoto && loupe.image?.width == 960 }
+        model.setLoupeZoom(.actual)
+        try await fixture.eventually { loupe.showsFullPhoto }
+        model.showLibrary(.grid)
+        try await fixture.eventually { !loupe.showsFullPhoto && loupe.image == nil }
+        model.showLibrary(.loupe)
+        try await fixture.eventually { loupe.image != nil }
+    }
+
     @Test func `the Z key and a click zoom the loupe to 1:1 from the photo itself and fit it again`() async throws {
         let fixture = ModuleFixture()
         defer { fixture.cleanUp() }

@@ -75,7 +75,7 @@ public final class EditRenders {
     /// sessions stay cached in it, each taking about twice its pyramid. And how long it's kept with
     /// nothing to render.
     static let engineBudget = 256 << 20
-    static let engineIdle = Duration.seconds(10)
+    var engineIdle = Duration.seconds(10)
     /// Sidecars read in a job, jobs at once, and photos read but not yet rendered, at most, beyond
     /// those on screen and their neighbours.
     static let readBatch = 16
@@ -131,6 +131,7 @@ public final class EditRenders {
     var engine: (any EditingEngine)?
     var engineBytes = 0
     var idleRelease: Task<Void, Never>?
+    let fullPhotoSlots = FullPhotoSlots()
     /// When Develop last asked for a frame or got one, and whether a render's step is running.
     var developActive: ContinuousClock.Instant?
     var stepRunning = false

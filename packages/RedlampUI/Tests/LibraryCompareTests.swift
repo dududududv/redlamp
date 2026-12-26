@@ -254,6 +254,7 @@ struct LibraryCompareTests {
         model.perform(.toggleZoom)
         try await fixture.settle()
         #expect(select.zoom == .fit && candidate.zoom == .actual, "unlinked, Z reaches the active photo alone")
+        try await fixture.eventually { !select.showsFullPhoto && select.image != nil && candidate.showsFullPhoto }
         model.activateCompared(.candidate)
         try await fixture.settle()
         #expect(model.libraryViews.loupeZoom == .actual, "the toolbar's Fit and 1:1 show the active photo's zoom")
@@ -261,6 +262,11 @@ struct LibraryCompareTests {
         #expect(view.link.accessibilityPerformPress())
         try await fixture.settle()
         #expect(select.zoom == .actual && candidate.zoom == .actual, "linked again, both take the active one's")
+        try await fixture.eventually { select.showsFullPhoto && candidate.showsFullPhoto }
+        model.perform(.gridView)
+        try await fixture.eventually { select.image == nil && candidate.image == nil }
+        model.perform(.compareView)
+        try await fixture.eventually { select.image != nil && candidate.image != nil }
     }
 
     @Test func `a click on the candidate makes it active, and one on the active photo zooms where it lands`()

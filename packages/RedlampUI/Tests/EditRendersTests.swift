@@ -516,6 +516,28 @@ struct EditRendersTests {
         #expect(renders.known[PhotoAddress(url: fixture.photo(names[5]))] == nil, "what's left the source is forgotten")
     }
 
+    @Test func `a paused render releases its engine and resumes the same edit after export`() async throws {
+        let fixture = EditRenderFixture()
+        defer { fixture.cleanUp() }
+        try fixture.photos(["IMG_1.JPG", "IMG_2.JPG"])
+        try fixture.edit("IMG_2.JPG", exposure: 1)
+        try await fixture.open(running: false)
+        let model = try #require(fixture.model)
+        let renders = fixture.renders
+        try await fixture.eventually { renders.known.count == 1 }
+        model.exportStatus = "Exporting IMG_1.JPG…"
+        renders.engineIdle = .milliseconds(100)
+        renders.engine = fixture.engine
+        renders.isRunning = true
+        try await fixture.eventually { renders.engine == nil && renders.statistics.waits > 0 }
+        #expect(renders.engine == nil && renders.statistics.waits > 0)
+        #expect(fixture.engine.opened.withLock { $0.isEmpty })
+        model.exportStatus = nil
+        try await fixture.eventually { renders.statistics.rendered == 1 }
+        #expect(renders.statistics.rendered == 1 && renders.statistics.failed == 0)
+        #expect(fixture.engine.opened.withLock { $0 } == [fixture.photo("IMG_2.JPG")])
+    }
+
     @Test func `an open dialog or an export running holds the renders until it's done`() async throws {
         let fixture = EditRenderFixture()
         defer { fixture.cleanUp() }
@@ -863,8 +885,8 @@ struct LibraryResolutionTests {
         #expect(loupe.showsFullPhoto && loupe.image?.width == 3000)
         #expect(EditRenderFixture.isRender(loupe.image, exposure: -1))
         model.setLoupeZoom(.fit)
-        try await fixture.eventually { model.libraryViews.loupeZoom == .fit }
-        #expect(model.libraryViews.loupeZoom == .fit)
+        try await fixture.eventually { !loupe.showsFullPhoto && loupe.image?.width == 2048 }
+        #expect(model.libraryViews.loupeZoom == .fit && !loupe.showsFullPhoto && loupe.image?.width == 2048)
         #expect(loupe.shownEdit == darker && !loupe.showsUneditedPreview)
         #expect(EditRenderFixture.isRender(loupe.image, exposure: -1))
     }

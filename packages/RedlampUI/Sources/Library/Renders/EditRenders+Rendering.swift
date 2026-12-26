@@ -12,8 +12,7 @@ extension EditRenders {
         if engineBytes > Self.engineBudget {
             releaseEngine()
         }
-        guard isRunning, isWindowOpen, makeEngine != nil else { return }
-        guard let next = nextRender(focus) else {
+        guard isRunning, isWindowOpen, makeEngine != nil, let next = nextRender(focus) else {
             releaseEngineWhenIdle()
             return
         }
@@ -36,6 +35,8 @@ extension EditRenders {
             current = nil
             schedulePump()
         }
+        // Don't keep a sidecar's mask bitmaps open through a long export.
+        guard await mayGoOn(rendering: photo) else { return }
         let sidecars = library.sidecars
         let loaded = try? await scheduler.run(.background) {
             sidecars.store(for: url).load(for: url)?[edit: photo.version]?.recipe
@@ -49,7 +50,7 @@ extension EditRenders {
             }
             return
         }
-        guard await mayGoOn(rendering: photo), let engine = await workerEngine() else { return }
+        guard await mayGoOn(rendering: photo), let engine = await workerEngine(), !Task.isCancelled else { return }
         let opening = ContinuousClock.now
         stepRunning = true
         engine.expect(recipe.rawRevision, for: url)
@@ -144,6 +145,13 @@ extension EditRenders {
                WorkScheduler.isRelaxed() {
                 return true
             }
+            // A paused render still counts as current, so the normal idle timer
+            // won't fire. Drop its session and let the pump retry the same edit.
+            if engine != nil, .now - started >= engineIdle {
+                revisit(photo)
+                releaseEngine()
+                return false
+            }
             waited = true
             try? await Task.sleep(for: .milliseconds(50))
         }
@@ -174,8 +182,8 @@ extension EditRenders {
     /// Lets the engine go after `engineIdle` with nothing to render.
     private func releaseEngineWhenIdle() {
         guard engine != nil, idleRelease == nil else { return }
-        idleRelease = Task { [weak self] in
-            try? await Task.sleep(for: Self.engineIdle)
+        idleRelease = Task { [weak self, engineIdle] in
+            try? await Task.sleep(for: engineIdle)
             guard let self, !Task.isCancelled, current == nil else { return }
             idleRelease = nil
             releaseEngine()
@@ -193,6 +201,40 @@ extension EditRenders {
 
     nonisolated static func seconds(_ duration: Duration) -> Double {
         Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
+    }
+}
+
+/// Limit both full-size ImageIO reads and one-shot render engines. Compare
+/// needs two slots. A cancelled read holds its slot until it actually exits.
+@MainActor
+final class FullPhotoSlots {
+    private var available = 2
+    private var waiting: [(id: UUID, continuation: CheckedContinuation<Bool, Never>)] = []
+
+    func acquire() async -> Bool {
+        guard !Task.isCancelled else { return false }
+        if available > 0 {
+            available -= 1
+            return true
+        }
+        let id = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { waiting.append((id, $0)) }
+        } onCancel: {
+            Task { @MainActor in
+                if let index = self.waiting.firstIndex(where: { $0.id == id }) {
+                    self.waiting.remove(at: index).continuation.resume(returning: false)
+                }
+            }
+        }
+    }
+
+    func release() {
+        if waiting.isEmpty {
+            available += 1
+        } else {
+            waiting.removeFirst().continuation.resume(returning: true)
+        }
     }
 }
 
@@ -215,6 +257,9 @@ extension EditorModel {
         } else if !item.isLocal {
             return nil
         }
+        let slots = editRenders.fullPhotoSlots
+        guard await slots.acquire() else { return nil }
+        defer { slots.release() }
         guard !Task.isCancelled else { return nil }
         let scheduler = library.scheduler
         // A disk listing can discover the sidecar before its edit badge arrives.
@@ -241,10 +286,12 @@ extension EditorModel {
             if let size, CGFloat(decoded.width) < size.width || CGFloat(decoded.height) < size.height {
                 return nil
             }
-            return GridThumbnails.drawn(decoded, in: space)
+            return decoded
         }
+        guard !Task.isCancelled else { return nil }
         if let image = result ?? nil {
-            return LibraryFullPhoto(image: image, edit: nil)
+            let drawn = try? await scheduler.run(.onScreen) { GridThumbnails.drawn(image, in: space) }
+            return drawn.map { LibraryFullPhoto(image: $0, edit: nil) }
         }
         // Some RAW files contain only a small JPEG. Use the sensor render if available.
         guard SupportedFormats.isRaw(url), !Task.isCancelled else { return nil }
@@ -254,7 +301,7 @@ extension EditorModel {
     private func renderDetail(
         _ url: URL, recipe: EditRecipe, digest: EditDigest?, space: CGColorSpace?,
     ) async -> LibraryFullPhoto? {
-        guard let makeEngine = editRenders.makeEngine,
+        guard !Task.isCancelled, let makeEngine = editRenders.makeEngine,
               let worker = await Task.detached(priority: .userInitiated, operation: { makeEngine() }).value,
               !Task.isCancelled else { return nil }
         defer {

@@ -26,6 +26,10 @@ final class ComparePhotoView: NSView {
     }
 
     var onZoom: ((ComparePhotoView, LoupeZoom, CGPoint) -> Void)?
+    private var isShowing: Bool {
+        window != nil && model.module == .library && model.libraryView == (inSurvey ? .survey : .compare)
+    }
+
     private var usesLens: Bool {
         !inSurvey && model.libraryJudging.magnification != nil
     }
@@ -124,17 +128,19 @@ final class ComparePhotoView: NSView {
         judging.stop()
         magnifier?.cancel()
         magnifier = nil
-        detail.cancelPending()
-        guard window != nil else { return }
+        guard window != nil else { return discardPixels() }
         judging.start()
         magnifier = Tracker { [weak self] in
             guard let self else { return }
-            guard model.module == .library, model.libraryView == (inSurvey ? .survey : .compare),
-                  usesLens || zoom != .fit else {
-                detail.cancelPending()
-                return
+            guard isShowing else { return discardPixels() }
+            if image == nil {
+                requestImage()
             }
-            loadFullPhoto()
+            if usesLens || zoom != .fit {
+                loadFullPhoto()
+            } else {
+                fitPreview()
+            }
         }
     }
 
@@ -258,19 +264,24 @@ final class ComparePhotoView: NSView {
         if zoom != .fit {
             loadFullPhoto()
         } else if !usesLens {
-            detail.cancelPending()
-            // A survey may contain 64 photos. Release the last 1:1 image as
-            // focus moves, retaining only the active photo at full resolution.
-            if inSurvey, showsFullPhoto {
-                detail.reset()
-                pixelSize = nil
-                if let address, let item = model.comparedItem(address),
-                   let cached = images.cached(item, edge: wantedEdge) {
-                    setImage(cached, edge: wantedEdge, edit: images.edit(for: item))
-                }
-            }
+            fitPreview()
         }
         layoutPhoto()
+        requestImage()
+    }
+
+    /// Hidden views stay attached to the window. Keep the address and zoom,
+    /// but release the layer's full-size image and any work for it.
+    private func discardPixels() {
+        cancelLoads()
+        setImage(nil, edge: 0, edit: nil)
+    }
+
+    private func fitPreview() {
+        detail.cancelPending()
+        guard showsFullPhoto, let address, let item = model.comparedItem(address),
+              shownEdit == images.edit(for: item) else { return }
+        detail.reset()
         requestImage()
     }
 
@@ -278,6 +289,9 @@ final class ComparePhotoView: NSView {
     func refresh() {
         guard let address, let item = model.comparedItem(address) else { return }
         if showsFullPhoto, shownEdit == images.edit(for: item) {
+            if zoom == .fit, !usesLens {
+                fitPreview()
+            }
             updateOverlays()
             return
         }
@@ -295,7 +309,7 @@ final class ComparePhotoView: NSView {
 
     /// The image at the size the photo is shown, of the edit it's to show, unless it's on screen or asked for.
     private func requestImage() {
-        guard let photo = address, let item = model.comparedItem(photo), !showsFullPhoto, bounds.width > 1,
+        guard isShowing, let photo = address, let item = model.comparedItem(photo), !showsFullPhoto, bounds.width > 1,
               bounds.height > 1
         else { return }
         let edge = wantedEdge
@@ -318,7 +332,7 @@ final class ComparePhotoView: NSView {
     }
 
     private func loadFullPhoto() {
-        guard let address, let item = model.comparedItem(address) else { return }
+        guard isShowing, let address, let item = model.comparedItem(address) else { return }
         detail.start(item, model: model, size: pixelSize, space: window?.colorSpace?.cgColorSpace) { [weak self] full in
             guard let self else { return }
             cancelRequest()

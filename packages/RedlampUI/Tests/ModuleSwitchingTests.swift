@@ -136,6 +136,7 @@ struct ModuleSwitchingTests {
     @Test func `the subfolder setting and the photos' order carry across`() async throws {
         let fixture = ModuleFixture()
         defer { fixture.cleanUp() }
+        fixture.model.setIncludesSubfolders(false)
         try await fixture.open(count: 3, subfolder: 2)
         let model = fixture.model
         model.showModule(.library)
@@ -249,11 +250,20 @@ struct ModuleSwitchingTests {
         model.showModule(.library)
         try await fixture.settle()
         model.showModule(.develop)
+        // Establish a warm cache independently of the display scale and how many
+        // grid cells AppKit requests for the offscreen window.
+        for item in model.items {
+            _ = await model.thumbnailLoader.image(for: item)
+        }
         try await fixture.eventually { model.thumbnailLoader.cachedCount >= 40 }
         try await fixture.settle()
         let decoded = fixture.decoded.value
         let opened = fixture.engine.opened.withLock { $0.count }
-        let revision = model.library.revision
+        // Revision also counts late badge and row reads. Generation advances
+        // specifically when the folder is opened for listing.
+        try await fixture.eventually { !model.library.isListing }
+        let generation = model.library.generation
+        let order = model.items.map(\.address)
         for index in 0 ..< 200 {
             model.showModule(index.isMultiple(of: 2) ? .library : .develop)
             if index.isMultiple(of: 25) {
@@ -263,7 +273,8 @@ struct ModuleSwitchingTests {
         try await fixture.settle()
         #expect(fixture.engine.opened.withLock { $0.count } == opened, "a switch opened a photo")
         #expect(fixture.decoded.value == decoded, "a switch decoded a thumbnail")
-        #expect(model.library.revision == revision && !model.library.isListing, "a switch listed the folder")
+        #expect(model.library.generation == generation && !model.library.isListing, "a switch listed the folder")
+        #expect(model.items.map(\.address) == order)
         #expect(model.previews.cached(fixture.photos[0]) == nil, "a switch decoded a preview")
         #expect(modules.grid.reloads == 1)
     }

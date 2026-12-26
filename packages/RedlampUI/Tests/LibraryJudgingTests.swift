@@ -12,9 +12,9 @@ struct LibraryJudgingTests {
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appending(path: "tests/fixtures")
 
-    /// A sharp board of greys, 1200 by 800 at most: every photo's previews and the photo itself.
-    private nonisolated static func board(_ size: Int) -> CGImage? {
-        let (width, height) = (min(size, 1200), min(size, 1200) * 2 / 3)
+    /// A sharp board of greys, 1200 by 800 by default: every photo's previews and the photo itself.
+    private nonisolated static func board(_ size: Int, limit: Int = 1200) -> CGImage? {
+        let (width, height) = (min(size, limit), min(size, limit) * 2 / 3)
         guard let context = CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue,
@@ -226,6 +226,8 @@ struct LibraryJudgingTests {
         let modules = try await loupe(fixture, engine: engine)
         let model = fixture.model
         let loupe = modules.content.library.loupe
+        // At 1:1 the full photo must exceed the viewport even on a 2x display.
+        fixture.engine.decodedThumbnail = { _, size in Self.board(size, limit: 4096) }
         model.toggleSensorClipping()
         try await fixture.eventually { loupe.judging.marks != nil }
         model.perform(.toggleZoom)
