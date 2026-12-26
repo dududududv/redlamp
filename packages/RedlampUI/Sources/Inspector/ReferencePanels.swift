@@ -34,7 +34,20 @@ import SwiftUI
 }
 
 @_spi(Harness) public struct LensPanel: View {
+    @Environment(EditorModel.self) private var model
     public init() {}
+
+    static func shortLabel(_ id: ParameterID) -> String {
+        switch id {
+        case .defringePurpleAmount: String(localized: "Purple")
+        case .defringePurpleHueLow: String(localized: "Purple low")
+        case .defringePurpleHueHigh: String(localized: "Purple high")
+        case .defringeGreenAmount: String(localized: "Green")
+        case .defringeGreenHueLow: String(localized: "Green low")
+        case .defringeGreenHueHigh: String(localized: "Green high")
+        default: id.spec.label
+        }
+    }
 
     static let defringe: [ParameterID] = [
         .defringePurpleAmount, .defringePurpleHueLow, .defringePurpleHueHigh, .defringeGreenAmount,
@@ -43,25 +56,21 @@ import SwiftUI
 
     public var body: some View {
         PanelSection(panel: .lens) {
-            ParameterToggle(
-                parameter: .lensRemoveChromaticAberration,
-                help: String(
-                    localized: "Realign red and blue fringes at edges, from the lens profile or measured from the photo",
-                ),
-            )
             ProfileCorrectionsToggle()
-            SubsectionHeader(
-                title: String(localized: "Profile"),
-                parameters: [.lensProfileDistortion, .lensProfileVignetting],
-            )
-            ControlRow(label: String(localized: "Setup")) { LensProfileSetupPicker() }
-            ControlRow(label: String(localized: "Make")) { LensProfilePicker(level: .make) }
-            ControlRow(label: String(localized: "Model")) { LensProfilePicker(level: .model) }
-            ControlRow(label: String(localized: "Profile")) { LensProfilePicker(level: .profile) }
-            ParameterSlider(parameter: .lensProfileDistortion)
-            ParameterSlider(parameter: .lensProfileVignetting)
+            if model.info?.isRaw == true, model.showsLensDetails {
+                ControlRow(label: String(localized: "Setup")) { LensProfileSetupPicker() }
+                ControlRow(label: String(localized: "Make")) { LensProfilePicker(level: .make) }
+                ControlRow(label: String(localized: "Model")) { LensProfilePicker(level: .model) }
+                ControlRow(label: String(localized: "Profile")) { LensProfilePicker(level: .profile) }
+            }
+            if ProfileCorrectionsToggle.applies(in: model) {
+                ForEach(ProfileCorrectionsToggle.amounts(in: model), id: \.self) { parameter in
+                    ParameterSlider(parameter: parameter, enabled: ProfileCorrectionsToggle.isOn(in: model))
+                }
+            }
+            ParameterToggle(parameter: .lensRemoveChromaticAberration, help: ProfileCorrectionsToggle.fringeHelp)
             SubsectionHeader(title: String(localized: "Defringe"), parameters: Self.defringe)
-            ForEach(Self.defringe, id: \.self) { ParameterSlider(parameter: $0) }
+            ForEach(Self.defringe, id: \.self) { ParameterSlider(parameter: $0, label: Self.shortLabel($0)) }
             SubsectionHeader(
                 title: String(localized: "Manual"),
                 parameters: [.lensDistortion, .lensVignetting, .lensVignettingMidpoint],
@@ -120,26 +129,67 @@ struct ProfileCorrectionsToggle: View {
         applies(in: model) && model.value(.lensProfile) > 0.5
     }
 
+    static let fringeHelp = String(
+        localized: "Realign red and blue fringes at edges, from the lens profile or measured from the photo",
+    )
+
+    static func amounts(in model: EditorModel) -> [ParameterID] {
+        guard applies(in: model), let lens = model.lensCorrection else { return [] }
+        var amounts: [ParameterID] = []
+        if !lens.distortion.isEmpty {
+            amounts.append(.lensProfileDistortion)
+        }
+        if !lens.vignetting.isEmpty {
+            amounts.append(.lensProfileVignetting)
+        }
+        return amounts
+    }
+
     var body: some View {
-        let lens = model.lensCorrection
-        let applies = Self.applies(in: model)
-        let issues = LensProfileIssues.current()
-        let notes = [LensPanelText.profile(lens), model.missingLensProfile, LensPanelText.issues(issues)]
-            .compactMap(\.self)
-        if notes.isEmpty {
-            toggle(lens, applies: applies)
-        } else {
-            VStack(alignment: .leading, spacing: 2) {
-                toggle(lens, applies: applies)
-                ForEach(notes, id: \.text) { note in
-                    Text(note.text)
-                        .font(Theme.captionFont)
-                        .foregroundStyle(Theme.secondaryLabel)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .help(note.help)
+        if let info = model.info {
+            let lens = model.lensCorrection
+            VStack(alignment: .leading, spacing: 6) {
+                Text(info.lens ?? lens?.profileName ?? String(localized: "Unknown lens"))
+                    .font(Theme.labelFont.weight(.medium))
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                let status = LensPanelText.status(
+                    info, lens: lens, enabled: Self.isOn(in: model) && model.isOn(.lens),
+                    loading: model.lensProfileOptions == nil,
+                )
+                HStack(spacing: 5) {
+                    LensSourceMenu(status: status)
+                        .help(info.recordedLensProfile ?? LensPanelText.help(lens, applies: Self.applies(in: model)))
+                    Spacer(minLength: 0)
+                    LensCompareButton()
+                }
+                if info.isRaw {
+                    if lens != nil {
+                        toggle(lens, applies: Self.applies(in: model))
+                    }
+                    if !(model.lensProfileOptions ?? []).isEmpty || model.lensProfileChoice != nil {
+                        Button { model.showsLensDetails.toggle() } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: model.showsLensDetails ? "chevron.down" : "chevron.right")
+                                    .font(.system(size: 9, weight: .medium)).frame(width: 11)
+                                Text(String(localized: "Choose profile manually"))
+                            }
+                            .font(Theme.labelFont)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("lens.manual")
+                    }
+                    let notes = [model.missingLensProfile, LensPanelText.issues(LensProfileIssues.current())]
+                    ForEach(notes.compactMap(\.self), id: \.text) { note in
+                        Text(note.text).font(Theme.captionFont).foregroundStyle(.secondary)
+                            .lineLimit(2).help(note.help)
+                    }
                 }
             }
+            .padding(.vertical, 4)
         }
     }
 
@@ -158,6 +208,21 @@ struct ProfileCorrectionsToggle: View {
 
 /// What the Lens panel says about the photo's lens correction and the user's lens profiles.
 enum LensPanelText {
+    static func status(_ info: ImageInfo, lens: LensCorrection?, enabled: Bool, loading: Bool) -> String {
+        guard info.isRaw else {
+            return info.recordedLensProfile == nil
+                ? String(localized: "Rendered image · Manual corrections only")
+                : String(localized: "XMP records lens corrections · Not reapplied")
+        }
+        guard let lens else {
+            return loading ? String(localized: "Looking for a profile…") : String(localized: "No profile applied")
+        }
+        let origin = lens.source == .profile ? (lens.profileFolder ?? .redlamp).shortName
+            : lens.source.name + " " + String(localized: "Embedded profile")
+        let state = enabled ? String(localized: "Applied") : String(localized: "Not applied")
+        return origin + " · " + state
+    }
+
     struct Note: Equatable {
         var text: String
         var help: String
@@ -524,16 +589,28 @@ struct InspectorFooter: View {
     @Environment(EditorModel.self) private var model
 
     var body: some View {
-        HStack {
-            Button(String(localized: "Previous")) { model.pasteFromPrevious() }
+        GlassEffectContainer(spacing: 8) {
+            HStack(spacing: 10) {
+                Button { model.pasteFromPrevious() } label: {
+                    Label(String(localized: "Previous"), systemImage: "arrow.left.square")
+                        .foregroundStyle(Theme.value)
+                        .frame(maxWidth: .infinity)
+                }
                 .disabled(model.previousSelection == nil || model.info == nil)
                 .help(String(localized: "Apply the previously viewed photo's settings (⌥⌘V)"))
-            Spacer()
-            Button(String(localized: "Reset")) { model.resetAll() }
+                Button { model.resetAll() } label: {
+                    Label(String(localized: "Reset"), systemImage: "arrow.counterclockwise")
+                        .foregroundStyle(Theme.value)
+                        .frame(maxWidth: .infinity)
+                }
                 .disabled(model.info == nil)
                 .help(String(localized: "Reset all settings (⇧⌘R)"))
+            }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.capsule)
+            .controlSize(.regular)
         }
-        .controlSize(.small)
-        .padding(10)
+        .padding(.horizontal, Metrics.panelCardMargin)
+        .padding(.vertical, 10)
     }
 }

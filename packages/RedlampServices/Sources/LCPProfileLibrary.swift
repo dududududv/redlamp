@@ -28,7 +28,14 @@ public final class LCPProfileLibrary: Sendable {
         Folder(url: defaultDirectory, kind: .redlamp),
         Folder(url: cameraRawUserDirectory, kind: .cameraRawUser),
         Folder(url: cameraRawDirectory, kind: .cameraRaw),
-    ])
+    ], useLocalProfiles: true)
+
+    private static let bundledProfiles: LCPProfileLibrary? = {
+        let folders = LensProfileFolder.lightroomDirectories.map { Folder(url: $0, kind: .lightroomClassic) }
+        return folders.isEmpty ? nil : LCPProfileLibrary(folders: folders)
+    }()
+
+    private let useLocalProfiles: Bool
 
     public static var defaultDirectory: URL {
         applicationSupport.appending(path: "Redlamp/Lens Profiles", directoryHint: .isDirectory)
@@ -98,7 +105,8 @@ public final class LCPProfileLibrary: Sendable {
         folders.first { $0.kind == .redlamp }?.url ?? folders[0].url
     }
 
-    public init(folders: [Folder]) {
+    public init(folders: [Folder], useLocalProfiles: Bool = false) {
+        self.useLocalProfiles = useLocalProfiles
         precondition(!folders.isEmpty, "a library needs a folder")
         self.folders = folders
     }
@@ -169,7 +177,13 @@ public final class LCPProfileLibrary: Sendable {
     public func correction(
         named choice: LensProfileChoice, for info: ImageInfo, sensorSize: PixelSize, orientation: Int,
     ) -> LensCorrection? {
-        guard choice.namesProfile, let photo = PhotoIdentity(info, requiringLens: false) else { return nil }
+        guard info.isRaw, choice.namesProfile, let photo = PhotoIdentity(info, requiringLens: false) else { return nil }
+        if useLocalProfiles, choice.fileName?.hasPrefix("lensfun-") == true {
+            guard let match = LensfunDatabase.local.match(info), choice.fileName == match.option.fileName else {
+                return nil
+            }
+            return match.correction
+        }
         let order = folders.map(\.kind)
         let named = firstSubProfiles().filter { file in
             if let fileName = choice.fileName {
@@ -200,7 +214,10 @@ public final class LCPProfileLibrary: Sendable {
             }
             return correction
         }
-        return nil
+        guard useLocalProfiles, choice.setup == .custom else { return nil }
+        return Self.bundledProfiles?.correction(
+            named: choice, for: info, sensorSize: sensorSize, orientation: orientation,
+        )
     }
 
     /// The lens profiles a photographer can choose for a raw photo by hand (LNS-15): every folder's
@@ -209,9 +226,45 @@ public final class LCPProfileLibrary: Sendable {
     /// its own body, which can apply without being scaled. An edit names a profile by its file's
     /// name, so of files of one name only the first that can be used is listed, as it's the one used.
     public func options(for info: ImageInfo) -> [LensProfileOption] {
-        guard let photo = PhotoIdentity(info, requiringLens: false) else { return [] }
+        guard info.isRaw, let photo = PhotoIdentity(info, requiringLens: false) else { return [] }
         let order = folders.map(\.kind)
-        let usable = firstSubProfiles().sorted { a, b in
+        var usable = candidates(for: info, photo: photo)
+        if useLocalProfiles {
+            // Resolve in the background while populating the picker. The photograph's
+            // built-in correction remains the default until a photographer chooses another.
+            if let library = Self.bundledProfiles {
+                let matched = library.correction(for: info, sensorSize: info.pixelSize, orientation: 0)
+                let options = library.candidates(for: info, photo: photo)
+                for var option in options {
+                    if option.fileName == matched?.profileFileName {
+                        option.matchesPhoto = true
+                    }
+                    usable.append(option)
+                }
+            }
+            if var option = LensfunDatabase.local.match(info)?.option {
+                option.matchesPhoto = true
+                usable.append(option)
+            }
+        }
+        var seen = Set<String>()
+        return usable.filter { seen.insert($0.fileName.lowercased()).inserted }.sorted { a, b in
+            for (x, y) in [(a.make, b.make), (a.model, b.model), (a.name, b.name)] {
+                let order = x.localizedStandardCompare(y)
+                if order != .orderedSame {
+                    return order == .orderedAscending
+                }
+            }
+            let (folderA, folderB) = (order.firstIndex(of: a.folder) ?? 0, order.firstIndex(of: b.folder) ?? 0)
+            return folderA != folderB ? folderA < folderB : a.fileName < b.fileName
+        }
+    }
+
+    /// Gather in folder precedence order. Only sort by display name once, after
+    /// merging sources and dropping files shadowed by higher-priority folders.
+    private func candidates(for info: ImageInfo, photo: PhotoIdentity) -> [LensProfileOption] {
+        let order = folders.map(\.kind)
+        return firstSubProfiles().sorted { a, b in
             let (folderA, folderB) = (order.firstIndex(of: a.folder) ?? 0, order.firstIndex(of: b.folder) ?? 0)
             return folderA != folderB ? folderA < folderB : a.url.path < b.url.path
         }.compactMap { file -> LensProfileOption? in
@@ -227,17 +280,6 @@ public final class LCPProfileLibrary: Sendable {
                 make: model.split(separator: " ").first.map(String.init) ?? model, model: model,
                 name: first.profileName ?? model, fileName: fileName, folder: file.folder,
             )
-        }
-        var seen = Set<String>()
-        return usable.filter { seen.insert($0.fileName.lowercased()).inserted }.sorted { a, b in
-            for (x, y) in [(a.make, b.make), (a.model, b.model), (a.name, b.name)] {
-                let order = x.localizedStandardCompare(y)
-                if order != .orderedSame {
-                    return order == .orderedAscending
-                }
-            }
-            let (folderA, folderB) = (order.firstIndex(of: a.folder) ?? 0, order.firstIndex(of: b.folder) ?? 0)
-            return folderA != folderB ? folderA < folderB : a.fileName < b.fileName
         }
     }
 

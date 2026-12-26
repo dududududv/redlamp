@@ -25,27 +25,20 @@ import SwiftUI
     public static func lens(model: EditorModel) -> PanelSectionView {
         let rows = PanelRows(model: model)
         let manual: [ParameterID] = [.lensDistortion, .lensVignetting, .lensVignettingMidpoint]
-        let profile: [ParameterID] = [.lensProfileDistortion, .lensProfileVignetting]
         // In the panel's own stack SwiftUI leaves a point above the first checkbox (their
         // alignment insets) that a separately hosted one doesn't; the harness's Lens parity
         // scene checks it.
         return rows.panel(
             .lens,
             rows: [
-                rows.native(ParameterToggle(
-                    parameter: .lensRemoveChromaticAberration,
-                    help: String(
-                        localized: "Realign red and blue fringes at edges, from the lens profile or measured from the photo",
-                    ),
-                ).padding(.top, 1)),
                 rows.native(ProfileCorrectionsToggle()),
-                rows.header(String(localized: "Profile"), profile),
-                rows.controls(String(localized: "Setup"), LensProfileSetupPicker()),
-                rows.controls(String(localized: "Make"), LensProfilePicker(level: .make)),
-                rows.controls(String(localized: "Model"), LensProfilePicker(level: .model)),
-                rows.controls(String(localized: "Profile"), LensProfilePicker(level: .profile)),
-            ] + rows.sliders(profile) + [rows.header(String(localized: "Defringe"), LensPanel.defringe)] + rows
-                .sliders(LensPanel.defringe)
+                LensProfileRows(model: model),
+                rows.native(ParameterToggle(
+                    parameter: .lensRemoveChromaticAberration, help: ProfileCorrectionsToggle.fringeHelp,
+                ).padding(.top, 1)),
+            ] + [rows.header(String(localized: "Defringe"), LensPanel.defringe)] + LensPanel.defringe.map {
+                rows.slider($0, label: LensPanel.shortLabel($0))
+            }
                 + [rows.header(String(localized: "Manual"), manual)] + rows.sliders(manual),
         )
     }
@@ -107,5 +100,62 @@ import SwiftUI
             rows.header(String(localized: "Shadows"), [.calibrationShadowsTint]),
             rows.slider(.calibrationShadowsTint),
         ] + primaries.flatMap { title, parameters in [rows.header(title, parameters)] + rows.sliders(parameters) })
+    }
+}
+
+/// Keep the native sliders and shared value column, but only for corrections
+/// available on this photo. A JPEG has no profile amounts.
+@MainActor
+private final class LensProfileRows: ColumnView {
+    private let model: EditorModel
+    private var tracker: Tracker?
+    private let sliders: [(ParameterID, SliderRowView)]
+    private var parameters: [ParameterID]?
+    private var manual = false
+
+    init(model: EditorModel) {
+        self.model = model
+        // Include both rows in the card's initial measurement, even if the
+        // first photo is a JPEG. Preserve their value widths across visits.
+        let rows = PanelRows(model: model)
+        sliders = [ParameterID.lensProfileDistortion, .lensProfileVignetting].map { parameter in
+            (parameter, rows.slider(parameter, enabled: { ProfileCorrectionsToggle.isOn(in: model) }))
+        }
+        super.init(spacing: Metrics.panelRowSpacing)
+        refresh()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        tracker?.cancel()
+        tracker = window == nil ? nil : Tracker { [weak self] in self?.refresh() }
+    }
+
+    private func refresh() {
+        let next = ProfileCorrectionsToggle.amounts(in: model)
+        let showMenus = model.info?.isRaw == true && model.showsLensDetails
+        isHidden = next.isEmpty && !showMenus
+        guard parameters != next || manual != showMenus else { return }
+        parameters = next
+        manual = showMenus
+        let rows = PanelRows(model: model)
+        var controls: [NSView] = []
+        if manual {
+            let menus = [
+                rows.controls(String(localized: "Setup"), LensProfileSetupPicker()),
+                rows.controls(String(localized: "Make"), LensProfilePicker(level: .make)),
+                rows.controls(String(localized: "Model"), LensProfilePicker(level: .model)),
+                rows.controls(String(localized: "Profile"), LensProfilePicker(level: .profile)),
+            ]
+            for (key, view) in zip(["Setup", "Make", "Model", "Profile"], menus) {
+                view.setAccessibilityIdentifier("lens.manual." + key)
+                controls.append(view)
+            }
+        }
+        for (parameter, slider) in sliders {
+            slider.isHidden = !next.contains(parameter)
+            controls.append(slider)
+        }
+        setArrangedViews(controls)
     }
 }

@@ -78,6 +78,8 @@ public struct LensProfileOption: Codable, Sendable, Hashable {
     public var name: String
     public var fileName: String
     public var folder: LensProfileFolder
+    /// A local, sensor-compatible match, offered separately from the full manual list.
+    public var matchesPhoto: Bool?
 
     public init(make: String, model: String, name: String, fileName: String, folder: LensProfileFolder) {
         self.make = make

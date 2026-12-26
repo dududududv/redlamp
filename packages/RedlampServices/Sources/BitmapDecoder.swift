@@ -65,7 +65,7 @@ enum BitmapDecoder {
             ? PixelSize(width: height, height: width)
             : PixelSize(width: width, height: height)
 
-        let info = ImageInfo(
+        var info = ImageInfo(
             url: url,
             pixelSize: orientedSize,
             isRaw: false,
@@ -79,6 +79,7 @@ enum BitmapDecoder {
             focalLength: exif[kCGImagePropertyExifFocalLength] as? Double,
         )
 
+        info.recordedLensProfile = recordedLensProfile(in: source)
         return DecodedImage(
             width: width,
             height: height,
@@ -93,5 +94,17 @@ enum BitmapDecoder {
             baselineExposure: 0,
             info: info,
         )
+    }
+
+    static func recordedLensProfile(in source: CGImageSource) -> String? {
+        guard let metadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil) else { return nil }
+        func field(_ name: String) -> String? {
+            CGImageMetadataCopyStringValueWithPath(metadata, nil, "crs:\(name)" as CFString) as String?
+        }
+        guard let enabled = field("LensProfileEnable"), ["1", "true"].contains(enabled.lowercased()) else {
+            return nil
+        }
+        let label = field("LensProfileName") ?? field("LensProfileFilename") ?? "XMP"
+        return String(label.prefix(256))
     }
 }

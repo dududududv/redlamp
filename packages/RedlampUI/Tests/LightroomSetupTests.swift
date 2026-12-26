@@ -201,8 +201,9 @@ struct LightroomSetupTests {
             status: nil,
         )
         #expect(lines.count.isEmpty && lines.found.isEmpty && lines.place.hasPrefix("Work.lrcat · ") && lines.isProblem)
+        let size = ByteCountFormatter.string(fromByteCount: 4, countStyle: .file)
         #expect(lines
-            .detail == "The catalog Lightroom Classic last used: \(used.path), 4 bytes. It's read, never changed.")
+            .detail == "The catalog Lightroom Classic last used: \(used.path), \(size). It's read, never changed.")
         #expect(lines.state == "Lightroom Classic has Work.lrcat open: quit Lightroom, or choose a copy of the catalog")
         #expect(LightroomSetupScreen.catalogLines(nil, looking: false, contents: nil, status: nil).found
             == "No catalog found in Lightroom Classic's preferences or in Pictures › Lightroom")
@@ -323,6 +324,13 @@ struct LightroomSetupTests {
         try home.write("<lcp/>", to: locations.userCameraRaw.appending(path: "LensProfiles/My lens.lcp"))
         let found = LightroomSetup.find(locations)
         #expect(found.lensProfileCount == 4)
+        var bundled = locations
+        let resources = locations.home.appending(path: "Lightroom.app/Contents/Resources/LensProfiles/1.0")
+        try home.write("<lcp/>", to: resources.appending(path: "Sony/zoom.lcp"))
+        bundled.bundledLensProfiles = [resources]
+        let withBundle = LightroomSetup.find(bundled)
+        #expect(withBundle.lensProfileCount == 5)
+        #expect(withBundle.lensProfiles.last?.kind == .lightroomClassic)
         lines = LightroomSetupScreen.lensProfileLines(found)
         #expect(lines.found == "4 lens profiles: 2 in Camera Raw's lens profiles, 1 in your Camera Raw lens profiles "
             + "and 1 in your Lens Profiles folder")

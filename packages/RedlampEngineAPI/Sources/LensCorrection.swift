@@ -173,6 +173,20 @@ public enum LensProfileFolder: String, Codable, Sendable, CaseIterable {
     /// The lens profiles Lightroom Classic and Camera Raw install, in
     /// `/Library/Application Support/Adobe/CameraRaw/LensProfiles/1.0`.
     case cameraRaw
+    case lightroomClassic
+    case lensfun
+
+    /// The application bundle is a separate source from Camera Raw's shared folder.
+    /// Keep both sources read-only. Never change an existing unnamed match just because
+    /// Lightroom was installed after a photo was edited.
+    public static let lightroomDirectories: [URL] = {
+        let locations = [URL(fileURLWithPath: "/Applications"), URL.homeDirectory.appending(path: "Applications")]
+        return locations.flatMap { root in
+            ["Adobe Lightroom Classic/Adobe Lightroom Classic.app", "Adobe Lightroom Classic.app"].map {
+                root.appending(path: $0 + "/Contents/Resources/LensProfiles/1.0", directoryHint: .isDirectory)
+            }
+        }.filter { FileManager.default.fileExists(atPath: $0.path) }
+    }()
 
     /// The folder in a sentence: "a lens profile in …".
     public var name: String {
@@ -180,6 +194,8 @@ public enum LensProfileFolder: String, Codable, Sendable, CaseIterable {
         case .redlamp: String(localized: "your Lens Profiles folder")
         case .cameraRawUser: String(localized: "your Camera Raw lens profiles")
         case .cameraRaw: String(localized: "Camera Raw's lens profiles")
+        case .lightroomClassic: "Lightroom Classic"
+        case .lensfun: "Lensfun"
         }
     }
 
@@ -189,6 +205,8 @@ public enum LensProfileFolder: String, Codable, Sendable, CaseIterable {
         case .redlamp: "Redlamp"
         case .cameraRawUser: String(localized: "your Camera Raw")
         case .cameraRaw: "Camera Raw"
+        case .lightroomClassic: "Lightroom Classic"
+        case .lensfun: "Lensfun"
         }
     }
 }

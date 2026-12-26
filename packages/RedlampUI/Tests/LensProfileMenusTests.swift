@@ -21,6 +21,46 @@ struct LensProfileMenusTests {
         ),
     ]
 
+    @Test func `lens bypass is temporary and keeps other edits`() async throws {
+        let (model, cleanup) = try await openEditor()
+        defer { cleanup() }
+        let engine = try #require(model.engine as? StubEngine)
+        model.canvas.updateView(size: CGSize(width: 480, height: 320), backingScale: 1)
+        model.setValue(.exposure, 0.25)
+        model.setValue(.lensDistortion, 15)
+        let edit = model.recipe
+        let count = model.history.count
+        #expect(model.canPreviewLens)
+        model.previewWithoutLens = true
+        let preview = try #require(engine.lastRender?.recipe.rendered)
+        #expect(preview[.lensDistortion] == 0 && preview[.lensProfile] == 0)
+        #expect(preview[.exposure] == 0.25)
+        model.previewWithoutLens = false
+        #expect(engine.lastRender?.recipe[.lensDistortion] == 15)
+        #expect(model.recipe == edit && model.history.count == count)
+        model.showBefore = true
+        #expect(!model.canPreviewLens)
+    }
+
+    @Test func `a matched profile applies in one undo step`() async throws {
+        let (model, cleanup) = try await openEditor()
+        defer { cleanup() }
+        var option = Self.options[0]
+        option.folder = .lightroomClassic
+        option.matchesPhoto = true
+        model.lensProfileOptions = [option]
+        model.setValue(.lensProfile, 0)
+        model.setPanel(.lens, on: false)
+        let prior = model.recipe
+        let count = model.history.count
+        model.applyLensMatch(option)
+        #expect(model.isOn(.lens) && model.value(.lensProfile) == 1)
+        #expect(model.lensProfileChoice == option.choice)
+        #expect(model.history.count == count + 1)
+        model.undo()
+        #expect(model.recipe == prior)
+    }
+
     private func openEditor() async throws -> (EditorModel, () -> Void) {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

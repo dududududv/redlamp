@@ -653,6 +653,16 @@ public final class EditorModel {
     public var cameraProfileIssues: [String] = []
     /// The lens profiles on this Mac the open photo can be given by hand (LNS-15); nil until found.
     public internal(set) var lensProfileOptions: [LensProfileOption]?
+    public var showsLensDetails = false
+    /// A momentary canvas-only bypass. The saved recipe, export and history never see it.
+    var previewWithoutLens = false {
+        didSet {
+            if oldValue != previewWithoutLens {
+                requestRender()
+            }
+        }
+    }
+
     /// The People parts the engine can make for the open photo.
     var offeredPersonParts: Set<PersonPart> = []
     /// A model the chosen mask needs, waiting for the user to agree to download it.
@@ -1523,6 +1533,7 @@ public final class EditorModel {
         let unsaved = read.protection == nil ? failedSaves[opened.url]?.writes ?? [] : []
         let sidecar = Self.applying(unsaved, to: read.sidecar)
         unsavedSessions = Self.sessions(in: unsaved)
+        previewWithoutLens = false
         info = opened
         holdOriginal(of: opened.url)
         recordOpening(opened, edited: sidecar != nil)
@@ -1763,6 +1774,9 @@ public final class EditorModel {
             ? beforeRecipe.withGeometry(of: recipe)
             : (previewingEdit ?? previewingLook.map { applying($0, to: recipe) }
                 ?? previewingRecipe.map { previewEdit(for: $0) } ?? recipe)
+        if previewWithoutLens, !showBefore {
+            displayed.setPanel(.lens, on: false)
+        }
         // The crop tool shows the whole straightened frame, with the crop drawn over it.
         if activeTool == .crop {
             displayed.crop = .full

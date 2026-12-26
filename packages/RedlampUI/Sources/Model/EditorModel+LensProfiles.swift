@@ -15,6 +15,35 @@ public extension EditorModel {
         }
     }
 
+    internal var canPreviewLens: Bool {
+        guard info != nil, isOn(.lens), !showBefore else { return false }
+        if ProfileCorrectionsToggle.isOn(in: self), let lens = lensCorrection,
+           (!lens.distortion.isEmpty && value(.lensProfileDistortion) > 0)
+           || (!lens.vignetting.isEmpty && value(.lensProfileVignetting) > 0) {
+            return true
+        }
+        let manual: [ParameterID] = [
+            .lensRemoveChromaticAberration, .lensDistortion, .lensVignetting,
+            .defringePurpleAmount, .defringeGreenAmount,
+        ]
+        return manual.contains { value($0) != 0 }
+    }
+
+    internal var matchedLensProfiles: [LensProfileOption] {
+        (lensProfileOptions ?? []).filter { $0.matchesPhoto == true }
+    }
+
+    /// Explicitly accepting a local match is a single undoable step, even if the
+    /// previous profile was switched off. The engine always resolves one source.
+    internal func applyLensMatch(_ option: LensProfileOption) {
+        guard info?.isRaw == true, matchedLensProfiles.contains(option) else { return }
+        var next = recipe
+        next.lensProfileChoice = option.choice
+        next[.lensProfile] = 1
+        next.setPanel(.lens, on: true)
+        commit(next, .adjustment(.lensProfile), String(localized: "Lens Profile")) { _ in option.name }
+    }
+
     /// Finds the profiles the open photo can use, for the Lens Corrections panel's menus.
     internal func refreshLensProfileOptions() async {
         guard let info, let visit = currentVisit else { return }

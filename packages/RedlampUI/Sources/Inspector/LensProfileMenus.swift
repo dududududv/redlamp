@@ -115,3 +115,89 @@ struct LensProfilePicker: View {
         }
     }
 }
+
+/// Common matches are one click away. Keep the large maker/model list out of the
+/// inspector until requested, especially on Macs with thousands of Adobe profiles.
+struct LensSourceMenu: View {
+    @Environment(EditorModel.self) private var model
+    let status: String
+
+    var body: some View {
+        let matches = model.matchedLensProfiles
+        let current = model.lensCorrection?.profileFileName
+        let available = !matches.isEmpty && model.lensCorrection == nil
+        let caption = Text(available ? String(localized: "Choose matched profile") : status)
+            .font(Theme.captionFont)
+            .foregroundStyle(.secondary)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+        if matches.isEmpty {
+            caption
+        } else {
+            Menu {
+                Button(String(localized: "Default")) { model.setLensProfileSetup(.defaults) }
+                ForEach(matches, id: \.fileName) { option in
+                    Button {
+                        model.applyLensMatch(option)
+                    } label: {
+                        let title = option.folder.shortName + " · " + option.model
+                        if current == option.fileName {
+                            Label(title, systemImage: "checkmark")
+                        } else {
+                            Text(title)
+                        }
+                    }
+                    .accessibilityIdentifier("lens.match." + option.folder.rawValue)
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    caption
+                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .medium))
+                }
+                .contentShape(.rect)
+            }
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .accessibilityIdentifier("lens.source")
+        }
+    }
+}
+
+/// Holding the button bypasses this panel only. A keyboard/VoiceOver activation
+/// without a pointer gesture toggles the same preview.
+struct LensCompareButton: View {
+    @Environment(EditorModel.self) private var model
+    @GestureState private var held = false
+    var body: some View {
+        Text(model.previewWithoutLens ? String(localized: "Before correction") : String(localized: "Hold to compare"))
+            .font(Theme.captionFont)
+            .foregroundStyle(model.previewWithoutLens ? Theme.accent : Theme.label)
+            .padding(.horizontal, 7)
+            .frame(minWidth: 46, minHeight: 22)
+            .background(.primary.opacity(0.07), in: .capsule)
+            .contentShape(.rect)
+            .fixedSize()
+            .opacity(model.canPreviewLens ? 1 : 0.45)
+            .gesture(DragGesture(minimumDistance: 0).updating($held) { _, state, _ in state = true })
+            .onChange(of: held) { _, down in model.previewWithoutLens = down && model.canPreviewLens }
+            .onDisappear { model.previewWithoutLens = false }
+            .onChange(of: model.canPreviewLens) { _, available in
+                if !available {
+                    model.previewWithoutLens = false
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+                model.previewWithoutLens = false
+            }
+            .disabled(!model.canPreviewLens)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityIdentifier("lens.compare")
+            .accessibilityAction {
+                if model.canPreviewLens {
+                    model.previewWithoutLens.toggle()
+                }
+            }
+            .help(String(localized: "Hold to preview without lens corrections. Release to restore."))
+    }
+}

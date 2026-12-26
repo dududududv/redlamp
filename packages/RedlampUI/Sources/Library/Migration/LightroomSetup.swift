@@ -1,4 +1,5 @@
 import Foundation
+import RedlampEngineAPI
 import RedlampLibrary
 import RedlampRecipes
 import Synchronization
@@ -17,6 +18,7 @@ import Synchronization
         public var cameraRaw: URL
         /// Redlamp's Lens Profiles folder.
         public var lensProfiles: URL
+        var bundledLensProfiles: [URL] = []
         /// The files and folders chosen with Choose Camera Profiles….
         public var chosenCameraProfiles: [URL]
 
@@ -31,12 +33,14 @@ import Synchronization
         static func standard(chosenCameraProfiles: [URL]) -> Locations {
             let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
                 ?? URL(fileURLWithPath: NSTemporaryDirectory())
-            return Locations(
+            var locations = Locations(
                 home: FileManager.default.homeDirectoryForCurrentUser,
                 cameraRaw: URL(fileURLWithPath: "/Library/Application Support/Adobe/CameraRaw", isDirectory: true),
                 lensProfiles: support.appending(path: "Redlamp/Lens Profiles", directoryHint: .isDirectory),
                 chosenCameraProfiles: chosenCameraProfiles,
             )
+            locations.bundledLensProfiles = LensProfileFolder.lightroomDirectories
+            return locations
         }
 
         /// The photographer's Camera Raw folder: their presets and profiles in `Settings`, their camera profiles in
@@ -89,6 +93,7 @@ import Synchronization
         public enum Kind: Sendable, Equatable {
             /// Camera Raw's own folder, which Lightroom Classic and Camera Raw install.
             case cameraRaw
+            case lightroomClassic
             /// The photographer's Camera Raw folder.
             case userCameraRaw
             /// The files and folders chosen with Choose Camera Profiles….
@@ -156,7 +161,7 @@ import Synchronization
             (.cameraRaw, cameraRaw.appending(path: "LensProfiles/1.0", directoryHint: .isDirectory)),
             (.userCameraRaw, locations.userCameraRaw.appending(path: "LensProfiles", directoryHint: .isDirectory)),
             (.redlamp, locations.lensProfiles),
-        ]
+        ] + locations.bundledLensProfiles.map { (.lightroomClassic, $0) }
         let lensProfiles = lensFolders.map { kind, folder in
             let found = files(in: folder, extensions: ["lcp"])
             return Place(kind: kind, folder: folder, count: found.urls.count, isReadable: found.readable)

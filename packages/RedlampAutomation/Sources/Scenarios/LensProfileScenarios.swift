@@ -51,7 +51,10 @@
                 try app.open(other)
             }
             try app.open(working)
-            try app.main { $0.expandedPanels.insert(.lens) }
+            try app.main {
+                $0.expandedPanels.insert(.lens)
+                $0.showsLensDetails = true
+            }
             try app.wait("the photo's lens profiles found", timeout: 20) { model in
                 Set((model.lensProfileOptions ?? []).map(\.fileName)).isSuperset(of: ["Helios.lcp", "Batis.lcp"])
             }
@@ -99,33 +102,17 @@
         }
 
         /// Where a lens profile menu is, scrolled into view: its window and the middle of its picker.
-        /// The four menus are the Lens Corrections panel's rows before its Distortion slider, each a
-        /// `ControlRow`: its label, `Metrics.labelWidth` wide, then the picker after
-        /// `Metrics.rowSpacing`. macOS 27's SwiftUI draws the pickers with no AppKit control under
-        /// them to find them by, as the firmware model's are found.
         @MainActor static func lensProfileMenu(_ menu: String) throws -> (window: Int, point: NSPoint) {
-            let menus = ["Setup", "Make", "Model", "Profile"]
-            guard let offset = menus.firstIndex(of: menu), let window = Views.editorWindow,
-                  let panel = Views.shown("panel.lens", in: window)
+            guard let window = Views.editorWindow,
+                  let picker = Views.shown("lens.manual." + menu, in: window)
             else { throw ScenarioFailure("The Lens Corrections panel shows no \(menu) menu") }
-            let slider = Target.slider(.lensProfileDistortion).identifier
-            var view = Views.all(NSView.self, in: panel).first { $0.accessibilityIdentifier() == slider }
-            while let row = view {
-                if let column = row.superview as? ColumnView, let index = column.arrangedViews.firstIndex(of: row) {
-                    let position = index - menus.count + offset
-                    guard position >= 0 else { break }
-                    let picker = column.arrangedViews[position]
-                    picker.scrollToVisible(picker.bounds)
-                    window.contentView?.layoutSubtreeIfNeeded()
-                    let frame = picker.convert(picker.bounds, to: nil)
-                    return (
-                        window.windowNumber,
-                        NSPoint(x: frame.minX + Metrics.labelWidth + Metrics.rowSpacing + 16, y: frame.midY),
-                    )
-                }
-                view = row.superview
-            }
-            throw ScenarioFailure("The Lens Corrections panel's Distortion slider isn't in its column")
+            picker.scrollToVisible(picker.bounds)
+            window.contentView?.layoutSubtreeIfNeeded()
+            let frame = picker.convert(picker.bounds, to: nil)
+            return (
+                window.windowNumber,
+                NSPoint(x: frame.minX + Metrics.labelWidth + Metrics.rowSpacing + 16, y: frame.midY),
+            )
         }
     }
 #endif

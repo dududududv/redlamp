@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import RedlampEngineAPI
 import Testing
 @testable import RedlampServices
@@ -510,5 +511,86 @@ struct LCPProfileLibraryTests {
         #expect(corrected.source == .profile && corrected.correctsColorFringes && !corrected.vignetting.isEmpty)
         #expect(LensCorrectionReader.correction(for: sony, profiles: library) == sony.lensCorrection)
         #expect(sony.lensCorrection?.source == .sony)
+    }
+}
+
+struct LocalOpticsTests {
+    private static let photo = ImageInfo(
+        url: URL(fileURLWithPath: "/test.arw"), pixelSize: PixelSize(width: 6000, height: 4000),
+        isRaw: true, sensorDescription: "Synthetic", make: "SONY", model: "ILCE-6700",
+        lens: "E 70-350mm F4.5-6.3 G OSS", aperture: 5.6, focalLength: 150,
+    )
+
+    private func database(_ measurements: String, mount: String = "Sony E", copies: Int = 1) throws -> LensfunDatabase {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let lens = """
+        <lens><maker>Sony</maker><model>E 70-350mm f/4.5-6.3 G OSS</model>
+        <mount>\(mount)</mount><cropfactor>1.5</cropfactor>
+        <calibration>\(measurements)</calibration></lens>
+        """
+        let document = """
+        <lensdatabase version="2"><camera><maker>Sony</maker><model>ILCE-6700</model>
+        <model lang="en">Alpha 6700</model><mount>Sony E</mount><cropfactor>1.5</cropfactor></camera>
+        \(String(repeating: lens, count: copies))</lensdatabase>
+        """
+        try Data(document.utf8).write(to: folder.appending(path: "test.xml"))
+        return LensfunDatabase(directory: folder)
+    }
+
+    @Test func `lensfun interpolates in the calibration frame`() throws {
+        let db = try database("""
+        <distortion model="ptlens" focal="100" a="0" b="0.01" c="0"/>
+        <distortion model="ptlens" focal="200" a="0" b="0.03" c="0"/>
+        <tca model="poly3" focal="150" vr="1.001" vb="0.999"/>
+        <vignetting model="pa" focal="150" aperture="5.6" distance="1" k1="-0.4"/>
+        <vignetting model="pa" focal="150" aperture="5.6" distance="1000" k1="-0.2"/>
+        """)
+        let lens = try #require(db.match(Self.photo)?.correction)
+        #expect(lens.isValid && lens.profileFolder == .lensfun && lens.correctsColorFringes)
+        let corner = try #require(lens.distortion.last)
+        #expect(abs(corner.y - 1.045) < 1e-6)
+        #expect(abs(corner.x / corner.y - 1.001) < 1e-6)
+        #expect(abs(lens.interpolate(lens.vignetting, at: 1) - 1.25) < 1e-6)
+        var cropped = Self.photo
+        cropped.cropFactor = 3
+        #expect(try abs(#require(db.match(cropped)?.correction.distortion.last).y - 0.99625) < 1e-6)
+    }
+
+    @Test func `lensfun rejects invalid ambiguous and rendered matches`() throws {
+        let line = #"<distortion model="poly3" focal="150" k1="0.01"/>"#
+        var photo = Self.photo
+        photo.isRaw = false
+        let valid = try database(line)
+        #expect(valid.match(Self.photo) != nil)
+        #expect(valid.match(photo) == nil)
+        #expect(try database(line, copies: 2).match(Self.photo) == nil)
+        #expect(try database(line, mount: "Other").match(Self.photo) == nil)
+        #expect(try database(#"<distortion model="poly5" focal="150" k1="-2"/>"#).match(Self.photo) == nil)
+        #expect(try database(#"<distortion model="poly3" focal="150" k1="nan"/>"#).match(Self.photo) == nil)
+    }
+
+    @Test(arguments: ["0", "1"])
+    func `jpeg XMP records are informational only`(_ flag: String) throws {
+        let xmp = """
+        <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+        <rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"
+        crs:LensProfileEnable="\(flag)" crs:LensProfileName="Example"/>
+        </rdf:RDF></x:xmpmeta>
+        """
+        let metadata = try #require(CGImageMetadataCreateFromXMPData(Data(xmp.utf8) as CFData))
+        let bytes = NSMutableData()
+        let out = try #require(CGImageDestinationCreateWithData(bytes, "public.jpeg" as CFString, 1, nil))
+        let context = try #require(CGContext(
+            data: nil, width: 8, height: 6, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue,
+        ))
+        let image = try #require(context.makeImage())
+        CGImageDestinationAddImageAndMetadata(out, image, metadata, nil)
+        try #require(CGImageDestinationFinalize(out))
+        let decoded = try BitmapDecoder.decode(bytes as Data, url: URL(fileURLWithPath: "/test.jpg"))
+        #expect(decoded.info.recordedLensProfile == (flag == "1" ? "Example" : nil))
+        #expect(LensCorrectionReader.correction(for: decoded) == nil)
     }
 }

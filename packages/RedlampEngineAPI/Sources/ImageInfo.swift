@@ -75,6 +75,9 @@ public struct ImageInfo: Codable, Sendable, Hashable {
     /// The lens correction the file carries (DNG opcodes or the maker's tags), else the user's lens
     /// profile for the photo's lens, applied by Enable Profile Corrections from its process version.
     public var lensCorrection: LensCorrection?
+    /// An embedded Camera Raw instruction on an already rendered bitmap. This is
+    /// provenance, never a request to apply a RAW correction to rendered pixels.
+    public var recordedLensProfile: String?
     /// A raw's BaselineExposure (0 when it states none), which an estimated exposure anchor
     /// carries when it renders (`ExposureAnchor.stops(baseline:)`); nil for bitmaps.
     public var baselineExposure: Double?

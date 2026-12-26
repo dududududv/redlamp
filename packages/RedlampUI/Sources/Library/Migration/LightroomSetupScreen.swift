@@ -472,6 +472,7 @@ final class LightroomSetupScreen: NSObject {
             none: String(localized: "No Adobe camera profiles on this Mac"),
         ) {
             switch $0 {
+            case .lightroomClassic: String(localized: "inside Lightroom Classic")
             case .cameraRaw: String(localized: "where Lightroom Classic and Camera Raw install them")
             case .userCameraRaw: String(localized: "in your Camera Raw folder")
             case .chosen, .redlamp: String(localized: "in the files and folders you chose")
@@ -490,6 +491,7 @@ final class LightroomSetupScreen: NSObject {
             none: String(localized: "No lens profiles on this Mac"),
         ) {
             switch $0 {
+            case .lightroomClassic: String(localized: "inside Lightroom Classic")
             case .cameraRaw: String(localized: "in \(String(describing: LensProfileFolder.cameraRaw.name))")
             case .userCameraRaw: String(localized: "in \(String(describing: LensProfileFolder.cameraRawUser.name))")
             case .redlamp, .chosen: String(localized: "in \(String(describing: LensProfileFolder.redlamp.name))")
