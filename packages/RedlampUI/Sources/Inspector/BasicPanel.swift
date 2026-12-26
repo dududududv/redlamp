@@ -19,7 +19,7 @@ import SwiftUI
             ParameterSlider(parameter: .tint, enabled: supported)
 
             SubsectionHeader(
-                title: String(localized: "Tone"),
+                title: String(localized: "inspector.tone", defaultValue: "Tone"),
                 parameters: [.exposure, .contrast, .highlights, .shadows, .whites, .blacks],
             ) {
                 AutoToneButton()
@@ -53,11 +53,12 @@ struct TreatmentPicker: View {
     @Environment(EditorModel.self) private var model
 
     var body: some View {
-        ChoiceMenu(String(localized: "Treatment"), selection: Binding(
+        InspectorSegments(title: String(localized: "Treatment"), selection: Binding(
             get: { model.treatment },
             set: { model.setTreatment($0) },
-        ))
-        .controlSize(.small)
+        )) { choice in
+            Text(choice == .color ? choice.name : String(localized: "Black & White"))
+        }
     }
 }
 
@@ -119,10 +120,11 @@ struct BaseLookMenu: View {
                     ),
                 )
         } label: {
-            Text(current.name).font(Theme.labelFont)
+            InspectorMenuLabel(value: current.name)
         }
         .menuStyle(.button)
-        .controlSize(.small)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
         .accessibilityIdentifier("baseLook.menu")
         .help(
             String(
@@ -308,29 +310,38 @@ struct WhiteBalanceControls: View {
         let supported = model.info?.supportsWhiteBalance ?? false
         @Bindable var model = model
         HStack(spacing: 6) {
+            Menu {
+                Picker(String(localized: "White Balance"), selection: Binding(
+                    get: { model.whiteBalanceMode },
+                    set: { model.setWhiteBalanceMode($0) },
+                )) {
+                    ForEach(WhiteBalanceMode.allCases, id: \.self) { Text($0.name).tag($0) }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } label: {
+                InspectorMenuLabel(value: model.whiteBalanceMode.name)
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(.plain)
+            .accessibilityLabel(String(localized: "White Balance"))
+            .accessibilityValue(model.whiteBalanceMode.name)
+            .disabled(!supported)
             Button {
                 model.eyedropperActive.toggle()
             } label: {
                 Image(systemName: "eyedropper")
-                    .font(.system(size: 12))
-                    .frame(width: 22, height: 20)
-                    .foregroundStyle(model.eyedropperActive ? Theme.accent : Theme.label)
-                    .background(RoundedRectangle(cornerRadius: 5)
-                        .fill(model.eyedropperActive ? Theme.selection : .clear))
+                    .font(.system(size: 13))
+                    .foregroundStyle(model.eyedropperActive ? Theme.accent : Theme.value)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .controlSize(.regular)
+            .accessibilityLabel(String(localized: "White Balance Selector (W): click a neutral area of the photo"))
+            .accessibilityAddTraits(model.eyedropperActive ? .isSelected : [])
             .disabled(!supported)
             .help(String(localized: "White Balance Selector (W): click a neutral area of the photo"))
-
-            Picker(String(localized: "White Balance"), selection: Binding(
-                get: { model.whiteBalanceMode },
-                set: { model.setWhiteBalanceMode($0) },
-            )) {
-                ForEach(WhiteBalanceMode.allCases, id: \.self) { Text($0.name).tag($0) }
-            }
-            .labelsHidden()
-            .controlSize(.small)
-            .disabled(!supported)
         }
     }
 }
@@ -339,9 +350,14 @@ struct AutoToneButton: View {
     @Environment(EditorModel.self) private var model
 
     var body: some View {
-        Button(String(localized: "Auto")) { model.autoTone() }
-            .controlSize(.mini)
-            .disabled(model.info == nil)
-            .help(String(localized: "Auto tone (⌘U)"))
+        Button { model.autoTone() } label: {
+            Label(String(localized: "Auto"), systemImage: "wand.and.stars")
+                .foregroundStyle(Theme.value)
+        }
+        .buttonStyle(.glass)
+        .buttonBorderShape(.capsule)
+        .controlSize(.small)
+        .disabled(model.info == nil)
+        .help(String(localized: "Auto tone (⌘U)"))
     }
 }

@@ -143,9 +143,9 @@ public final class EditorWindowController: NSWindowController, NSToolbarDelegate
 
     public func toolbarDefaultItemIdentifiers(_: NSToolbar) -> [NSToolbarItem.Identifier] {
         [
-            .toggleSidebar, .sidebarTrackingSeparator, .modules, .export, .space, .view,
+            .leftPanel, .sidebarTrackingSeparator, .modules, .export, .space, .view,
             .inspectorTrackingSeparator,
-            .theme, .feedback, .flexibleSpace, .toggleInspector,
+            .theme, .feedback, .flexibleSpace, .rightPanel,
         ]
     }
 
@@ -157,6 +157,26 @@ public final class EditorWindowController: NSWindowController, NSToolbarDelegate
         _: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar _: Bool,
     ) -> NSToolbarItem? {
         switch identifier {
+        case .leftPanel, .rightPanel:
+            let left = identifier == .leftPanel
+            let label = left ? ShortcutAction.toggleLeftPanel.title : ShortcutAction.toggleRightPanel.title
+            let action = left ? #selector(toggleSidebar(_:)) : #selector(toggleInspector(_:))
+            let item = NSToolbarItem(itemIdentifier: identifier)
+            item.label = label
+            item.toolTip = label
+            item.target = self
+            item.action = action
+            let control = PanelToggle(
+                label: label, symbol: left ? "sidebar.left" : "sidebar.right",
+                toggle: { [weak self] in self?.tryToPerform(action, with: nil) },
+            ).focusEffectDisabled()
+            if left {
+                item.view = SidebarToggleHost(rootView: control)
+            } else {
+                item.view = NSHostingView(rootView: control)
+            }
+            item.isBordered = false
+            return item
         case .modules:
             return ModulePicker.item(identifier, model: model)
         case .export:
@@ -228,9 +248,6 @@ public final class EditorWindowController: NSWindowController, NSToolbarDelegate
         NSImage(systemSymbolName: name, accessibilityDescription: description) ?? NSImage()
     }
 
-    /// The toolbar's system Sidebar and Inspector toggles send these up the responder chain,
-    /// which reaches the window controller but not the split view controller when nothing in
-    /// it has focus. The model drives the panels.
     @objc func toggleSidebar(_: Any?) {
         model.leftPanelVisible.toggle()
     }
@@ -268,6 +285,8 @@ public final class EditorWindowController: NSWindowController, NSToolbarDelegate
 }
 
 private extension NSToolbarItem.Identifier {
+    static let leftPanel = Self("leftPanel")
+    static let rightPanel = Self("rightPanel")
     static let modules = Self("modules")
     static let export = Self("export")
     static let view = Self("view")
@@ -325,6 +344,36 @@ private final class EditorRootViewController: NSViewController {
 private final class FocusRootView: NSView {
     override var acceptsFirstResponder: Bool {
         true
+    }
+}
+
+/// AppKit leaves room for a glass bezel beside the window controls. Move the whole
+/// borderless button into that space so the hover and click areas stay centered.
+private final class SidebarToggleHost<Content: View>: NSHostingView<Content> {
+    override var alignmentRectInsets: NSEdgeInsets {
+        NSEdgeInsets(top: 0, left: 10, bottom: 0, right: -10)
+    }
+}
+
+/// A quiet titlebar control with the same hit area as a standard toolbar button.
+private struct PanelToggle: View {
+    let label: String
+    let symbol: String
+    let toggle: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        Button(action: toggle) {
+            Image(systemName: symbol)
+                .font(.system(size: 15))
+                .foregroundStyle(Color.primary.opacity(hovered ? 0.94 : 0.68))
+                .frame(width: 36, height: 36)
+                .background(Color.primary.opacity(hovered ? 0.08 : 0), in: Circle())
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 }
+        .accessibilityLabel(label)
     }
 }
 

@@ -14,7 +14,7 @@ final class HistogramGraphView: LayerDrawnView, NSViewToolTipOwner {
     typealias Region = HistogramView.Region
 
     static let graphHeight: CGFloat = 104
-    private static let spacing: CGFloat = 6
+    private static let spacing: CGFloat = 7
     private static let indicatorSize = CGSize(width: 14, height: 12)
     private nonisolated static let channelColors = [
         RGBA(red: 0.95, green: 0.25, blue: 0.25),
@@ -115,7 +115,7 @@ final class HistogramGraphView: LayerDrawnView, NSViewToolTipOwner {
     }
 
     static var height: CGFloat {
-        graphHeight + spacing + TextLine.lineHeight(Typography.caption.monospacedDigit)
+        graphHeight + spacing + TextLine.lineHeight(captionFont)
     }
 
     override var intrinsicContentSize: NSSize {
@@ -190,19 +190,19 @@ final class HistogramGraphView: LayerDrawnView, NSViewToolTipOwner {
 
     private func indicatorFrame(trailing: Bool) -> CGRect {
         let size = Self.indicatorSize
-        let x = trailing ? bounds.width - 6 - size.width : 6
+        let x = trailing ? bounds.width - 9 - size.width : 9
         return PixelGrid.centered(
             size,
-            at: CGPoint(x: x + size.width / 2, y: 4 + indicatorRowHeight / 2),
+            at: CGPoint(x: x + size.width / 2, y: 6 + indicatorRowHeight / 2),
             scale: backingScale,
         )
     }
 
     private var channelsRect: CGRect {
-        CGRect(x: 2, y: 14, width: bounds.width - 4, height: Self.graphHeight - 18)
+        CGRect(x: 9, y: 18, width: max(1, bounds.width - 18), height: Self.graphHeight - 27)
     }
 
-    private static let captionFont = Typography.caption.monospacedDigit
+    private static let captionFont = FontSpec(size: 11, monospacedDigits: true)
 
     // MARK: - Drawing
 
@@ -212,11 +212,20 @@ final class HistogramGraphView: LayerDrawnView, NSViewToolTipOwner {
         let width = bounds.width
         let graph = CGRect(x: 0, y: 0, width: width, height: Self.graphHeight)
 
-        context.addPath(CGPath(roundedRect: graph, cornerWidth: 6, cornerHeight: 6, transform: nil))
+        let shape = CGPath(
+            roundedRect: graph,
+            cornerWidth: Metrics.panelCardRadius,
+            cornerHeight: Metrics.panelCardRadius,
+            transform: nil,
+        )
+        context.addPath(shape)
         context.setFillColor(Palette.well.cgColor)
         context.fillPath()
 
         if let region = shownRegion {
+            context.saveGState()
+            context.addPath(shape)
+            context.clip()
             let span = region.span
             let band = PixelGrid.centered(
                 CGSize(width: (span.upperBound - span.lowerBound) * width, height: graph.height),
@@ -225,6 +234,7 @@ final class HistogramGraphView: LayerDrawnView, NSViewToolTipOwner {
             )
             context.setFillColor(RGBA(white: 1, alpha: 0.05).cgColor)
             context.fill(band)
+            context.restoreGState()
         }
 
         if readout == nil {
@@ -318,7 +328,7 @@ final class HistogramGraphView: LayerDrawnView, NSViewToolTipOwner {
         _ parts: [String],
         y: CGFloat,
         scale: CGFloat,
-        color: NSColor = Palette.secondaryLabel.nsColor,
+        color: NSColor = Palette.label.nsColor,
     ) {
         let parts = parts.isEmpty ? [" "] : parts
         let font = Self.captionFont

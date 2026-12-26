@@ -12,6 +12,7 @@ final class ModulePickerView: NSView {
 
     private static let spacing: CGFloat = 14
     private static let padding: CGFloat = 10
+    private static let selectionInset: CGFloat = 4
     private static let font = NSFont.systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
 
     init(model: EditorModel) {
@@ -70,17 +71,19 @@ final class ModulePickerView: NSView {
         placeChosen()
     }
 
-    /// The capsule behind the module shown.
+    /// The selection and glass share a centre at either rounded end. Keep the
+    /// same inset above and below the label as at the outer edge.
     private func placeChosen() {
         guard let button = buttons[model.module] else { return }
-        let height = min(bounds.height - 2, 24)
+        let inset = Self.selectionInset
+        let labelPadding = Self.padding - inset
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         chosen.frame = CGRect(
-            x: button.frame.minX - Self.spacing / 2 + 1, y: (bounds.height - height) / 2,
-            width: button.frame.width + Self.spacing - 2, height: height,
+            x: button.frame.minX - labelPadding, y: bounds.minY + inset,
+            width: button.frame.width + 2 * labelPadding, height: max(0, bounds.height - 2 * inset),
         )
-        chosen.cornerRadius = height / 2
+        chosen.cornerRadius = chosen.bounds.height / 2
         CATransaction.commit()
     }
 

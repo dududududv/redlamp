@@ -414,7 +414,7 @@ final class RowLabelView: LayerDrawnView {
             (isHovering && isEnabled ? Palette.labelHover : Palette.label).opacity(opacity).nsColor
         }
         TextLine.draw(
-            text, font: isFocused ? Typography.label.weight(.semibold) : Typography.label,
+            text, font: isFocused ? Typography.inspectorLabel.weight(.semibold) : Typography.inspectorLabel,
             color: color, in: bounds, scale: backingScale,
         )
     }

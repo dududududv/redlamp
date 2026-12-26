@@ -41,12 +41,15 @@ struct ValueFieldScrubTests {
         try field.mouseUp(with: mouse(.leftMouseUp, x: 10 + distance))
     }
 
-    /// The well always shows on an enabled field, darker while typing, and never on a disabled
+    /// The well always shows on a standalone enabled field, darker while typing, and never on a disabled
     /// one; it holds its width as the value changes, and ends past the number by its padding.
     @Test func `the well always shows, holds its width, and darkens while typing`() throws {
         let (field, _) = field(.contrast, value: 0)
         field.trailingInset = ValueFieldView.wellPadding
         #expect(field.wellColor == Palette.wellRest)
+        field.columnTextWidth = 30
+        #expect(field.wellColor == nil, "an aligned inspector column needs no resting outline")
+        field.columnTextWidth = nil
         let width = field.wellRect.width
         #expect(field.wellRect.maxX == field.bounds.maxX)
         field.value = -100

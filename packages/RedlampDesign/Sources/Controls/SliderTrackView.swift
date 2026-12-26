@@ -40,7 +40,9 @@ public final class SliderTrackView: LayerDrawnView {
     /// `.shadow(radius: 1.5)` in the harness).
     public static var thumbShadowBlur: CGFloat = 2
 
-    private var dragStart: (location: CGFloat, position: Double)?
+    private var dragStart: (location: CGFloat, position: Double)? {
+        didSet { setNeedsContentDisplay() }
+    }
 
     public init(spec: any SliderSpec, value: Double = 0) {
         self.spec = spec
@@ -90,7 +92,7 @@ public final class SliderTrackView: LayerDrawnView {
         context.setAlpha(opacity)
 
         // Each shape as SwiftUI lays it out: a fixed-size frame positioned by its center.
-        let trackHeight: CGFloat = gradient == nil ? 2 : 3
+        let trackHeight: CGFloat = gradient == nil ? 3 : 4
         let track = PixelGrid.centered(
             CGSize(width: usable, height: trackHeight),
             at: CGPoint(x: bounds.width / 2, y: midY),
@@ -122,9 +124,10 @@ public final class SliderTrackView: LayerDrawnView {
             let fillWidth = abs(thumbX - originX)
             if fillWidth > 0 {
                 let fill = PixelGrid.centered(
-                    CGSize(width: fillWidth, height: 2), at: CGPoint(x: (thumbX + originX) / 2, y: midY), scale: scale,
+                    CGSize(width: fillWidth, height: trackHeight), at: CGPoint(x: (thumbX + originX) / 2, y: midY),
+                    scale: scale,
                 )
-                let radius = min(1, fill.width / 2)
+                let radius = min(trackHeight, fill.width) / 2
                 context.addPath(CGPath(roundedRect: fill, cornerWidth: radius, cornerHeight: radius, transform: nil))
                 context.setFillColor(Palette.trackFill.cgColor)
                 context.fillPath()
@@ -140,19 +143,19 @@ public final class SliderTrackView: LayerDrawnView {
             ))
         }
 
-        let size = Metrics.thumbSize
+        let size = Metrics.thumbSize - (dragStart == nil ? 1 : 0)
         let thumb = PixelGrid.centered(CGSize(width: size, height: size), at: CGPoint(x: thumbX, y: midY), scale: scale)
         context.saveGState()
         // Shadow offsets are in the unflipped base space: negative is down.
         context.setShadow(
             offset: CGSize(width: 0, height: -0.5),
             blur: Self.thumbShadowBlur,
-            color: Palette.thumbShadow.cgColor,
+            color: Palette.thumbShadow.opacity(0.55).cgColor,
         )
         context.beginTransparencyLayer(auxiliaryInfo: nil)
         context.setFillColor(Palette.thumb.cgColor)
         context.fillEllipse(in: thumb)
-        context.setStrokeColor(Palette.thumbStroke.cgColor)
+        context.setStrokeColor(Palette.thumbStroke.opacity(0.5).cgColor)
         context.setLineWidth(0.5)
         context.strokeEllipse(in: thumb.insetBy(dx: 0.25, dy: 0.25))
         context.endTransparencyLayer()

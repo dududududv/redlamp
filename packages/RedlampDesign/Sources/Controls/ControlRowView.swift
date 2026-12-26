@@ -67,7 +67,7 @@ public final class ControlRowView: NSView {
 
     override public func draw(_: NSRect) {
         TextLine.draw(
-            label, font: Typography.label, color: Palette.label.nsColor,
+            label, font: Typography.inspectorLabel, color: Palette.label.nsColor,
             in: CGRect(x: 0, y: 0, width: Metrics.labelWidth, height: bounds.height), scale: backingScale,
         )
     }

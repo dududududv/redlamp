@@ -321,6 +321,8 @@ private struct StatusPill: View {
 /// Floating Liquid Glass controls. Glass lives only on floating chrome, never behind
 /// the photo's editing surface.
 private struct CanvasControls: View {
+    private let controlHeight: CGFloat = 22
+    private let inset: CGFloat = 4
     @Environment(EditorModel.self) private var model
 
     var body: some View {
@@ -335,10 +337,11 @@ private struct CanvasControls: View {
                     Text("\(model.canvas.zoomPercent)%")
                         .font(Theme.captionFont.monospacedDigit())
                         .foregroundStyle(Theme.secondaryLabel)
-                        .frame(width: 38)
+                        .frame(minWidth: 38)
+                        .padding(.trailing, 2)
+                        .fixedSize()
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
+                .padding(inset)
                 .glassEffect(.regular, in: .capsule)
 
                 HStack(spacing: 4) {
@@ -354,7 +357,7 @@ private struct CanvasControls: View {
                             Image(systemName: "chevron.down")
                                 .font(.system(size: 8, weight: .semibold))
                                 .foregroundStyle(Theme.label)
-                                .frame(width: 12, height: 22)
+                                .frame(width: 12, height: controlHeight)
                         }
                         .menuStyle(.button)
                         .buttonStyle(.plain)
@@ -378,8 +381,7 @@ private struct CanvasControls: View {
                         help: String(localized: "Color Assessment View (⇧L)"),
                     )
                 }
-                .padding(.horizontal, 6)
-                .padding(.vertical, 5)
+                .padding(inset)
                 .glassEffect(.regular, in: .capsule)
 
                 if let time = model.lastRenderTime {
@@ -390,7 +392,7 @@ private struct CanvasControls: View {
                     .font(Theme.captionFont.monospacedDigit())
                     .foregroundStyle(Theme.secondaryLabel)
                     .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
+                    .frame(height: controlHeight + 2 * inset)
                     .glassEffect(.regular, in: .capsule)
                     .help(String(localized: "GPU render time of the last frame"))
                 }
@@ -399,15 +401,21 @@ private struct CanvasControls: View {
     }
 
     private func zoomButton(_ title: String, _ zoom: CanvasController.Zoom) -> some View {
-        Button(title) {
+        let selected = model.canvas.zoom == zoom
+        return Button {
             withAnimation(.snappy) { model.canvas.zoom = zoom }
+        } label: {
+            Text(verbatim: title)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(selected ? Theme.labelHover : Theme.label)
+                .fixedSize()
+                .padding(.horizontal, 7)
+                .frame(minWidth: 30, minHeight: controlHeight)
+                .background(.primary.opacity(selected ? 0.18 : 0), in: .capsule)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .font(.system(size: 11, weight: model.canvas.zoom == zoom ? .semibold : .regular))
-        .foregroundStyle(model.canvas.zoom == zoom ? Theme.labelHover : Theme.label)
-        .padding(.horizontal, 6)
-        .padding(.vertical, 3)
-        .background(Capsule().fill(model.canvas.zoom == zoom ? Theme.selection : .clear))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func iconToggle(_ symbol: String, isOn: Binding<Bool>, help: String) -> some View {
@@ -416,7 +424,8 @@ private struct CanvasControls: View {
         } label: {
             Image(systemName: symbol)
                 .font(.system(size: 12))
-                .frame(width: 26, height: 22)
+                .frame(width: 26, height: controlHeight)
+                .contentShape(Rectangle())
                 .foregroundStyle(isOn.wrappedValue ? Color.accentColor : Theme.label)
                 .background(Capsule().fill(isOn.wrappedValue ? Theme.selection : .clear))
         }

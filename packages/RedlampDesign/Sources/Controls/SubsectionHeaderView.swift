@@ -51,7 +51,7 @@ public final class SubsectionHeaderView: NSView {
     }
 
     private var contentHeight: CGFloat {
-        max(TextLine.lineHeight(Typography.section), accessory?.intrinsicContentSize.height ?? 0)
+        max(TextLine.lineHeight(Typography.inspectorGroup), accessory?.intrinsicContentSize.height ?? 0)
     }
 
     override public var intrinsicContentSize: NSSize {
@@ -91,9 +91,9 @@ public final class SubsectionHeaderView: NSView {
     }
 
     override public func draw(_: NSRect) {
-        let text = resetMode ? String(localized: "RESET \(String(describing: title.uppercased()))") : title.uppercased()
-        let color = resetMode ? Palette.accent : Palette.secondaryLabel.nsColor
-        TextLine.draw(text, font: Typography.section, color: color, in: contentRect, scale: backingScale)
+        let text = resetMode ? String(localized: "RESET \(String(describing: title))") : title
+        let color = resetMode ? Palette.accent : Palette.value.nsColor
+        TextLine.draw(text, font: Typography.inspectorGroup, color: color, in: contentRect, scale: backingScale)
     }
 
     override public func mouseDown(with event: NSEvent) {

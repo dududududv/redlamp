@@ -57,6 +57,9 @@ public struct FontSpec: Sendable, Hashable {
 }
 
 public enum Typography {
+    public static let inspectorLabel = FontSpec(size: 12)
+    public static let inspectorTitle = FontSpec(size: 13, weight: .semibold)
+    public static let inspectorGroup = FontSpec(size: 11.5, weight: .semibold)
     public static let label = FontSpec(size: 11)
     public static let value = FontSpec(size: 11, monospacedDigits: true)
     public static let panelTitle = FontSpec(size: 11.5, weight: .semibold)

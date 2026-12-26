@@ -167,7 +167,7 @@ final class CurveGraphView: LayerDrawnView, HeightProviding {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         let size = bounds.size
         context.saveGState()
-        context.addPath(CGPath(roundedRect: bounds, cornerWidth: 6, cornerHeight: 6, transform: nil))
+        context.addPath(CGPath(roundedRect: bounds, cornerWidth: 10, cornerHeight: 10, transform: nil))
         context.clip()
 
         context.setFillColor(Palette.well.cgColor)

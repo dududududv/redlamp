@@ -261,14 +261,12 @@ struct GradingViewPicker: View {
     @Bindable var state: ColorGradingState
 
     var body: some View {
-        Picker(String(localized: "Grading"), selection: $state.view) {
-            ForEach(ColorGradingPanel.View3.allCases, id: \.self) { option in
-                Image(systemName: option.symbol).help(NSLocalizedString(option.rawValue, comment: "")).tag(option)
-            }
+        InspectorSegments(title: String(localized: "Grading"), selection: $state.view) { option in
+            let title = NSLocalizedString(option.rawValue, comment: "")
+            Image(systemName: option.symbol)
+                .accessibilityLabel(title)
+                .help(title)
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .controlSize(.small)
     }
 }
 

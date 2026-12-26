@@ -1,9 +1,8 @@
 import AppKit
 import RedlampEngineAPI
 
-/// A slider's numeric readout, in a well that shows it can be changed: subtle at rest, stronger
-/// with the pointer over it (with the left-right cursor) or while scrubbing, and darker while
-/// it's typed in. Drag to scrub (Shift for fine control), or click to type a value. Return
+/// A slider's numeric readout. Its well appears on hover or scrub, and darkens while typing.
+/// Drag to scrub (Shift for fine control), or click to type a value. Return
 /// commits, Escape cancels, and the arrow keys step (Shift for ×10).
 public final class ValueFieldView: LayerDrawnView, NSTextFieldDelegate {
     /// The drag that scrubs across the whole range, in points.
@@ -137,13 +136,16 @@ public final class ValueFieldView: LayerDrawnView, NSTextFieldDelegate {
         )
     }
 
-    /// The well's colour, or nil for a disabled field, which has none.
+    /// Standalone fields always have a well. An aligned inspector readout reveals it on interaction.
     public var wellColor: RGBA? {
         guard isEnabled else { return nil }
         if editor != nil {
             return Palette.wellFocused
         }
-        return isHovering || isScrubbing ? Palette.well : Palette.wellRest
+        if isHovering || isScrubbing {
+            return Palette.well
+        }
+        return columnTextWidth == nil ? Palette.wellRest : nil
     }
 
     override public func drawContent(in _: CGRect) {
@@ -152,7 +154,7 @@ public final class ValueFieldView: LayerDrawnView, NSTextFieldDelegate {
         // Rounded corners need a rect at least twice their size.
         if let color = wellColor, well.width >= 6, well.height >= 6,
            let context = NSGraphicsContext.current?.cgContext {
-            context.addPath(CGPath(roundedRect: well, cornerWidth: 3, cornerHeight: 3, transform: nil))
+            context.addPath(CGPath(roundedRect: well, cornerWidth: 6, cornerHeight: 6, transform: nil))
             context.setFillColor(color.opacity(opacity).cgColor)
             context.fillPath()
         }

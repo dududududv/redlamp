@@ -3,14 +3,24 @@ import RedlampDesign
 
 /// Crop, healing, red eye and masking tools, as in Lightroom's tool strip. Click a tool to
 /// open it, click it again to go back to Edit.
-final class ToolStripView: LayerDrawnView, HeightProviding, NSViewToolTipOwner {
+final class ToolStripView: LayerDrawnView, NSViewToolTipOwner {
     private let model: EditorModel
     private var tracker: Tracker?
     private var active = EditTool.edit
     private static let tools = EditTool.allCases
-    private static let padding: CGFloat = 3
+    private static let padding: CGFloat = 4
     private static let spacing: CGFloat = 2
-    private static let cellHeight: CGFloat = 26
+    private static let cellHeight: CGFloat = 30
+    static let height = cellHeight + padding * 2
+    private var hovered: Int? {
+        didSet {
+            if hovered != oldValue {
+                setNeedsContentDisplay()
+            }
+        }
+    }
+
+    private var hoverArea: NSTrackingArea?
 
     init(model: EditorModel) {
         self.model = model
@@ -21,10 +31,6 @@ final class ToolStripView: LayerDrawnView, HeightProviding, NSViewToolTipOwner {
     @available(*, unavailable)
     required init?(coder _: NSCoder) {
         fatalError("init(coder:) is not supported")
-    }
-
-    func height(forWidth _: CGFloat) -> CGFloat {
-        Self.cellHeight + Self.padding * 2
     }
 
     override func viewDidMoveToWindow() {
@@ -67,23 +73,46 @@ final class ToolStripView: LayerDrawnView, HeightProviding, NSViewToolTipOwner {
 
     override func drawContent(in _: CGRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
-        context.addPath(CGPath(roundedRect: bounds, cornerWidth: 8, cornerHeight: 8, transform: nil))
-        context.setFillColor(Palette.well.cgColor)
-        context.fillPath()
         for (index, tool) in Self.tools.enumerated() {
             let rect = cell(index)
             let selected = tool == active
-            if selected {
-                context.addPath(CGPath(roundedRect: rect, cornerWidth: 6, cornerHeight: 6, transform: nil))
-                context.setFillColor(Palette.selection.cgColor)
+            let highlighted = hovered == index
+            if selected || highlighted {
+                let radius = rect.height / 2
+                context.addPath(CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil))
+                context.setFillColor(Palette.value.opacity(selected ? 0.16 : 0.07).cgColor)
                 context.fillPath()
             }
             let exact = exactCell(index)
             Symbol.draw(
-                tool.symbol, pointSize: 13, color: selected ? Palette.value : Palette.secondaryLabel,
+                tool.symbol, pointSize: 15, weight: selected ? .semibold : .regular,
+                color: selected || highlighted ? Palette.labelHover : Palette.label,
                 centeredAt: CGPoint(x: exact.midX, y: exact.midY), scale: backingScale,
             )
         }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverArea {
+            removeTrackingArea(hoverArea)
+        }
+        let area = NSTrackingArea(
+            rect: .zero,
+            options: [.activeInActiveApp, .inVisibleRect, .mouseMoved, .mouseEnteredAndExited],
+            owner: self,
+        )
+        addTrackingArea(area)
+        hoverArea = area
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        hovered = Self.tools.indices.first { cell($0).contains(point) }
+    }
+
+    override func mouseExited(with _: NSEvent) {
+        hovered = nil
     }
 
     override func mouseDown(with event: NSEvent) {

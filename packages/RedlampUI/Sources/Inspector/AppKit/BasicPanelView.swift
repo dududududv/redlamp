@@ -27,7 +27,7 @@ import SwiftUI
             slider(.temperature, enabled: whiteBalanceSupported),
             slider(.tint, enabled: whiteBalanceSupported),
             SubsectionHeaderView(
-                title: String(localized: "Tone"),
+                title: String(localized: "inspector.tone", defaultValue: "Tone"),
                 parameters: [.exposure, .contrast, .highlights, .shadows, .whites, .blacks],
                 editor: model,
                 accessory: HostedControl(model: model, AutoToneButton()),

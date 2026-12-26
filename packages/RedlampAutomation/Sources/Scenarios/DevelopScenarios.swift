@@ -210,7 +210,8 @@
             try app.wait("dragging the number to scrub Shadows") { $0.value(.shadows) > 25 }
             try app.wait("the scrub's history step") { $0.history.count > steps }
             app.pause(0.5)
-            let scrubSteps = try app.main { $0.history.dropFirst(steps).count(where: { $0.title == "Shadows" }) }
+            let scrubSteps = try app
+                .main { $0.history.dropFirst(steps).count(where: { $0.title == ParameterID.shadows.displayName }) }
             try app.expect(scrubSteps == 1, "The scrub made \(scrubSteps) Shadows steps, not one")
             // , and . choose a slider, - and = nudge it.
             try app.main { $0.focusedParameter = .whites }
@@ -355,15 +356,18 @@
                 }
             }
             // The header's Reset Tone Curve resets the point curve with the sliders.
-            try app.rightClick(.panelHeader(.toneCurve), choosing: "Reset Tone Curve")
+            try app.rightClick(
+                .panelHeader(.toneCurve),
+                choosing: String(localized: "Reset \(String(localized: "Tone Curve"))"),
+            )
             try app.wait("Reset Tone Curve to reset the point curve") {
                 $0.pointCurve == EditRecipe.linearPointCurve && !$0.isEdited(.toneCurve)
             }
             app.covered(.feature("develop.tone-curve"), via: .model)
             // Red's own curve (TON-40): Point and Red from the panel's menus, a point dragged up the
             // middle of the graph, the photo's reds lifted, and Undo.
-            try app.choose("Point", inMenuOf: .identifier("curve.mode"))
-            try app.choose("Red", inMenuOf: .identifier("curve.channel"))
+            try app.choose(String(localized: "Point"), inMenuOf: .identifier("curve.mode"))
+            try app.choose(String(localized: "Red"), inMenuOf: .identifier("curve.channel"))
             let reds = try app.main { $0.histogram.red }
             try app.expectRenders("a point dragged up red's curve") {
                 try app.drag(.identifier("curve.graph"), from: CGPoint(x: 0.5, y: 0.5), by: CGVector(dx: 0, dy: 40))
@@ -377,7 +381,7 @@
             try app.press(.undo)
             try app.wait("Undo to straighten red's curve") { $0.pointCurve(.red) == EditRecipe.linearPointCurve }
             try app.choose("RGB", inMenuOf: .identifier("curve.channel"))
-            try app.choose("Parametric", inMenuOf: .identifier("curve.mode"))
+            try app.choose(String(localized: "Parametric"), inMenuOf: .identifier("curve.mode"))
             app.covered(.feature("develop.tone-curve"), via: .mouse)
             try app.choose(.resetAll)
         }
@@ -477,7 +481,9 @@
                 try app.click(.identifier("panel.effects.switch"))
             }
             try app.wait("Effects off, as one History step, without opening the panel") { model in
-                !model.isOn(.effects) && model.history.last?.name == "Effects Off" && model.expandedPanels.isEmpty
+                !model.isOn(.effects) && model.history.last?
+                    .name == "\(String(localized: "Effects")) \(String(localized: "Off"))" && model.expandedPanels
+                    .isEmpty
                     && model.value(.vignetteAmount) == -80
             }
             try app.wait("the photo without its vignette") { $0.histogram != vignetted }
@@ -490,11 +496,18 @@
             try app.click(.identifier("panel.effects.switch"))
             try app.wait("Effects off again") { !$0.isOn(.effects) }
             try app.click(.identifier("panel.effects.switch"))
-            try app.wait("Effects On, as a History step") { $0.isOn(.effects) && $0.history.last?.name == "Effects On" }
+            try app
+                .wait("Effects On, as a History step") {
+                    $0.isOn(.effects) && $0.history.last?
+                        .name == "\(String(localized: "Effects")) \(String(localized: "On"))"
+                }
             // The header's menu turns panels off and on too, and changing a setting of a panel that's off
             // turns it back on.
             try app.focus()
-            try app.rightClick(.panelHeader(.detail), choosing: "Turn Detail Off")
+            try app.rightClick(
+                .panelHeader(.detail),
+                choosing: String(localized: "Turn \(String(localized: "Detail")) \(String(localized: "Off"))"),
+            )
             try app.wait("Detail off from the header's menu") { !$0.isOn(.detail) }
             try app.set(.sharpenAmount, 60)
             try app.wait("Detail on again with the change") { $0.isOn(.detail) }

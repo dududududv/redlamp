@@ -94,6 +94,7 @@ public final class PanelSectionView: NSView, HeightProviding {
         )
         var insets = insets
         if style == .card {
+            insets.top += 4
             let narrower = Metrics.panelPadding - Metrics.panelCardPadding
             insets.left = max(0, insets.left - narrower)
             insets.right = max(0, insets.right - narrower)
@@ -109,8 +110,6 @@ public final class PanelSectionView: NSView, HeightProviding {
             layer?.cornerRadius = Metrics.panelCardRadius
             layer?.cornerCurve = .continuous
             layer?.backgroundColor = Palette.card.cgColor
-            layer?.borderWidth = 1
-            layer?.borderColor = Palette.divider.cgColor
         } else {
             addSubview(divider)
         }
@@ -450,9 +449,9 @@ final class PanelHeaderView: NSView, NSViewToolTipOwner {
         }
 
         // Turned about its frame's center, as SwiftUI's `rotationEffect` does.
-        let chevron = Symbol.layoutSize("chevron.right", pointSize: 9, weight: .bold)
+        let chevron = Symbol.layoutSize("chevron.right", pointSize: 9, weight: .semibold)
         Symbol.draw(
-            "chevron.right", pointSize: 9, weight: .bold, color: Palette.secondaryLabel,
+            "chevron.right", pointSize: 9, weight: .semibold, color: Palette.secondaryLabel,
             centeredAt: CGPoint(x: x + chevron.width / 2, y: midY), rotation: isExpanded ? 90 : 0, scale: scale,
         )
         x += chevron.width + 8
@@ -461,17 +460,19 @@ final class PanelHeaderView: NSView, NSViewToolTipOwner {
             // A fixed slot, so titles line up whatever each glyph's width.
             let slot = Metrics.panelSymbolSlot
             Symbol.draw(
-                symbol, pointSize: 11, color: Palette.secondaryLabel,
+                symbol, pointSize: highlightsOnHover ? 13 : 11,
+                color: highlightsOnHover ? Palette.label : Palette.secondaryLabel,
                 centeredAt: CGPoint(x: x + slot / 2, y: midY), scale: scale,
             )
             x += slot + 6
         }
 
-        let titleWidth = TextLine.width(title, font: Typography.panelTitle)
+        let titleFont = highlightsOnHover ? Typography.inspectorTitle : Typography.panelTitle
+        let titleWidth = TextLine.width(title, font: titleFont)
         let titleColor = isOn ? (isHovering ? Palette.labelHover : Palette.value)
             : (isHovering ? Palette.secondaryLabel : Palette.tertiaryLabel)
         TextLine.draw(
-            title, font: Typography.panelTitle,
+            title, font: titleFont,
             color: titleColor.nsColor,
             in: CGRect(x: x, y: 0, width: titleWidth, height: bounds.height), scale: scale,
         )

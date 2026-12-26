@@ -30,7 +30,7 @@ struct PanelSection<Content: View>: View {
                     .frame(width: Theme.panelSymbolSlot)
                     .padding(.trailing, -2)
                 Text(panel.title)
-                    .font(Theme.panelTitleFont)
+                    .font(Typography.inspectorTitle.font)
                     .foregroundStyle(
                         on ? (hovering ? Theme.labelHover : Theme.value)
                             : (hovering ? Theme.secondaryLabel : Theme.tertiaryLabel),
@@ -83,7 +83,7 @@ struct PanelSection<Content: View>: View {
             }
 
             if expanded {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: Metrics.panelRowSpacing) {
                     content
                 }
                 .opacity(on ? 1 : Theme.switchedOffOpacity)
@@ -94,7 +94,6 @@ struct PanelSection<Content: View>: View {
         }
         .environment(\.valueColumnWidth, Self.valueColumnWidth(panel))
         .background(Theme.card, in: shape)
-        .overlay(shape.strokeBorder(Theme.divider, lineWidth: 1))
         .clipShape(shape)
     }
 }
