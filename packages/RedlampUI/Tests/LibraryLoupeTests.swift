@@ -2,9 +2,11 @@ import AppKit
 import CoreGraphics
 import Foundation
 import ImageIO
+import SwiftUI
 import Testing
 import UniformTypeIdentifiers
-@testable import RedlampUI
+@testable import RedlampCanvas
+@_spi(Harness) @testable import RedlampUI
 
 /// The Library loupe's zoom (LIB-14): fit and 1:1, by Z and by a click, from the preview and then the
 /// photo itself, with the photo's name shown.
@@ -166,6 +168,78 @@ struct LibraryLoupeTests {
         let result = LoupeGesture.pan(frame: frame, bounds: view, by: CGPoint(x: 80, y: -60))
         #expect(result == CGPoint(x: 0.4, y: 0.6))
         #expect(LoupeGesture.pan(frame: frame, bounds: view, by: CGPoint(x: CGFloat.nan, y: 0)) == nil)
+    }
+
+    private final class TrackpadEvent: NSEvent {
+        var point = CGPoint.zero
+        override var locationInWindow: CGPoint {
+            point
+        }
+
+        override var magnification: CGFloat {
+            1
+        }
+
+        override var hasPreciseScrollingDeltas: Bool {
+            true
+        }
+
+        override var scrollingDeltaX: CGFloat {
+            20
+        }
+
+        override var scrollingDeltaY: CGFloat {
+            -15
+        }
+    }
+
+    @Test func `the mounted Develop canvas releases gestures to Library and takes them back`() async throws {
+        let fixture = ModuleFixture()
+        defer { fixture.cleanUp() }
+        fixture.engine.decodedThumbnail = { _, size in Self.photo(size) }
+        try await fixture.open(count: 1)
+        let model = fixture.model
+        model.showModule(.develop)
+        let modules = fixture.showModules()
+        let host = NSHostingView(rootView: CanvasArea(onOpen: {}).environment(model).environment(ThemeSettings()))
+        let develop = modules.content.developView
+        host.frame = develop.bounds
+        develop.addSubview(host)
+        host.layoutSubtreeIfNeeded()
+        func canvas(in view: NSView) -> CanvasMetalView? {
+            if let metal = view as? CanvasMetalView {
+                return metal
+            }
+            for child in view.subviews {
+                if let match = canvas(in: child) {
+                    return match
+                }
+            }
+            return nil
+        }
+        try await fixture.eventually { canvas(in: host)?.coveredEventMonitor != nil }
+        let metal = try #require(canvas(in: host))
+        let loupe = modules.content.library.loupe
+        model.showLibrary(.loupe)
+        try await fixture.eventually { loupe.showsPreview && metal.coveredEventMonitor == nil }
+        loupe.layoutSubtreeIfNeeded()
+        let fit = loupe.photoFrame
+        let event = TrackpadEvent()
+        event.point = loupe.convert(CGPoint(x: fit.midX, y: fit.midY), to: nil)
+        let root = modules.content.view
+        let parent = try #require(root.superview)
+        let hit = try #require(root.hitTest(parent.convert(event.point, from: nil)))
+        #expect(hit === loupe || hit.isDescendant(of: loupe))
+        hit.magnify(with: event)
+        let enlarged = loupe.photoFrame
+        #expect(enlarged.width > fit.width)
+        hit.scrollWheel(with: event)
+        #expect(loupe.photoFrame.minX > enlarged.minX)
+        #expect(loupe.photoFrame.minY < enlarged.minY)
+        hit.smartMagnify(with: event)
+        #expect(model.libraryViews.loupeZoom == .fit)
+        model.showModule(.develop)
+        try await fixture.eventually { metal.coveredEventMonitor != nil }
     }
 
     @Test func `pinch and pan`() async throws {
