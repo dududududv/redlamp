@@ -16,7 +16,17 @@ public enum ExportMetadata {
         let tiff = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any]
         let png = properties[kCGImagePropertyPNGDictionary] as? [CFString: Any]
         let tag = tiff?[kCGImagePropertyTIFFSoftware] ?? png?[kCGImagePropertyPNGSoftware]
-        return (tag as? String)?.hasPrefix(software) == true
+        guard let tag = tag as? String else { return false }
+        if tag == software {
+            return true
+        }
+        // Older exports included a version. A different app sharing the prefix
+        // must never make a source photo eligible for replacement.
+        guard tag.hasPrefix(software + " ") else { return false }
+        let version = tag.dropFirst(software.count + 1).split(separator: ".", omittingEmptySubsequences: false)
+        return (2 ... 3).contains(version.count) && version.allSatisfy { part in
+            !part.isEmpty && part.utf8.allSatisfy { (48 ... 57).contains($0) }
+        }
     }
 
     /// ImageIO properties to write into an export of `source`, from its own as `files` read them

@@ -30,6 +30,27 @@ struct ExportPhotoProtectionTests {
             .lastPathComponent == "IMG_0002-2.jpg")
     }
 
+    @Test(arguments: [false, true])
+    func `a photo arriving during encoding is kept`(_ replacing: Bool) throws {
+        let (folder, cleanup) = try ExportWriterTests.temporaryFolder()
+        defer { cleanup() }
+        let target = folder.appending(path: "photo.jpg")
+        let files = ImageIOFiles()
+        if replacing {
+            try ImageExporter.write(ExportWriterTests.image(), to: target, settings: ExportSettings(), reading: files)
+        }
+        var original = Data()
+        #expect(throws: ExportError.wouldReplacePhoto(target)) {
+            try ImageExporter.place(at: target, reading: files) { staging in
+                try Data("staged".utf8).write(to: staging)
+                try Self.cameraJPEG(at: target)
+                original = try Data(contentsOf: target)
+            }
+        }
+        #expect(!original.isEmpty)
+        #expect(try Data(contentsOf: target) == original)
+    }
+
     @Test func `writing over an unedited photo throws and keeps it`() throws {
         let (folder, cleanup) = try ExportWriterTests.temporaryFolder()
         defer { cleanup() }

@@ -48,6 +48,7 @@ public enum ImageExporter {
         guard fileManager.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue else {
             throw ExportError.folderMissing(folder)
         }
+        let replacing = fileManager.fileExists(atPath: url.path)
         guard !ExportDestination.isPhoto(url, source: source, reading: files, fileManager: fileManager) else {
             throw ExportError.wouldReplacePhoto(url)
         }
@@ -67,8 +68,19 @@ public enum ImageExporter {
         let temporary = staging.appending(path: url.lastPathComponent, directoryHint: .notDirectory)
         try writing(temporary)
 
+        // Encoding can take seconds, especially on a share. A new file, a
+        // camera original or a new sidecar may have arrived since preflight.
+        let exists = fileManager.fileExists(atPath: url.path)
+        if exists, !replacing || ExportDestination.isPhoto(
+            url,
+            source: source,
+            reading: files,
+            fileManager: fileManager,
+        ) {
+            throw ExportError.wouldReplacePhoto(url)
+        }
         do {
-            if fileManager.fileExists(atPath: url.path) {
+            if exists {
                 _ = try fileManager.replaceItemAt(url, withItemAt: temporary)
             } else {
                 try fileManager.moveItem(at: temporary, to: url)

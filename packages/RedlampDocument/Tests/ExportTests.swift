@@ -95,6 +95,15 @@ struct ExportReadingTests {
         #expect(files.asked == [source], "an export without metadata reads nothing")
     }
 
+    @Test(arguments: ["RedlampStudio", "Redlamp Camera", "Redlamp 1.x", "Redlamp 0.2.5 modified"])
+    func `unrelated software does not permit overwrite`(_ software: String) {
+        let file = URL(fileURLWithPath: "/photos/source.jpg")
+        let files = RecordedProperties([file: [
+            kCGImagePropertyTIFFDictionary: [kCGImagePropertyTIFFSoftware: software],
+        ]])
+        #expect(!ExportMetadata.isExport(file, reading: files))
+    }
+
     @Test func `whether a file is an export is read through the reader`() throws {
         let (folder, cleanup) = try ExportWriterTests.temporaryFolder()
         defer { cleanup() }
