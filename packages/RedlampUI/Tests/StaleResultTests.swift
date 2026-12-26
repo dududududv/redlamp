@@ -511,6 +511,15 @@ struct StaleResultTests {
         }
     }
 
+    @Test func `auto tone respects edits made while metering`() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let run = try await startOnA(.autoTone)
+        model.setValue(.exposure, -0.35)
+        let manual = EditorState(model)
+        try await release(run)
+        #expect(EditorState(model) == manual)
+    }
+
     @Test(arguments: Analysis.allCases)
     func `a result lands while its photo stays open`(_ analysis: Analysis) async throws {
         defer { try? FileManager.default.removeItem(at: folder) }

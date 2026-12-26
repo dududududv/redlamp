@@ -265,6 +265,25 @@ struct LightroomEditsTests {
         #expect(store.load(for: photo)?.recipe[.exposure] == 0, "the photo's own edit, put back beside the version")
     }
 
+    @Test func `changes while reading XMP win over reconversion`() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let photo = folder.appending(path: "pending.jpg")
+        try Self.jpeg(photo, exposure: "+0.40")
+        let model = EditorModel(engine: StubEngine())
+        model.library.insert(LibraryItem(url: photo))
+        model.select(photo)
+        try await eventually { model.provenanceNotice?.canConvertAgain == true }
+        try Self.jpeg(photo, exposure: "+1.00")
+        let pending = try #require(model.convertLightroomEditAgain())
+        model.setValue(.contrast, 32)
+        let history = model.history.count
+        await pending.value
+        #expect(model.recipe[.contrast] == 32 && model.recipe[.exposure] == 0.4)
+        #expect(model.history.count == history && model.snapshots.isEmpty)
+    }
+
     @Test func `a photo opens with its Lightroom edit converted once, and Convert Again keeps the edit it replaces`(
     ) async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)

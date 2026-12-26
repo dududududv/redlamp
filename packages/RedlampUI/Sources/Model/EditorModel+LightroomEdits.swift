@@ -72,7 +72,9 @@ public struct ProvenanceNotice: Equatable {
                 .isEmpty ? nil :
                 String(localized: "\(String(describing: settings(provenance.approximated.count))) approximated"),
         ].compactMap(\.self)
-        title = "\(origin): \(parts.isEmpty ? String(localized: "every setting converted") : parts.joined(separator: ", "))"
+        let summary = parts.isEmpty ? String(localized: "every setting converted") :
+            parts.joined(separator: String(localized: ", ", comment: "Separator for conversion results"))
+        title = String(localized: "\(origin): \(summary)", comment: "Lightroom source and conversion results")
         leftOut = provenance.leftOut
         approximated = provenance.approximated
         canConvertAgain = [.xmpSidecar, .embeddedXMP].contains(provenance.source)
@@ -187,10 +189,12 @@ public extension EditorModel {
 
     /// Develop's Convert Again: the open photo's Lightroom edit converted from its XMP again, replacing its edit
     /// as a step of its history, and the edit it replaces kept as a snapshot.
-    func convertLightroomEditAgain() {
-        guard let url = selection, info != nil, !isReadOnly, provenanceNotice?.canConvertAgain == true else { return }
-        let visit = currentVisit
-        Task {
+    @discardableResult
+    func convertLightroomEditAgain() -> Task<Void, Never>? {
+        guard let visit = currentVisit, let url = selection, visit.url == url,
+              !isReadOnly, provenanceNotice?.canConvertAgain == true else { return nil }
+        let original = recipe
+        return Task {
             let read = await Task.detached {
                 LightroomPhotoXMP.edit(for: url, rawBeside: { LightroomPhotoXMP.rawBeside(url) })
                     .map { ($0, LightroomPhotoXMP.context(of: url)) }
@@ -198,7 +202,10 @@ public extension EditorModel {
             guard currentVisit == visit, let info else { return }
             guard let (edit, photo) = read else { return }
             let profiles = await adobeProfiles(of: info)
-            guard currentVisit == visit else { return }
+            // Reading a sidecar or a camera profile can outlive an edit on the
+            // same photo. Never convert over changes made while waiting.
+            guard !Task.isCancelled, currentVisit == visit, selection == url,
+                  !isReadOnly, recipe == original, provenanceNotice?.canConvertAgain == true else { return }
             let converted = Self.converting(
                 edit, photo: photo, info, slotLooks: recipes.library.filledSlots, adobeProfiles: profiles,
             )
