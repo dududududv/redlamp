@@ -25,7 +25,7 @@ final class FilmstripItem: NSCollectionViewItem {
 
 final class FilmstripCellView: NSView {
     static let size = CGSize(width: 96, height: 70)
-    private static let inset: CGFloat = 4
+    private static let radius: CGFloat = 5
 
     private(set) var item: LibraryItem?
     /// The edit its thumbnail shows, nil for the photo's embedded preview.
@@ -69,7 +69,7 @@ final class FilmstripCellView: NSView {
     var onRelease: ((NSEvent) -> Void)?
     /// The photo's context menu (`FilmstripMenu`).
     var onMenu: (() -> NSMenu?)?
-    private let background = CALayer()
+    private let outline = CALayer()
     private let thumbnail = CALayer()
     private let badges = FilmstripBadgesView()
 
@@ -77,7 +77,7 @@ final class FilmstripCellView: NSView {
     var isSelected = false {
         didSet {
             guard isSelected != oldValue else { return }
-            updateBackground()
+            updateOutline()
         }
     }
 
@@ -85,7 +85,7 @@ final class FilmstripCellView: NSView {
     var isInSelection = false {
         didSet {
             guard isInSelection != oldValue else { return }
-            updateBackground()
+            updateOutline()
         }
     }
 
@@ -93,7 +93,7 @@ final class FilmstripCellView: NSView {
     private(set) var isMenuTarget = false {
         didSet {
             guard isMenuTarget != oldValue else { return }
-            updateBackground()
+            updateOutline()
         }
     }
 
@@ -101,7 +101,7 @@ final class FilmstripCellView: NSView {
     var isDropTarget = false {
         didSet {
             guard isDropTarget != oldValue else { return }
-            updateBackground()
+            updateOutline()
         }
     }
 
@@ -109,15 +109,19 @@ final class FilmstripCellView: NSView {
         super.init(frame: frame)
         wantsLayer = true
         layerContentsRedrawPolicy = .never
-        background.cornerRadius = 4
-        thumbnail.contentsGravity = .resizeAspect
+        thumbnail.cornerRadius = Self.radius
+        thumbnail.cornerCurve = .continuous
+        thumbnail.masksToBounds = true
+        outline.cornerRadius = Self.radius
+        outline.cornerCurve = .continuous
+        thumbnail.contentsGravity = .resizeAspectFill
         thumbnail.minificationFilter = .trilinear
-        for layer in [background, thumbnail] {
+        for layer in [thumbnail, outline] {
             layer.actions = ["contents": NSNull(), "bounds": NSNull(), "position": NSNull(), "opacity": NSNull()]
             self.layer?.addSublayer(layer)
         }
         addSubview(badges)
-        updateBackground()
+        updateOutline()
     }
 
     @available(*, unavailable)
@@ -165,6 +169,7 @@ final class FilmstripCellView: NSView {
 
     func setImage(_ image: CGImage?, edit: EditDigest? = nil, longEdge: Int = 0) {
         thumbnail.contents = image
+        needsLayout = true
         shownEdit = image == nil ? nil : edit
         shownLongEdge = image == nil ? 0 : longEdge
         badges.hasImage = image != nil
@@ -180,28 +185,41 @@ final class FilmstripCellView: NSView {
         item?.hasEdits == true && rendersEdit && shownEdit == nil
     }
 
-    /// The tile and its edge as the grid's cells have theirs, in the theme's colours.
-    private func updateBackground() {
-        background.backgroundColor = isSelected ? LibraryLook.activeTile : isInSelection ? LibraryLook.selectedTile
-            : LibraryLook.tile
+    /// Outline only the photo, leaving the glass visible around it.
+    private func updateOutline() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         if isMenuTarget || isDropTarget {
-            background.borderWidth = 2
-            background.borderColor = LibraryLook.ring
+            outline.borderWidth = 2
+            outline.borderColor = LibraryLook.ring
         } else {
-            background.borderWidth = isSelected ? 1.5 : isInSelection ? 1 : 0
-            background.borderColor = isSelected ? LibraryLook.activeEdge : LibraryLook.selectedEdge
+            outline.borderWidth = isSelected ? 1.5 : isInSelection ? 1 : 0
+            outline.borderColor = isSelected ? LibraryLook.activeEdge : LibraryLook.selectedEdge
         }
+        CATransaction.commit()
     }
 
     override func layout() {
         super.layout()
+        let scale = window?.backingScaleFactor ?? 2
+        var frame = bounds
+        if let image {
+            let ratio = min(bounds.width / CGFloat(image.width), bounds.height / CGFloat(image.height))
+            let size = CGSize(width: CGFloat(image.width) * ratio, height: CGFloat(image.height) * ratio)
+            frame = PixelGrid.centered(size, at: CGPoint(x: bounds.midX, y: bounds.midY), scale: scale)
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        background.frame = bounds
-        thumbnail.frame = bounds.insetBy(dx: Self.inset, dy: Self.inset)
-        thumbnail.contentsScale = window?.backingScaleFactor ?? 2
+        thumbnail.contentsScale = scale
+        thumbnail.frame = frame
+        outline.frame = frame
         CATransaction.commit()
-        badges.frame = bounds
+        // Preserve room for marks on portraits and panoramas.
+        let area = CGSize(
+            width: max(frame.width, min(80, bounds.width)),
+            height: max(frame.height, min(52, bounds.height)),
+        )
+        badges.frame = PixelGrid.centered(area, at: CGPoint(x: frame.midX, y: frame.midY), scale: scale)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -357,13 +375,10 @@ final class FilmstripBadgesView: LayerDrawnView {
         } else if suggested, let image = GridBadges.image(.focusSuggestion, scale: scale) {
             drawUpright(image, in: CGRect(x: rect.width - 33, y: 1, width: 16, height: 16), context)
         }
-        if let count = stackBadges.count, let image = GridBadges.image(count, scale: scale) {
-            let right = rect.width - (badges.stack || suggested ? 34 : 18)
-            drawUpright(
-                image,
-                in: CGRect(origin: CGPoint(x: right - count.size.width, y: 2), size: count.size),
-                context,
-            )
+        if case let .stackCount(count, open) = stackBadges.count {
+            let trailing: CGFloat = badges.stack || suggested ? 35 : badges.metadata.mark ? 19 : 4
+            let leading = (stackBadges.pair?.size.width ?? 0) + 20
+            drawStackCount(count, open: open, right: rect.width - trailing, leading: leading, scale: scale, in: context)
         }
         if let pair = stackBadges.pair, let image = GridBadges.image(pair, scale: scale) {
             drawUpright(image, in: CGRect(origin: CGPoint(x: 18, y: 2), size: pair.size), context)
@@ -400,6 +415,29 @@ final class FilmstripBadgesView: LayerDrawnView {
                 centeredAt: CGPoint(x: rect.midX, y: rect.midY), scale: scale,
             )
         }
+    }
+
+    private func drawStackCount(
+        _ count: Int, open: Bool, right: CGFloat, leading: CGFloat, scale: CGFloat, in context: CGContext,
+    ) {
+        let font = FontSpec(size: 10, weight: .medium, monospacedDigits: true)
+        let text = String(count)
+        let width = TextLine.width(text, font: font) + 20
+        let frame = CGRect(x: right - width, y: right - width < leading ? 19 : 4, width: width, height: 16)
+        let path = CGPath(roundedRect: frame, cornerWidth: 5, cornerHeight: 5, transform: nil)
+        context.setFillColor(NSColor(white: 0.08, alpha: 0.66).cgColor)
+        context.addPath(path)
+        context.fillPath()
+        Symbol.draw(
+            open ? "rectangle.stack" : "rectangle.stack.fill", pointSize: 8, weight: .medium,
+            color: RGBA(white: 1, alpha: 0.94),
+            centeredAt: CGPoint(x: frame.minX + 8.5, y: frame.midY), scale: scale,
+        )
+        TextLine.draw(
+            text, font: font, color: .white,
+            in: CGRect(x: frame.minX + 16, y: frame.minY, width: width - 20, height: frame.height),
+            alignment: .center, scale: scale,
+        )
     }
 
     /// Draws one of the grid's images, made right way up, in this flipped context.

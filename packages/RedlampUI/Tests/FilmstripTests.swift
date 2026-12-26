@@ -69,6 +69,31 @@ struct FilmstripTests {
         strip.collectionView.layoutSubtreeIfNeeded()
     }
 
+    @Test func `the selection outlines the fitted photo without a matte after reuse`() throws {
+        _ = NSApplication.shared
+        let cell = FilmstripCellView(frame: CGRect(origin: .zero, size: FilmstripCellView.size))
+        for (width, height) in [(192, 128), (128, 192), (256, 64)] {
+            let context = try #require(CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue,
+            ))
+            let item = LibraryItem(url: URL(fileURLWithPath: "/photo-\(width).jpg"))
+            try cell.configure(item, image: #require(context.makeImage()))
+            cell.isSelected = true
+            cell.layoutSubtreeIfNeeded()
+            let layers = try #require(cell.layer?.sublayers)
+            let photo = try #require(layers.first { $0.contents != nil })
+            let outline = try #require(layers.first { $0.borderWidth > 0 })
+            #expect(outline.frame == photo.frame)
+            #expect(photo.cornerRadius == outline.cornerRadius && photo.masksToBounds)
+            #expect(outline.backgroundColor == nil && photo.backgroundColor == nil)
+            #expect(abs(photo.frame.width / photo.frame.height - CGFloat(width) / CGFloat(height)) < 0.01)
+            #expect(photo.frame.width == cell.bounds.width || photo.frame.height == cell.bounds.height)
+            cell.isSelected = false
+            #expect(outline.borderWidth == 0)
+        }
+    }
+
     @Test func `a thousand photos make only a screenful of cells`() async throws {
         defer { cleanUp() }
         let (_, strip, window) = try await showStrip(count: 1000)
