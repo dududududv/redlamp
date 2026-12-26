@@ -58,10 +58,24 @@ public final class VolumeIORegistry: Sendable {
         readers.withLock { Array($0.values) }
     }
 
-    /// The index's name for a volume: its UUID, or for a volume without one (some network shares)
-    /// its name, or else the root it was found by.
+    /// Prefer a persistent ID. Two mounted shares on different servers can
+    /// both report "Photos" with no UUID. Never share their offline state.
     public static func key(for volume: VolumeInfo, probe: URL) -> String {
-        volume.uuid ?? volume.name.map { "name:" + $0 } ?? "path:" + probe.path
+        if let uuid = volume.uuid, !uuid.isEmpty {
+            return uuid
+        }
+        if !volume.isLocal {
+            let path = probe.pathComponents
+            if path.count >= 3, path[1] == "Volumes" {
+                // Preserve the existing index key of a normally named mount.
+                if path[2] == volume.name {
+                    return "name:" + path[2]
+                }
+                return "mount:" + path[2]
+            }
+            return "path:" + probe.path
+        }
+        return volume.name.map { "name:" + $0 } ?? "path:" + probe.path
     }
 
     /// `fileSystem.volume(of:)`, given up after the timeout: which volume `url` is on, asked before

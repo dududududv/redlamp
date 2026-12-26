@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 /// What a volume's medium is, beyond `VolumeInfo`: whether it comes out of its drive or ejects, and
@@ -111,25 +112,55 @@ public struct ImportSource: Sendable, Hashable, Identifiable {
         return ImportSource(url: folder, kind: kind, name: name, volume: volume, medium: medium)
     }
 
-    /// Whether the folder at `url`, listing `entries`, on a volume `medium` describes, is a card:
-    /// its volume's root, on this Mac, not the startup volume, coming out or ejecting, with a `DCIM`
-    /// folder.
-    public static func isCard(_ url: URL, medium: ImportMedium, entries: [FileEntry]) -> Bool {
-        guard LibraryIndexer.path(url) == LibraryIndexer.path(medium.root), medium.isLocal, !medium.isRootFileSystem,
-              medium.isRemovable || medium.isEjectable
-        else { return false }
-        return entries.contains { $0.isDirectory && $0.name.uppercased() == cameraFolder }
+    private static func couldBeCard(_ url: URL, medium: ImportMedium) -> Bool {
+        medium.isLocal && !medium.isRootFileSystem && (medium.isRemovable || medium.isEjectable)
+            && LibraryIndexer.path(url) == LibraryIndexer.path(medium.root)
     }
 
-    /// The cards among the volumes mounted on this Mac, as a launch finds those already in.
+    public static func isCard(_ url: URL, medium: ImportMedium, entries: [FileEntry]) -> Bool {
+        couldBeCard(url, medium: medium) && entries.contains { $0.isDirectory && $0.name.uppercased() == cameraFolder }
+    }
+
+    /// Read the kernel's cached mount table, without asking remote servers for
+    /// metadata or opening any mount point. Also used for mount notifications.
+    private static func localVolumes() -> [URL] {
+        var mounts: UnsafeMutablePointer<statfs>?
+        let count = getmntinfo_r_np(&mounts, MNT_NOWAIT)
+        guard let mounts else { return [] }
+        defer { free(mounts) }
+        return UnsafeBufferPointer(start: mounts, count: Int(count)).compactMap { entry in
+            guard isLocalCandidate(entry.f_flags) else { return nil }
+            return withUnsafeBytes(of: entry.f_mntonname) { bytes in
+                guard let path = String(bytes: bytes.prefix { $0 != 0 }, encoding: .utf8),
+                      !path.isEmpty else { return nil }
+                return URL(fileURLWithPath: path, isDirectory: true)
+            }
+        }
+    }
+
+    static func isLocalCandidate(_ flags: UInt32) -> Bool {
+        flags & UInt32(MNT_LOCAL | MNT_ROOTFS | MNT_DONTBROWSE) == UInt32(MNT_LOCAL)
+    }
+
+    /// Only an eligible local medium may be listed automatically. An explicit
+    /// import can still open any folder the user chose via at(_:fileSystem:medium:).
+    static func detectCard(_ url: URL, medium: ImportMedium, fileSystem: any LibraryFileSystem) -> ImportSource? {
+        guard couldBeCard(url, medium: medium),
+              let source = try? at(url, fileSystem: fileSystem, medium: medium),
+              source.kind == .card else { return nil }
+        return source
+    }
+
+    public static func mountedCard(at url: URL) -> ImportSource? {
+        guard let local = localVolumes().first(where: { $0.path == url.path }),
+              let medium = ImportMedium.of(local) else { return nil }
+        return detectCard(local, medium: medium, fileSystem: LocalFileSystem())
+    }
+
     public static func mountedCards(fileSystem: any LibraryFileSystem = LocalFileSystem()) -> [ImportSource] {
-        let volumes = FileManager.default.mountedVolumeURLs(
-            includingResourceValuesForKeys: [.volumeIsRemovableKey, .volumeIsEjectableKey],
-            options: [.skipHiddenVolumes],
-        ) ?? []
-        return volumes.compactMap { volume in
-            guard let source = try? at(volume, fileSystem: fileSystem), source.kind == .card else { return nil }
-            return source
+        localVolumes().compactMap { volume in
+            guard let medium = ImportMedium.of(volume) else { return nil }
+            return detectCard(volume, medium: medium, fileSystem: fileSystem)
         }
     }
 }

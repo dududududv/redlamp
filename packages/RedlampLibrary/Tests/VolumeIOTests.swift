@@ -7,6 +7,17 @@ import Testing
 /// The readers of a volume: how wide they settle on each kind of volume, measured on simulated time,
 /// and how they give up on one that stops answering.
 struct VolumeIOTests {
+    @Test func `shares with the same name have independent readers`() {
+        let share = VolumeInfo(uuid: nil, name: "Photos", isLocal: false, isInternal: false)
+        let registry = VolumeIORegistry(fileSystem: LocalFileSystem())
+        let first = registry.io(for: share, probe: URL(fileURLWithPath: "/Volumes/Photos/2025", isDirectory: true))
+        let sibling = registry.io(for: share, probe: URL(fileURLWithPath: "/Volumes/Photos/2026", isDirectory: true))
+        let other = registry.io(for: share, probe: URL(fileURLWithPath: "/Volumes/Photos-1/2026", isDirectory: true))
+        #expect(VolumeIORegistry.key(for: share, probe: first.probe) == "name:Photos")
+        #expect(first === sibling)
+        #expect(first !== other)
+    }
+
     /// The width readers settle at on `profile`, each operation moving `bytes`: operations are issued
     /// as fast as the width allows, as the indexer does, and finish when the volume's model says,
     /// with time moving only from one finish to the next.

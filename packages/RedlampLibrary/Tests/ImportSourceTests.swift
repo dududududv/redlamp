@@ -3,6 +3,29 @@ import Testing
 @testable import RedlampLibrary
 
 struct ImportSourceTests {
+    @Test func `automatic discovery skips network and fixed volumes before listing`() throws {
+        #expect(!ImportSource.isLocalCandidate(0))
+        #expect(!ImportSource.isLocalCandidate(UInt32(MNT_LOCAL | MNT_DONTBROWSE)))
+        #expect(!ImportSource.isLocalCandidate(UInt32(MNT_LOCAL | MNT_ROOTFS)))
+        #expect(ImportSource.isLocalCandidate(UInt32(MNT_LOCAL)))
+        let folder = try TemporaryFolder()
+        let root = folder.url
+        try FileManager.default.createDirectory(at: root.appending(path: "DCIM"), withIntermediateDirectories: true)
+        let fs = SimulatedFileSystem(profile: .ssd)
+        let network = ImportMedium(root: root, isEjectable: true, isLocal: false)
+        for medium in [
+            network,
+            ImportMedium(root: root, isInternal: true),
+            ImportMedium(root: root, isEjectable: true, isRootFileSystem: true),
+        ] {
+            #expect(ImportSource.detectCard(root, medium: medium, fileSystem: fs) == nil)
+        }
+        #expect(fs.operations == 0)
+        #expect(ImportSource.detectCard(root, medium: .card(at: root), fileSystem: fs)?.kind == .card)
+        #expect(fs.operations > 0)
+        #expect(try ImportSource.at(root, fileSystem: fs, medium: network).kind == .folder)
+    }
+
     @Test func `a card is told apart from the Mac's disks, other drives, network shares and folders`() throws {
         let folder = try TemporaryFolder()
         let root = folder.url.appending(path: "EOS_DIGITAL", directoryHint: .isDirectory)

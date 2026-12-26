@@ -31,8 +31,7 @@ final class ImportCards {
     }
 
     nonisolated static func card(at url: URL) -> ImportSource? {
-        guard let source = try? ImportSource.at(url), source.kind == .card else { return nil }
-        return source
+        ImportSource.mountedCard(at: url)
     }
 
     /// Follows the volumes mounted and unmounted, and lists the cards already in.

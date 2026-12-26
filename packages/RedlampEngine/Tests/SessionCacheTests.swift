@@ -65,6 +65,35 @@ struct SessionCacheTests {
         Self.urls.indices.filter { cache.cached(Self.urls[$0]) != nil }
     }
 
+    @Test func `invalidated prefetch cannot repopulate the cache`() async throws {
+        let url = Self.urls[0]
+        let old = try #require(sessions[url])
+        let fresh = try #require(sessions[Self.urls[1]])
+        let started = Mutex(false)
+        let release = DispatchSemaphore(value: 0)
+        let cache = SessionCache(budget: 1 << 40) { _ in
+            let first = started.withLock { flag in
+                defer { flag = true }
+                return !flag
+            }
+            if first {
+                guard release.wait(timeout: .now() + 5) == .success else { throw CancellationError() }
+                return old
+            }
+            return fresh
+        }
+        cache.prefetch([url])
+        for _ in 0 ..< 200 where !started.withLock({ $0 }) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        try #require(started.withLock { $0 })
+        cache.invalidate(url)
+        release.signal()
+        let opened = try await cache.session(for: url)
+        #expect(opened === fresh)
+        #expect(cache.cached(url) === fresh)
+    }
+
     @Test func `the budget counts a photo's maps and analysis copy, not only its pyramid`() async throws {
         let building = Decodes()
         let cache = cache(budget: 1 << 40, building: building)

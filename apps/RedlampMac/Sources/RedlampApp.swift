@@ -122,6 +122,12 @@ struct RedlampApp: App {
             keyboard.install(model: model)
             FeedbackActions.start()
             if !Self.isMeasuringFolders {
+                #if DEBUG || REDLAMP_PROFILING
+                    // Scripted previews use local fixtures. Skip card detection before it reads mounted volumes.
+                    if LaunchArguments.all.contains("--script") {
+                        ImportWindowController.ignoresVolumes = true
+                    }
+                #endif
                 ImportActions.start(model: model)
                 ApplePhotosActions.start(model: model)
             }

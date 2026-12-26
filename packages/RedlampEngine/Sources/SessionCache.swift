@@ -36,6 +36,9 @@ final class SessionCache: Sendable {
         var wanted: [URL] = []
         /// Decoding when every session was let go of, and not asked for since: not kept once done.
         var released: Set<URL> = []
+        /// The underlying file changed during decode. A subsequent request
+        /// must wait for a fresh decode, even if it arrived before this one finished.
+        var invalidated: Set<URL> = []
         var clock: UInt64 = 0
         var bytes = 0
         /// What the latest decoded session held: the guess for one not decoded yet.
@@ -144,6 +147,12 @@ final class SessionCache: Sendable {
         state.withLock { state in
             state.remove(url)
             state.failed.remove(url)
+            if state.decoding.contains(url) {
+                state.invalidated.insert(url)
+                if state.waiters[url] == nil {
+                    state.wanted.removeAll { $0 == url }
+                }
+            }
         }
     }
 
@@ -153,6 +162,7 @@ final class SessionCache: Sendable {
             state.wanted = []
             state.keep(only: [])
             state.released = state.decoding
+            state.failed.removeAll()
         }
     }
 
@@ -177,6 +187,8 @@ final class SessionCache: Sendable {
         let work = state.withLock { state -> Work in
             var seen = Set<URL>()
             state.wanted = urls.filter { seen.insert($0).inserted }
+            // A previous failed read must not suppress prefetch forever after reconnecting.
+            state.failed.formIntersection(state.wanted)
             state.released.subtract(state.wanted)
             return state.schedule(budget: budget)
         }
@@ -186,12 +198,19 @@ final class SessionCache: Sendable {
     private func finish(_ url: URL, _ result: Result<ImageSession, any Error>) {
         let work = state.withLock { state -> Work in
             state.decoding.remove(url)
+            let released = state.released.remove(url) != nil
+            if state.invalidated.remove(url) != nil {
+                return state.schedule(budget: budget)
+            }
             switch result {
             case let .success(session):
-                if state.released.remove(url) == nil {
+                if !released {
                     state.insert(session, for: url, budget: budget)
                 }
-            case .failure: state.failed.insert(url)
+            case .failure:
+                if state.wanted.contains(url) {
+                    state.failed.insert(url)
+                }
             }
             let finished = state.waiters.removeValue(forKey: url) ?? []
             var work = state.schedule(budget: budget)
