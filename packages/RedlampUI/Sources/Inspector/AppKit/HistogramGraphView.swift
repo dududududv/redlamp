@@ -56,8 +56,7 @@ final class HistogramGraphView: LayerDrawnView, NSViewToolTipOwner {
     /// What the drawn layers last showed, so an update that changes neither draws nothing.
     private struct Content: Equatable {
         var region: Region?
-        /// Nil while the readout takes the summary's place.
-        var summary: [String]?
+        var summary: [String]
     }
 
     /// The readout changes as the pointer moves, so it's drawn over the graph rather than with it.
@@ -153,7 +152,7 @@ final class HistogramGraphView: LayerDrawnView, NSViewToolTipOwner {
     }
 
     private func update() {
-        let content = Content(region: shownRegion, summary: readout == nil ? summary : nil)
+        let content = Content(region: shownRegion, summary: summary)
         if content != self.content {
             self.content = content
             setNeedsContentDisplay()
@@ -237,22 +236,35 @@ final class HistogramGraphView: LayerDrawnView, NSViewToolTipOwner {
             context.restoreGState()
         }
 
-        if readout == nil {
-            drawLine(summary, y: graph.maxY + Self.spacing, scale: scale)
-        }
+        drawSummary(y: graph.maxY + Self.spacing, scale: scale)
     }
 
     override func drawOverlay(in _: CGRect) {
         drawIndicator(clipped: histogram.shadowsClipped, color: .systemBlue, trailing: false)
         drawIndicator(clipped: histogram.highlightsClipped, color: .systemRed, trailing: true)
-        if let readout {
-            drawLine(readout, y: Self.graphHeight + Self.spacing, scale: backingScale, color: Palette.value.nsColor)
-        }
         if let region = shownRegion {
             let spec = region.parameter.spec
             TextLine.draw(
                 "\(spec.label)  \(spec.formatted(regionValue))", font: Self.captionFont, color: Palette.value.nsColor,
                 in: CGRect(x: 0, y: 4, width: bounds.width, height: indicatorRowHeight), alignment: .center,
+                scale: backingScale,
+            )
+        } else if let readout {
+            // Sample values share the graph header with the adjustment name.
+            // Leave the two clipping buttons and the exposure row untouched.
+            let line = readout.joined(separator: "   ")
+            let rect = CGRect(x: 26, y: 3, width: max(0, bounds.width - 52), height: 15)
+            var font = Self.captionFont
+            let width = TextLine.width(line, font: font)
+            if width > rect.width {
+                font.size = max(9, floor(font.size * rect.width / width))
+            }
+            TextLine.draw(
+                line,
+                font: font,
+                color: Palette.value.nsColor,
+                in: rect,
+                alignment: .center,
                 scale: backingScale,
             )
         }
@@ -323,14 +335,8 @@ final class HistogramGraphView: LayerDrawnView, NSViewToolTipOwner {
         )
     }
 
-    /// The line under the graph: the capture summary, or the readout while the pointer is over the photo.
-    private func drawLine(
-        _ parts: [String],
-        y: CGFloat,
-        scale: CGFloat,
-        color: NSColor = Palette.label.nsColor,
-    ) {
-        let parts = parts.isEmpty ? [" "] : parts
+    private func drawSummary(y: CGFloat, scale: CGFloat) {
+        let parts = summary.isEmpty ? [" "] : summary
         let font = Self.captionFont
         let widths = parts.map { ceil(TextLine.width($0, font: font) * scale) / scale }
         let total = widths.reduce(0, +) + 12 * CGFloat(parts.count - 1)
@@ -340,7 +346,7 @@ final class HistogramGraphView: LayerDrawnView, NSViewToolTipOwner {
             TextLine.draw(
                 part,
                 font: font,
-                color: color,
+                color: Palette.label.nsColor,
                 in: CGRect(x: x, y: y, width: width, height: height),
                 scale: scale,
             )

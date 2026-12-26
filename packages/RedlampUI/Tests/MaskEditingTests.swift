@@ -95,6 +95,7 @@ final class StubEngine: EditingEngine, @unchecked Sendable {
     var lensCorrection: LensCorrection?
     /// The camera the opened photo states.
     var camera: (make: String, model: String)?
+    var exposure: (iso: Double, focalLength: Double, aperture: Double, time: Double)?
     /// The Adobe camera profiles it lists for the open photo, the files it refuses as profiles
     /// (by name, with the reason), and the files it was last told were chosen.
     var cameraProfiles: [CameraProfileLook] = []
@@ -158,6 +159,10 @@ final class StubEngine: EditingEngine, @unchecked Sendable {
         info.lensCorrection = lensCorrection
         info.make = camera?.make
         info.model = camera?.model
+        info.iso = exposure?.iso
+        info.focalLength = exposure?.focalLength
+        info.aperture = exposure?.aperture
+        info.exposureTime = exposure?.time
         return info
     }
 

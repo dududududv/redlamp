@@ -73,6 +73,14 @@ import SwiftUI
                             )
                             .font(Theme.captionFont.monospacedDigit())
                             .foregroundStyle(Theme.value)
+                        } else if let sample = model.pixelReadout {
+                            Text(verbatim: EditorModel.readoutParts(
+                                sample, lab: model.showsLabReadout, approximate: model.readoutIsApproximate,
+                            ).joined(separator: "   "))
+                                .font(Theme.captionFont.monospacedDigit())
+                                .foregroundStyle(Theme.value)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
                         }
                         Spacer()
                         clippingIndicator(clipped: model.histogram.highlightsClipped, color: .red, flipped: true)

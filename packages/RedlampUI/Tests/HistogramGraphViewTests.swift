@@ -40,11 +40,14 @@ struct HistogramGraphViewTests {
         }
     }
 
-    private func openEditor() async throws -> (EditorModel, GatedEngine, () -> Void) {
+    private func openEditor(withExposure: Bool = false) async throws -> (EditorModel, GatedEngine, () -> Void) {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let engine = GatedEngine()
         engine.sendsFrames = true
+        if withExposure {
+            engine.base.exposure = (500, 134, 10, 1.0 / 640)
+        }
         let model = EditorModel(engine: engine)
         model.canvas.updateView(size: CGSize(width: 300, height: 200), backingScale: 1)
         model.select(folder.appending(path: "IMG_0001.ARW"))
@@ -130,17 +133,25 @@ struct HistogramGraphViewTests {
         #expect(draws.count == 0)
     }
 
-    @Test func `the readout takes the summary's place and redraws only its line as it changes`() async throws {
-        let (model, engine, cleanup) = try await openEditor()
+    @Test func `the readout stays above the exposure row and redraws only the overlay`() async throws {
+        let (model, engine, cleanup) = try await openEditor(withExposure: true)
         defer { cleanup() }
         let view = HistogramGraphView(model: model)
         let window = window(view)
         defer { window.close() }
         try await show(histogram(shift: 0), model: model, engine: engine, step: 1)
+        #expect(model.info?.exposureSummary == ["ISO 500", "134 mm", "ƒ/10.0", "1/640 s"])
+        let (image, before) = try await snapshot(view)
         model.pixelReadout = PixelReadout(rgb: SIMD3(10, 20, 30), lab: SIMD3(20, 1, -1))
         try await Task.sleep(for: .milliseconds(20))
         view.layoutSubtreeIfNeeded()
         try display(#require(view.layer))
+
+        let (_, sampled) = try await snapshot(view)
+        let line = image.width * 4
+        #expect(before.prefix(18 * line) != sampled.prefix(18 * line))
+        #expect(before.dropFirst(Int(HistogramGraphView.graphHeight) * line)
+            == sampled.dropFirst(Int(HistogramGraphView.graphHeight) * line))
 
         let draws = Draws()
         LayerDrawnView.drawObserver = { drawn, event in
