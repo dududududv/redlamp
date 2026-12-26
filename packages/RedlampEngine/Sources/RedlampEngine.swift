@@ -89,6 +89,8 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
     }
 
     let sessions: SessionCache
+    private let worker: Bool
+    private let lastPrefetch = Mutex<ContinuousClock.Instant?>(nil)
     /// Lets go of cached sessions when the system runs short of memory.
     private let memoryPressure: any DispatchSourceMemoryPressure
     private let openGeneration = Mutex<UInt64>(0)
@@ -138,8 +140,15 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
     /// in the photographer's Adobe camera profiles from `cameraProfiles` (TON-51, TON-52).
     public convenience init(
         decoder: any ImageDecoding, lensProfiles: LCPProfileLibrary? = nil, cameraProfiles: CameraProfileLibrary? = nil,
+        worker: Bool = false,
     ) throws {
-        try self.init(stillTile: 2048, decoder: decoder, lensProfiles: lensProfiles, cameraProfiles: cameraProfiles)
+        try self.init(
+            stillTile: 2048,
+            decoder: decoder,
+            lensProfiles: lensProfiles,
+            cameraProfiles: cameraProfiles,
+            worker: worker,
+        )
     }
 
     init(
@@ -148,6 +157,7 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
         decoder: any ImageDecoding = InProcessDecoder(),
         lensProfiles: LCPProfileLibrary? = nil,
         cameraProfiles: CameraProfileLibrary? = nil,
+        worker: Bool = false,
         thermalState: @escaping @Sendable () -> ProcessInfo.ThermalState = { ProcessInfo.processInfo.thermalState },
     ) throws {
         self.stillTile = stillTile
@@ -189,12 +199,15 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
         let expected = ExpectedRevisions()
         expectedRevisions = expected
         let signposter = signposts
+        self.worker = worker
         sessions = SessionCache(
-            budget: min(Int(device.recommendedMaxWorkingSetSize) / 4, 3 << 30),
-            build: { url in
+            budget: worker ? 0 : min(Int(device.recommendedMaxWorkingSetSize) / 4, 768 << 20),
+            pool: .shared, worker: worker,
+            build: { url, needed in
                 let state = signposter.beginInterval("Open", "\(url.lastPathComponent)")
                 defer { signposter.endInterval("Open", state) }
                 let decoded = try SupportedFormats.isStack(url) ? stacks.decode(url) : decoder.decode(url)
+                guard needed() else { throw SessionCache.Discarded() }
                 return try builder.build(decoded, revision: expected.revision(for: url))
             },
         )
@@ -314,10 +327,29 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
     }
 
     public func prefetch(_ urls: [URL]) {
-        sessions.prefetch(urls)
+        let rapid = lastPrefetch.withLock { last in
+            let now = ContinuousClock.now
+            defer { last = now }
+            return last.map { now - $0 < .milliseconds(55) } ?? false
+        }
+        let count = sessions.canPrefetchRapidly ? 4 : (worker || rapid ? 1 : 2)
+        sessions.prefetch(Array(urls.prefix(count)))
     }
 
-    public func releaseResources() async {
+    public func leaveDevelop(keepingActivePhoto: Bool) {
+        if keepingActivePhoto {
+            sessions.trimSpeculation()
+            return
+        }
+        discardPhotos()
+        renderQueue.async { [self] in
+            for pool in [surfaces, overviews, comparisons, comparisonOverviews] {
+                pool.removeAll()
+            }
+        }
+    }
+
+    private func discardPhotos() {
         openGeneration.withLock { latest in
             latest += 1
             session.withLock { $0 = nil }
@@ -328,6 +360,10 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
         }
         sessions.removeAll()
         release(keeping: nil)
+    }
+
+    public func releaseResources() async {
+        discardPhotos()
         unloadMaskModels()
         await EmbeddingCache.shared.releaseMemory()
         await releaseGenerativeFill()

@@ -1253,6 +1253,9 @@ public final class EditorModel {
         // the Library's held arrow keys leave a photo many times a second, Develop's views listening beneath it.
         // Cleared first so the resets below don't render the outgoing photo.
         if !ready, info != nil {
+            if module == .library || url == nil {
+                engine.leaveDevelop(keepingActivePhoto: false)
+            }
             info = nil
         }
         // The sliders show no edit until the next photo's is read, rather than the photo left's.

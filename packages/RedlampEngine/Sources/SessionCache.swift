@@ -1,5 +1,80 @@
+import Darwin
 import Foundation
 import Synchronization
+
+/// One admission queue across Develop, export and Library. Reservations cover decode and
+/// upload only. In particular a worker must never hold a permit while waiting for Develop.
+actor SessionBudget {
+    static let shared = SessionBudget()
+
+    private struct Request {
+        let cache: SessionCache
+        let url: URL
+        let continuation: CheckedContinuation<Int, Never>
+    }
+
+    private final class Owner {
+        weak var cache: SessionCache?
+        init(_ cache: SessionCache) {
+            self.cache = cache
+        }
+    }
+
+    private var owners: [Owner] = []
+    private var waiting: [Request] = []
+    private var running: [Int: (bytes: Int, cache: SessionCache, url: URL)] = [:]
+    private var serial = 0
+    private let capacity: Int
+
+    init(capacity: Int = 2 << 30) {
+        self.capacity = capacity
+    }
+
+    func acquire(_ cache: SessionCache, for url: URL) async -> Int {
+        await withCheckedContinuation { continuation in
+            waiting.append(Request(cache: cache, url: url, continuation: continuation))
+            schedule()
+        }
+    }
+
+    private func schedule() {
+        while running.count < 2, !waiting.isEmpty {
+            // Re-evaluate priority: a prefetched photo may now be the one on screen.
+            let index = waiting.firstIndex { $0.cache.isForeground($0.url) } ?? 0
+            let request = waiting[index]
+            let background = !request.cache.isForeground(request.url)
+            // The previous speculative decode can now be the current photo.
+            // Its original priority must not block reading the next neighbour.
+            if background, let other = running.values.first, !other.cache.isForeground(other.url) {
+                // Only small neighbours in the same interactive cache may overlap.
+                // Export and preview workers still share one background slot.
+                guard other.cache === request.cache, request.cache.canPrefetchRapidly else { return }
+            }
+            let bytes = request.cache.reservation
+            if !running.isEmpty, running.values.reduce(bytes, { $0 + $1.bytes }) > capacity {
+                return
+            }
+            waiting.remove(at: index)
+            serial += 1
+            running[serial] = (bytes, request.cache, request.url)
+            request.continuation.resume(returning: serial)
+        }
+    }
+
+    func finish(_ id: Int, cache: SessionCache) {
+        running[id] = nil
+        owners.removeAll { $0.cache == nil || $0.cache === cache }
+        owners.append(Owner(cache))
+        // Evict speculative sessions from older engines first. An active image may
+        // exceed the cache target by itself and must stay available for the next frame.
+        let live = owners.compactMap(\.cache)
+        var excess = live.reduce(0) { $0 + $1.bytesCached } - (896 << 20)
+        for owner in live where excess > 0 {
+            excess -= owner.trimSpeculation()
+        }
+        schedule()
+    }
+}
 
 /// Decoded images kept on the GPU, so moving between photos doesn't wait on a decode.
 ///
@@ -9,7 +84,7 @@ import Synchronization
 /// least wanted first, and are decoded only while they fit; the one being opened is kept
 /// whatever its size.
 final class SessionCache: Sendable {
-    typealias Build = @Sendable (URL) throws -> ImageSession
+    typealias Build = @Sendable (URL, @Sendable () -> Bool) throws -> ImageSession
     private typealias Waiter = CheckedContinuation<ImageSession, any Error>
 
     /// The image being opened may use any slot; prefetches get fewer, so it never queues
@@ -43,6 +118,14 @@ final class SessionCache: Sendable {
         var bytes = 0
         /// What the latest decoded session held: the guess for one not decoded yet.
         var typical = 0
+        var idle: Task<Void, Never>?
+        var generation: UInt64 = 0
+
+        mutating func trim() {
+            wanted = Array(wanted.prefix(1))
+            released.formUnion(decoding.subtracting(wanted))
+            keep(only: wanted)
+        }
 
         mutating func touch(_ url: URL) -> ImageSession? {
             guard var entry = ready[url] else { return nil }
@@ -64,7 +147,11 @@ final class SessionCache: Sendable {
                 remove(oldest.key)
             }
             for url in wanted.dropFirst().reversed() where bytes > budget {
-                remove(url)
+                if ready[url] != nil {
+                    // A larger neighbour can exceed the estimate. Do not immediately rebuild it.
+                    wanted.removeAll { $0 == url }
+                    remove(url)
+                }
             }
         }
 
@@ -94,8 +181,8 @@ final class SessionCache: Sendable {
                 planned += ready[url]?.bytes ?? typical
                 // Past the one being opened, only what fits: on a small budget the least wanted
                 // aren't decoded at all.
-                if index > 0, planned > budget {
-                    break
+                if index > 0, waiters[url] == nil, planned > budget || typical == 0 {
+                    continue
                 }
                 guard ready[url] == nil, !decoding.contains(url),
                       decoding.count < (index == 0 ? SessionCache.maxDecodes : SessionCache.maxPrefetchDecodes)
@@ -111,9 +198,61 @@ final class SessionCache: Sendable {
     private let budget: Int
     private let build: Build
 
-    init(budget: Int, build: @escaping Build) {
+    private let pool: SessionBudget?
+    private let worker: Bool
+
+    convenience init(budget: Int, build: @escaping @Sendable (URL) throws -> ImageSession) {
+        self.init(budget: budget, pool: nil, worker: false) { url, _ in try build(url) }
+    }
+
+    init(budget: Int, pool: SessionBudget?, worker: Bool, build: @escaping Build) {
+        self.pool = pool
+        self.worker = worker
         self.budget = budget
         self.build = build
+    }
+
+    /// A small preview is cheap enough to read ahead even during rapid navigation.
+    var canPrefetchRapidly: Bool {
+        !worker && state.withLock { $0.typical > 0 && $0.typical < (48 << 20) }
+    }
+
+    fileprivate var reservation: Int {
+        // Account for expanded samples, their IPC copy and the GPU upload.
+        state.withLock { $0.typical == 0 ? 768 << 20 : max(64 << 20, 3 * $0.typical) }
+    }
+
+    fileprivate func isForeground(_ url: URL) -> Bool {
+        !worker && state.withLock { $0.wanted.first == url }
+    }
+
+    @discardableResult
+    func trimSpeculation() -> Int {
+        state.withLock { state in
+            let before = state.bytes
+            state.trim()
+            return before - state.bytes
+        }
+    }
+
+    private func scheduleIdleTrim(_ state: inout State) {
+        guard pool != nil else { return }
+        state.generation += 1
+        let generation = state.generation
+        state.idle?.cancel()
+        state.idle = Task.detached(priority: .utility) { [weak self] in
+            do { try await Task.sleep(for: .seconds(8)) } catch { return }
+            guard let self else { return }
+            let trimmed = self.state.withLock { state in
+                guard state.generation == generation else { return false }
+                state.trim()
+                return true
+            }
+            // Release the allocator's empty large pages off the interaction path.
+            if trimmed, !worker {
+                malloc_zone_pressure_relief(nil, 0)
+            }
+        }
     }
 
     /// The session for `url` if it is already decoded.
@@ -133,8 +272,13 @@ final class SessionCache: Sendable {
                 }
                 state.failed.remove(url)
                 state.released.remove(url)
-                state.wanted.removeAll { $0 == url }
-                state.wanted.insert(url, at: 0)
+                if pool != nil, state.wanted.first != url {
+                    state.wanted = [url]
+                } else {
+                    state.wanted.removeAll { $0 == url }
+                    state.wanted.insert(url, at: 0)
+                }
+                scheduleIdleTrim(&state)
                 state.waiters[url, default: []].append(continuation)
                 return state.schedule(budget: budget)
             }
@@ -159,6 +303,8 @@ final class SessionCache: Sendable {
     /// Lets go of every session, those still decoding once they're done, and wants none.
     func removeAll() {
         state.withLock { state in
+            state.idle?.cancel()
+            state.generation += 1
             state.wanted = []
             state.keep(only: [])
             state.released = state.decoding
@@ -176,7 +322,7 @@ final class SessionCache: Sendable {
     func relieve(_ pressure: DispatchSource.MemoryPressureEvent) {
         state.withLock { state in
             if pressure.contains(.critical) {
-                state.keep(only: state.wanted.prefix(1))
+                state.trim()
             } else if pressure.contains(.warning) {
                 state.keep(only: state.wanted)
             }
@@ -187,9 +333,13 @@ final class SessionCache: Sendable {
         let work = state.withLock { state -> Work in
             var seen = Set<URL>()
             state.wanted = urls.filter { seen.insert($0).inserted }
+            if pool != nil {
+                state.released.formUnion(state.decoding.subtracting(state.wanted))
+            }
             // A previous failed read must not suppress prefetch forever after reconnecting.
             state.failed.formIntersection(state.wanted)
             state.released.subtract(state.wanted)
+            scheduleIdleTrim(&state)
             return state.schedule(budget: budget)
         }
         run(work)
@@ -204,9 +354,11 @@ final class SessionCache: Sendable {
             }
             switch result {
             case let .success(session):
-                if !released {
+                if !released, pool == nil || state.wanted.contains(url) || state.waiters[url] != nil {
                     state.insert(session, for: url, budget: budget)
                 }
+            case .failure(is Discarded):
+                return state.schedule(budget: budget)
             case .failure:
                 if state.wanted.contains(url) {
                     state.failed.insert(url)
@@ -220,13 +372,32 @@ final class SessionCache: Sendable {
         run(work)
     }
 
+    struct Discarded: Error {}
+
+    private func needed(_ url: URL) -> Bool {
+        state.withLock {
+            !$0.invalidated.contains(url) && !$0.released
+                .contains(url) && ($0.waiters[url] != nil || $0.wanted.contains(url))
+        }
+    }
+
     private func run(_ work: Work) {
         for (waiter, result) in work.resume {
             waiter.resume(with: result)
         }
         for url in work.start {
             Task.detached(priority: .userInitiated) { [self] in
-                finish(url, Result { try build(url) })
+                let permit = await pool?.acquire(self, for: url)
+                let result = Result {
+                    guard pool == nil || needed(url) else { throw Discarded() }
+                    return try autoreleasepool {
+                        try build(url) { self.needed(url) }
+                    }
+                }
+                finish(url, result)
+                if let permit {
+                    await pool?.finish(permit, cache: self)
+                }
             }
         }
     }

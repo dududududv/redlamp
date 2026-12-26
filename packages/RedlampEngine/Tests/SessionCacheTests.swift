@@ -134,4 +134,96 @@ struct SessionCacheTests {
         #expect(cachedIndices(cache) == [0])
         #expect(cache.bytesCached == expected)
     }
+
+    @Test func `idle cleanup prevents an in-flight neighbour from refilling the cache`() async throws {
+        let current = Self.urls[0], next = Self.urls[1]
+        let started = Mutex(false)
+        let unblock = DispatchSemaphore(value: 0)
+        let cache = SessionCache(budget: 1 << 30, pool: SessionBudget(), worker: false) { [sessions] url, _ in
+            if url == next {
+                started.withLock { $0 = true }
+                guard unblock.wait(timeout: .now() + 5) == .success else { throw CancellationError() }
+            }
+            return try #require(sessions[url])
+        }
+        _ = try await cache.session(for: current)
+        cache.prefetch([current, next])
+        for _ in 0 ..< 200 where !started.withLock({ $0 }) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        try #require(started.withLock { $0 })
+        cache.trimSpeculation()
+        unblock.signal()
+        _ = try await cache.session(for: Self.urls[2])
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(cache.cached(next) == nil)
+        #expect(cache.cached(current) != nil)
+        #expect(cache.cached(Self.urls[2]) != nil)
+    }
+
+    @Test func `promoting a running prefetch admits the next neighbour`() async throws {
+        let current = Self.urls[0], next = Self.urls[1], after = Self.urls[2]
+        let started = Mutex(Set<URL>())
+        let unblock = DispatchSemaphore(value: 0)
+        defer { unblock.signal() }
+        let cache = SessionCache(budget: 1 << 30, pool: SessionBudget(), worker: false) { [sessions] url, _ in
+            _ = started.withLock { $0.insert(url) }
+            if url == next, unblock.wait(timeout: .now() + 5) != .success {
+                throw CancellationError()
+            }
+            return try #require(sessions[url])
+        }
+        _ = try await cache.session(for: current)
+        cache.prefetch([current, next])
+        for _ in 0 ..< 200 where !started.withLock({ $0.contains(next) }) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        try #require(started.withLock { $0.contains(next) })
+        cache.prefetch([next, after])
+        for _ in 0 ..< 200 where !started.withLock({ $0.contains(after) }) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(started.withLock { $0.contains(after) })
+    }
+
+    @Test func `a worker keeps only the last of a thousand opened photos`() async throws {
+        let session = try #require(sessions[Self.urls[0]])
+        let cache = SessionCache(budget: 0, pool: SessionBudget(), worker: true) { _, _ in session }
+        for index in 0 ..< 1000 {
+            _ = try await cache.session(for: URL(fileURLWithPath: "/photos/worker-\(index).dng"))
+            #expect(cache.bytesCached == session.allocatedBytes)
+        }
+    }
+
+    @Test func `two workers share one background slot and leave room for a foreground open`() async throws {
+        let pool = SessionBudget()
+        let first = try #require(sessions[Self.urls[0]])
+        let started = Mutex(false)
+        let counts = Mutex((running: 0, peak: 0))
+        let unblock = DispatchSemaphore(value: 0)
+        let workers = [0, 1].map { index in
+            SessionCache(budget: 0, pool: pool, worker: true) { _, _ in
+                counts.withLock { $0.running += 1; $0.peak = max($0.peak, $0.running) }
+                defer { counts.withLock { $0.running -= 1 } }
+                if index == 0 {
+                    started.withLock { $0 = true }
+                    guard unblock.wait(timeout: .now() + 5) == .success else { throw CancellationError() }
+                }
+                return first
+            }
+        }
+        let a = Task { try await workers[0].session(for: Self.urls[0]) }
+        for _ in 0 ..< 200 where !started.withLock({ $0 }) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        try #require(started.withLock { $0 })
+        let b = Task { try await workers[1].session(for: Self.urls[1]) }
+        let user = SessionCache(budget: 1 << 30, pool: pool, worker: false) { _, _ in first }
+        _ = try await user.session(for: Self.urls[2])
+        #expect(counts.withLock { $0.running } == 1)
+        unblock.signal()
+        _ = try await a.value
+        _ = try await b.value
+        #expect(counts.withLock { $0.peak } == 1)
+    }
 }

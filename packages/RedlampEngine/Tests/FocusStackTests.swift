@@ -115,6 +115,14 @@ struct FocusStackTests {
         }
     }
 
+    @Test(arguments: [0, 3, 160_000])
+    func `packed analysis preserves every channel at small and mapped sizes`(count: Int) {
+        let input = (0 ..< count).lazy.map { SIMD3<Float>(Float($0), -Float($0), 0.125) }
+        let packed = PackedRGB(input)
+        #expect(packed.withUnsafeBytes(\.count) == count * 12)
+        #expect(packed.elementsEqual(input))
+    }
+
     /// A merge holds every frame's analysis at once, so its colour copy takes no padding.
     @Test func `a frame's colour copy takes 12 bytes a pixel`() {
         let analysis = FrameAnalysis(

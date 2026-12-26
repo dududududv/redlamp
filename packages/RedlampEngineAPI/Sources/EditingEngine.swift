@@ -24,6 +24,9 @@ public protocol EditingEngine: AnyObject, Sendable {
     /// decode hasn't started, throws `CancellationError`.
     func prefetch(_ urls: [URL])
 
+    /// Library can still export the current edit until the user selects another photo.
+    func leaveDevelop(keepingActivePhoto: Bool)
+
     /// Lets go of every photo and what was kept for them (the editor window closed). Nothing
     /// is open afterwards: `open(_:)` decodes the photo again.
     func releaseResources() async
@@ -361,5 +364,6 @@ public extension EditingEngine {
 
     func releaseMaskModels() async {}
 
+    func leaveDevelop(keepingActivePhoto _: Bool) {}
     func releaseResources() async {}
 }

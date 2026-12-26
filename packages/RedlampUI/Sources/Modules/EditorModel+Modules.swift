@@ -11,6 +11,8 @@ public extension EditorModel {
         module = next
         if next == .develop {
             openActivePhoto()
+        } else {
+            engine.leaveDevelop(keepingActivePhoto: true)
         }
     }
 

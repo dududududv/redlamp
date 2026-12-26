@@ -61,11 +61,13 @@ struct RedlampApp: App {
             decoder: DecodeServiceClient(),
             lensProfiles: .user,
             cameraProfiles: .user,
+            worker: true,
         ) }
         model.editRenders.makeEngine = { try? RedlampEngine(
             decoder: DecodeServiceClient(),
             lensProfiles: .user,
             cameraProfiles: .user,
+            worker: true,
         ) }
         if let layout = UserDefaults.standard.string(forKey: "compareLayout").flatMap(CompareLayout.init) {
             model.compareLayout = layout
