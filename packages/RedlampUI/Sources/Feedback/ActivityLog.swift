@@ -154,7 +154,7 @@ public final class ActivityLog {
         if let alias = aliases[url] {
             return alias
         }
-        let alias = "Photo \(Self.letters(aliases.count))"
+        let alias = String(localized: "Photo \(String(describing: Self.letters(aliases.count)))")
         aliases[url] = alias
         fileNames.append(url.lastPathComponent)
         if isOn {
@@ -165,7 +165,10 @@ public final class ActivityLog {
 
     /// Each alias with its photo's file name, in the order they were opened.
     public var photoNames: [(alias: String, fileName: String)] {
-        fileNames.enumerated().map { ("Photo \(Self.letters($0.offset))", $0.element) }
+        fileNames.enumerated().map { (
+            String(localized: "Photo \(String(describing: Self.letters($0.offset)))"),
+            $0.element,
+        ) }
     }
 
     /// 0 is A, 25 is Z, 26 is AA.

@@ -13,17 +13,23 @@ public enum AppLookImportError: Error, CustomStringConvertible, Equatable {
     public var description: String {
         switch self {
         case let .markersNotFound(file):
-            "\(file): no capture-chart markers found (is it a kit chart, exported without rotation?)"
+            String(
+                localized: "\(String(describing: file)): no capture-chart markers found (is it a kit chart, exported without rotation?)",
+            )
         case let .latticeCut(file, visible):
-            "\(file): the app cut the colour lattice (\(String(format: "%.0f", visible * 100))% of it is visible). "
-                + "Export again at the original aspect ratio, without a crop."
+            String(
+                localized: "\(String(describing: file)): the app cut the colour lattice (\(String(describing: String(format: "%.0f", visible * 100)))% of it is visible). ",
+            )
+                + String(localized: "Export again at the original aspect ratio, without a crop.")
         case let .unknownChart(file):
-            "\(file): the chart number can't be read; keep the kit's file name (…-chart-1.png) or re-export"
+            String(
+                localized: "\(String(describing: file)): the chart number can't be read; keep the kit's file name (…-chart-1.png) or re-export",
+            )
         case .noCharts:
-            "no capture charts among the exports"
+            String(localized: "no capture charts among the exports")
         case let .severalCompact(files):
-            "several one-image kit exports (\(files.joined(separator: ", "))): "
-                + "import each filter's export from its own folder"
+            String(localized: "several one-image kit exports (\(String(describing: files.joined(separator: ", ")))): ")
+                + String(localized: "import each filter's export from its own folder")
         }
     }
 }

@@ -71,7 +71,8 @@ public struct Incident: Codable, Sendable, Hashable, Identifiable {
 
     /// "Redlamp quit unexpectedly", "Redlamp stopped responding".
     public var headline: String {
-        kind == .crash ? "Redlamp quit unexpectedly" : "Redlamp stopped responding"
+        kind == .crash ? String(localized: "Redlamp quit unexpectedly") :
+            String(localized: "Redlamp stopped responding")
     }
 
     /// The first of the crashed thread's frames in Redlamp's own code, which is where a fix starts.
@@ -88,18 +89,21 @@ public struct Incident: Codable, Sendable, Hashable, Identifiable {
     public var suggestedTitle: String {
         switch kind {
         case .crash:
-            let what = exception ?? "Redlamp quit unexpectedly"
-            return "Crash: " + what + (culprit.map { " in \($0)" } ?? "")
+            let what = exception ?? String(localized: "Redlamp quit unexpectedly")
+            return String(localized: "Crash: ") + what +
+                (culprit.map { String(localized: " in \(String(describing: $0))") } ?? "")
         case .hang:
-            let length = duration.map { Self.seconds($0) } ?? "the main thread stopped"
-            return "Hang: " + length + (endedSession ? ", then Redlamp was closed" : "")
+            let length = duration.map { Self.seconds($0) } ?? String(localized: "the main thread stopped")
+            return String(localized: "Hang: ") + length +
+                (endedSession ? String(localized: ", then Redlamp was closed") : "")
         }
     }
 
     /// "14 s", "2 min 5 s".
     static func seconds(_ interval: TimeInterval) -> String {
         let seconds = max(1, Int(interval.rounded()))
-        return seconds < 60 ? "\(seconds) s" : "\(seconds / 60) min" + (seconds % 60 == 0 ? "" : " \(seconds % 60) s")
+        return seconds < 60 ? "\(seconds) s" : String(localized: "\(String(describing: seconds / 60)) min") +
+            (seconds % 60 == 0 ? "" : " \(seconds % 60) s")
     }
 
     /// Mach exception and signal names, as `sys/exception_types.h` and `sys/signal.h` have them.
@@ -114,8 +118,8 @@ public struct Incident: Codable, Sendable, Hashable, Identifiable {
             8: "SIGFPE", 9: "SIGKILL", 10: "SIGBUS", 11: "SIGSEGV", 12: "SIGSYS", 13: "SIGPIPE", 14: "SIGALRM",
             15: "SIGTERM",
         ]
-        let typeName = type.map { types[$0] ?? "exception \($0)" }
-        let signalName = signal.map { signals[$0] ?? "signal \($0)" }
+        let typeName = type.map { types[$0] ?? String(localized: "exception \(String(describing: $0))") }
+        let signalName = signal.map { signals[$0] ?? String(localized: "signal \(String(describing: $0))") }
         switch (typeName, signalName) {
         case let (type?, signal?): return "\(type) (\(signal))"
         case let (type?, nil): return type

@@ -1,3 +1,5 @@
+import Foundation
+
 /// Every scalar editing parameter Redlamp knows about.
 ///
 /// The raw value is the stable key used in sidecar files, so it must never change once
@@ -310,14 +312,14 @@ public enum ColorBand: Int, CaseIterable, Codable, Sendable, Hashable {
 
     public var name: String {
         switch self {
-        case .red: "Red"
-        case .orange: "Orange"
-        case .yellow: "Yellow"
-        case .green: "Green"
-        case .aqua: "Aqua"
-        case .blue: "Blue"
-        case .purple: "Purple"
-        case .magenta: "Magenta"
+        case .red: String(localized: "Red")
+        case .orange: String(localized: "Orange")
+        case .yellow: String(localized: "Yellow")
+        case .green: String(localized: "Green")
+        case .aqua: String(localized: "Aqua")
+        case .blue: String(localized: "Blue")
+        case .purple: String(localized: "Purple")
+        case .magenta: String(localized: "Magenta")
         }
     }
 
@@ -360,7 +362,7 @@ public enum GradingRange: String, CaseIterable, Codable, Sendable, Hashable {
     case shadows, midtones, highlights, global
 
     public var name: String {
-        rawValue.capitalized
+        NSLocalizedString(rawValue.capitalized, comment: "Color grading range")
     }
 
     public var hueParameter: ParameterID {
@@ -404,11 +406,11 @@ public enum FrameStyle: Int, CaseIterable, Sendable {
 
     public var name: String {
         switch self {
-        case .none: "None"
-        case .keyline: "Keyline"
-        case .printBorder: "Print Border"
-        case .filmRebate: "35 mm Rebate"
-        case .slideMount: "Slide Mount"
+        case .none: String(localized: "None")
+        case .keyline: String(localized: "Keyline")
+        case .printBorder: String(localized: "Print Border")
+        case .filmRebate: String(localized: "35 mm Rebate")
+        case .slideMount: String(localized: "Slide Mount")
         }
     }
 }

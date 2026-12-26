@@ -15,15 +15,15 @@ import SwiftUI
 
     public var body: some View {
         PanelSection(panel: .toneCurve) {
-            ControlRow(label: "Curve") {
-                ChoiceMenu("Curve", selection: $mode)
+            ControlRow(label: String(localized: "Curve")) {
+                ChoiceMenu(String(localized: "Curve"), selection: $mode)
                     .controlSize(.small)
             }
             .padding(.bottom, 6)
 
             if mode == .point {
-                ControlRow(label: "Channel") {
-                    ChoiceMenu("Channel", selection: $channel)
+                ControlRow(label: String(localized: "Channel")) {
+                    ChoiceMenu(String(localized: "Channel"), selection: $channel)
                         .controlSize(.small)
                 }
                 .padding(.bottom, 6)
@@ -37,7 +37,7 @@ import SwiftUI
                     .frame(height: 12)
                     .padding(.bottom, 4)
                 SubsectionHeader(
-                    title: "Region",
+                    title: String(localized: "Region"),
                     parameters: [.curveHighlights, .curveLights, .curveDarks, .curveShadows],
                 )
                 ParameterSlider(parameter: .curveHighlights)
@@ -246,7 +246,7 @@ struct CurveGraphCurves {
 extension CurveChannel {
     /// The curve's name in history and on its reset: the point curve, or a channel's own.
     var curveTitle: String {
-        self == .rgb ? "Point Curve" : "\(name) Curve"
+        self == .rgb ? String(localized: "Point Curve") : String(localized: "\(String(describing: name)) Curve")
     }
 
     /// The colour a graph draws the curve in.
@@ -448,7 +448,11 @@ struct SplitHandles: View {
                             },
                     )
                     .onTapGesture(count: 2) { model.reset(parameter) }
-                    .help("\(parameter.spec.label): drag to move, double-click to reset")
+                    .help(
+                        String(
+                            localized: "\(String(describing: parameter.spec.label)): drag to move, double-click to reset",
+                        ),
+                    )
             }
         }
     }
@@ -462,9 +466,9 @@ struct PointCurvePresets: View {
 
     var body: some View {
         HStack {
-            Menu("Curve Presets") {
-                Button("Linear") { model.resetPointCurve(channel) }
-                Button("Medium Contrast") {
+            Menu(String(localized: "Curve Presets")) {
+                Button(String(localized: "Linear")) { model.resetPointCurve(channel) }
+                Button(String(localized: "Medium Contrast")) {
                     model.setPointCurve([
                         .init(x: 0, y: 0),
                         .init(x: 0.25, y: 0.21),
@@ -472,7 +476,7 @@ struct PointCurvePresets: View {
                         .init(x: 1, y: 1),
                     ], channel: channel)
                 }
-                Button("Strong Contrast") {
+                Button(String(localized: "Strong Contrast")) {
                     model.setPointCurve([
                         .init(x: 0, y: 0),
                         .init(x: 0.25, y: 0.17),
@@ -480,7 +484,7 @@ struct PointCurvePresets: View {
                         .init(x: 1, y: 1),
                     ], channel: channel)
                 }
-                Button("Matte Fade") {
+                Button(String(localized: "Matte Fade")) {
                     model.setPointCurve(
                         [.init(x: 0, y: 0.08), .init(x: 0.3, y: 0.28), .init(x: 1, y: 0.96)], channel: channel,
                     )
@@ -489,7 +493,7 @@ struct PointCurvePresets: View {
             .controlSize(.small)
             .fixedSize()
             Spacer()
-            Text("Click to add · double-click a point to remove")
+            Text(String(localized: "Click to add · double-click a point to remove"))
                 .font(Theme.captionFont)
                 .foregroundStyle(Theme.tertiaryLabel)
         }

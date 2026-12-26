@@ -30,7 +30,7 @@ enum Screenshots {
             configuration: configuration,
         )
         else { return nil }
-        return screenshot(image, source: "Redlamp's window")
+        return screenshot(image, source: String(localized: "Redlamp's window"))
     }
 
     /// An image someone pasted, dropped or chose, as a screenshot.
@@ -49,7 +49,7 @@ enum Screenshots {
     static func fromPasteboard(_ pasteboard: NSPasteboard = .general) -> FeedbackReport.Screenshot? {
         for type in [NSPasteboard.PasteboardType.png, .tiff, NSPasteboard.PasteboardType("public.jpeg")] {
             if let data = pasteboard.data(forType: type) {
-                return screenshot(data: data, source: "Pasted")
+                return screenshot(data: data, source: String(localized: "Pasted"))
             }
         }
         return nil

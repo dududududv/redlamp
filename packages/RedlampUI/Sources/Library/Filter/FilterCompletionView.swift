@@ -38,7 +38,7 @@ final class FilterCompletionView: NSView {
         isHidden = true
         setAccessibilityElement(true)
         setAccessibilityRole(.list)
-        setAccessibilityLabel("Completions")
+        setAccessibilityLabel(String(localized: "Completions"))
         setAccessibilityIdentifier("library.filter.completions")
     }
 

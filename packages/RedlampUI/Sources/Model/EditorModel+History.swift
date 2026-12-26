@@ -32,7 +32,7 @@ public extension EditorModel {
     /// other edits keep theirs.
     func clearHistory() {
         guard opening == nil else { return }
-        history = [HistoryStep(action: .clear, title: "History Cleared", recipe: recipe)]
+        history = [HistoryStep(action: .clear, title: String(localized: "History Cleared"), recipe: recipe)]
         historyIndex = 0
         settingsSync.endRun()
         historyTask?.cancel()
@@ -45,7 +45,7 @@ public extension EditorModel {
     /// never change.
     func restoreHistory(_ step: HistoryStep, from session: HistorySession) {
         let started = session.started.formatted(date: .abbreviated, time: .shortened)
-        commit(step.recipe, .restore, "Restored") { _ in started }
+        commit(step.recipe, .restore, String(localized: "Restored")) { _ in started }
     }
 }
 
@@ -95,7 +95,11 @@ extension EditorModel {
         let spec = parameter.spec
         if parameter.isSpotScoped {
             let spot = selectedSpotID
-            recordHistory(.retouch, "Spot \(spec.label)", from: previous) { recipe in
+            recordHistory(
+                .retouch,
+                String(localized: "Spot \(String(describing: spec.label))"),
+                from: previous,
+            ) { recipe in
                 spec.formatted(recipe.spots.first { $0.id == spot }?[parameter] ?? spec.defaultValue)
             }
         } else if parameter.isPointColorScoped {
@@ -103,7 +107,11 @@ extension EditorModel {
         } else if parameter.isMaskScoped {
             let mask = selectedMaskID
             let component = selectedComponentID
-            recordHistory(.mask(nil), "\(selectedMask?.name ?? "Mask") \(spec.label)", from: previous) { recipe in
+            recordHistory(
+                .mask(nil),
+                "\(selectedMask?.name ?? String(localized: "Mask")) \(spec.label)",
+                from: previous,
+            ) { recipe in
                 spec.formatted(Self.maskValue(parameter, in: recipe, mask: mask, component: component))
             }
         } else {

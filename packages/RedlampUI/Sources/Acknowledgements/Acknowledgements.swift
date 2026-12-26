@@ -55,9 +55,12 @@ public enum Acknowledgements {
         return repository.appending(path: "tree/\(commit)")
     }
 
-    public static let redlampLicence = LicenceText("Mozilla Public License 2.0", file: "Redlamp-MPL-2.0.txt")
+    public static let redlampLicence = LicenceText(
+        String(localized: "Mozilla Public License 2.0"),
+        file: "Redlamp-MPL-2.0.txt",
+    )
 
-    public static let redlampNotice = """
+    public static let redlampNotice = String(localized: """
     Redlamp is open source, under the Mozilla Public License 2.0 (MPL-2.0). You can get its source \
     code, for this version and every other, from its repository on GitHub, and use, change and \
     share it under the licence's terms, which follow.
@@ -65,61 +68,67 @@ public enum Acknowledgements {
     Two files of Redlamp's source, its X-Trans demosaic (DemosaicXTrans.metal and \
     XTransDemosaic.swift), are ported from LibRaw and are covered by the CDDL-1.0 instead; LibRaw's \
     entry has that licence.
-    """
+    """)
 
     public static let libRaw = Component(
-        name: "LibRaw", version: "Redlamp's fork, commit f4956c4",
-        use: "Reads raw files from cameras.", licence: "CDDL-1.0",
+        name: "LibRaw", version: String(localized: "Redlamp's fork, commit f4956c4"),
+        use: String(localized: "Reads raw files from cameras."), licence: "CDDL-1.0",
         source: URL(
             string: "https://github.com/pdcgomes/redlamp-libraw/tree/f4956c404fba0c6035ce9e06353d4b4ffe068fc7",
         )!,
-        note: """
+        note: String(localized: """
         LibRaw is available under the LGPL-2.1 or the CDDL-1.0; Redlamp uses it under the CDDL-1.0. \
         Redlamp's copy is LibRaw with the changes its REDLAMP.md file lists. Its source code, as \
         built into this app, is available from the link below, under the CDDL-1.0.
-        """,
+        """),
         texts: [
-            LicenceText("LibRaw's copyright notice", file: "LibRaw-COPYRIGHT.txt"),
-            LicenceText("Common Development and Distribution License 1.0", file: "CDDL-1.0.txt"),
+            LicenceText(String(localized: "LibRaw's copyright notice"), file: "LibRaw-COPYRIGHT.txt"),
+            LicenceText(String(localized: "Common Development and Distribution License 1.0"), file: "CDDL-1.0.txt"),
         ],
     )
 
     public static let libjxl = Component(
-        name: "libjxl", version: "0.12.0", use: "Writes JPEG XL exports.",
+        name: "libjxl", version: "0.12.0", use: String(localized: "Writes JPEG XL exports."),
         licence: "BSD-3-Clause, with Google's patent grant",
         source: URL(string: "https://github.com/libjxl/libjxl/tree/v0.12.0")!, note: nil,
         texts: [
-            LicenceText("BSD 3-Clause License", file: "libjxl-BSD-3-Clause.txt"),
-            LicenceText("Additional IP Rights Grant (Patents)", file: "libjxl-PATENTS.txt"),
+            LicenceText(String(localized: "BSD 3-Clause License"), file: "libjxl-BSD-3-Clause.txt"),
+            LicenceText(String(localized: "Additional IP Rights Grant (Patents)"), file: "libjxl-PATENTS.txt"),
         ],
     )
 
     public static let highway = Component(
-        name: "Highway", version: "commit 457c891", use: "Vector code in libjxl.", licence: "BSD-3-Clause",
+        name: "Highway", version: String(localized: "commit 457c891"), use: String(localized: "Vector code in libjxl."),
+        licence: "BSD-3-Clause",
         source: URL(string: "https://github.com/google/highway/tree/457c891775a7397bdb0376bb1031e6e027af1c48")!,
-        note: "Highway is available under the Apache-2.0 or the BSD-3-Clause; Redlamp uses it under the BSD-3-Clause.",
-        texts: [LicenceText("BSD 3-Clause License", file: "highway-BSD-3-Clause.txt")],
+        note: String(
+            localized: "Highway is available under the Apache-2.0 or the BSD-3-Clause; Redlamp uses it under the BSD-3-Clause.",
+        ),
+        texts: [LicenceText(String(localized: "BSD 3-Clause License"), file: "highway-BSD-3-Clause.txt")],
     )
 
     public static let brotli = Component(
-        name: "Brotli", version: "commit 028fb5a", use: "Compression in libjxl.", licence: "MIT",
+        name: "Brotli", version: String(localized: "commit 028fb5a"), use: String(localized: "Compression in libjxl."),
+        licence: "MIT",
         source: URL(string: "https://github.com/google/brotli/tree/028fb5a23661f123017c060daa546b55cf4bde29")!,
-        note: nil, texts: [LicenceText("MIT License", file: "brotli-MIT.txt")],
+        note: nil, texts: [LicenceText(String(localized: "MIT License"), file: "brotli-MIT.txt")],
     )
 
     public static let skcms = Component(
-        name: "skcms", version: "commit 96d9171", use: "Colour profiles in libjxl.", licence: "BSD-3-Clause",
+        name: "skcms", version: String(localized: "commit 96d9171"),
+        use: String(localized: "Colour profiles in libjxl."), licence: "BSD-3-Clause",
         source: URL(string: "https://github.com/google/skcms/tree/96d9171c94b937a1b5f0293de7309ac16311b722")!,
-        note: nil, texts: [LicenceText("BSD 3-Clause License", file: "skcms-BSD-3-Clause.txt")],
+        note: nil, texts: [LicenceText(String(localized: "BSD 3-Clause License"), file: "skcms-BSD-3-Clause.txt")],
     )
 
     public static let mlxSwift = Component(
-        name: "MLX Swift", version: "0.32.3", use: "Runs Generative Remove's model on this Mac.", licence: "MIT",
+        name: "MLX Swift", version: "0.32.3", use: String(localized: "Runs Generative Remove's model on this Mac."),
+        licence: "MIT",
         source: URL(string: "https://github.com/ml-explore/mlx-swift/tree/0.32.3")!,
-        note: """
+        note: String(localized: """
         MLX Swift includes MLX and MLX C (MIT), metal-cpp (Apache-2.0), {fmt} (MIT), JSON for Modern \
         C++ (MIT) and PocketFFT (BSD-3-Clause), each with its licence below.
-        """,
+        """),
         texts: [
             LicenceText("MLX Swift", file: "mlx-swift-MIT.txt"),
             LicenceText("MLX", file: "mlx-MIT.txt"),
@@ -132,17 +141,20 @@ public enum Acknowledgements {
     )
 
     public static let swiftNumerics = Component(
-        name: "Swift Numerics", version: "1.1.1", use: "Complex numbers for MLX Swift.",
-        licence: "Apache-2.0, with the Runtime Library Exception",
+        name: "Swift Numerics", version: "1.1.1", use: String(localized: "Complex numbers for MLX Swift."),
+        licence: String(localized: "Apache-2.0, with the Runtime Library Exception"),
         source: URL(string: "https://github.com/apple/swift-numerics/tree/1.1.1")!, note: nil,
-        texts: [LicenceText("Apache License 2.0", file: "swift-numerics-Apache-2.0.txt")],
+        texts: [LicenceText(String(localized: "Apache License 2.0"), file: "swift-numerics-Apache-2.0.txt")],
     )
 
     public static let sparkle = Component(
-        name: "Sparkle", version: "2.10.0", use: "Checks for updates and installs them.", licence: "MIT",
+        name: "Sparkle", version: "2.10.0", use: String(localized: "Checks for updates and installs them."),
+        licence: "MIT",
         source: URL(string: "https://github.com/sparkle-project/Sparkle/tree/2.10.0")!,
-        note: "Sparkle's licence includes those of bsdiff, sais-lite, Ed25519 and SUSignatureVerifier, which it uses.",
-        texts: [LicenceText("MIT License, and the licences it includes", file: "Sparkle-MIT.txt")],
+        note: String(
+            localized: "Sparkle's licence includes those of bsdiff, sais-lite, Ed25519 and SUSignatureVerifier, which it uses.",
+        ),
+        texts: [LicenceText(String(localized: "MIT License, and the licences it includes"), file: "Sparkle-MIT.txt")],
     )
 
     /// The components this build is made with: the App Store build has no Sparkle, since the App
@@ -185,8 +197,8 @@ public enum ModelLicence: Equatable {
 
     /// "Weights: Apache-2.0. Code: MIT." when they differ, else the one licence.
     public static func summary(_ model: ModelInfo) -> String {
-        let weights = model.licence ?? "Not stated"
+        let weights = model.licence ?? String(localized: "Not stated")
         guard let code = model.codeLicence, code != weights else { return weights }
-        return "Weights: \(weights). Code: \(code)."
+        return String(localized: "Weights: \(String(describing: weights)). Code: \(String(describing: code)).")
     }
 }

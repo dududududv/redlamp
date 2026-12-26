@@ -19,30 +19,30 @@ import SwiftUI
         var body: some View {
             if model.usesFirmwareModel {
                 VStack(alignment: .leading, spacing: 0) {
-                    ControlRow(label: "Simulation") { simulationPicker }
+                    ControlRow(label: String(localized: "Simulation")) { simulationPicker }
                     if let settings = model.firmwareSettings {
-                        ControlRow(label: "Highlight") {
+                        ControlRow(label: String(localized: "Highlight")) {
                             picker("highlight", settings.highlight, tones) { $0.highlight = $1 }
                         }
-                        ControlRow(label: "Shadow") {
+                        ControlRow(label: String(localized: "Shadow")) {
                             picker("shadow", settings.shadow, tones) { $0.shadow = $1 }
                         }
-                        ControlRow(label: "Color") {
+                        ControlRow(label: String(localized: "Color")) {
                             picker("color", settings.color, Array(FirmwareLookSettings.colorRange)) { $0.color = $1 }
                         }
-                        ControlRow(label: "D-Range") {
+                        ControlRow(label: String(localized: "D-Range")) {
                             picker(
                                 "dynamic-range", settings.dynamicRange, FirmwareLookSettings.dynamicRanges,
-                                format: { "DR\($0)" },
+                                format: { String(localized: "DR\(String(describing: $0))") },
                             ) { $0.dynamicRange = $1 }
                         }
                         if settings.simulation.isMonochrome {
-                            ControlRow(label: "Warm/Cool") {
+                            ControlRow(label: String(localized: "Warm/Cool")) {
                                 picker("warm-cool", settings.warmCool, Array(FirmwareLookSettings.toningRange)) {
                                     $0.warmCool = $1
                                 }
                             }
-                            ControlRow(label: "Magenta/Green") {
+                            ControlRow(label: String(localized: "Magenta/Green")) {
                                 picker(
                                     "magenta-green",
                                     settings.magentaGreen,
@@ -67,7 +67,7 @@ import SwiftUI
         }
 
         private var simulationPicker: some View {
-            Picker("Simulation", selection: Binding(
+            Picker(String(localized: "Simulation"), selection: Binding(
                 get: { model.firmwareSettings?.simulation },
                 set: { simulation in
                     if let simulation {
@@ -79,7 +79,7 @@ import SwiftUI
                     }
                 },
             )) {
-                Text("None").tag(FirmwareSimulation?.none)
+                Text(String(localized: "None")).tag(FirmwareSimulation?.none)
                 Divider()
                 ForEach(FirmwareSimulation.allCases.filter { $0.slot != nil }, id: \.self) {
                     Text($0.name).tag(FirmwareSimulation?.some($0))

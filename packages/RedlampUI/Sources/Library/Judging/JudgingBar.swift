@@ -37,7 +37,7 @@ final class JudgingBar: NSView, ThemeFollowing {
                 identifier: "\(prefix).loupe.\(magnification.rawValue)",
                 small: true,
             )
-            button.toolTip = "Loupe at \(magnification.title)"
+            button.toolTip = String(localized: "Loupe at \(String(describing: magnification.title))")
             button.onPress = { model.setFollowingLoupe(magnification) }
             magnifications[magnification] = button
         }
@@ -45,10 +45,10 @@ final class JudgingBar: NSView, ThemeFollowing {
         super.init(frame: CGRect(x: 0, y: 0, width: 160, height: Self.height))
         let key = ShortcutAction.rawClipping.combos.first?.display ?? ""
         clipping.toolTip = "\(ShortcutAction.rawClipping.title) (\(key))"
-        histogram.toolTip = "Raw Histogram: what the sensor clipped in each channel"
-        peaking.toolTip = "Focus Peaking: the sharp edges marked"
-        afPoint.toolTip = "AF Point: where the camera focused"
-        loupe.toolTip = "Loupe: magnifies the photo under the pointer"
+        histogram.toolTip = String(localized: "Raw Histogram: what the sensor clipped in each channel")
+        peaking.toolTip = String(localized: "Focus Peaking: the sharp edges marked")
+        afPoint.toolTip = String(localized: "AF Point: where the camera focused")
+        loupe.toolTip = String(localized: "Loupe: magnifies the photo under the pointer")
         clipping.onPress = { model.toggleSensorClipping() }
         histogram.onPress = { model.toggleRawHistogram() }
         peaking.onPress = { model.toggleFocusPeaking() }
@@ -63,7 +63,7 @@ final class JudgingBar: NSView, ThemeFollowing {
         ToolbarLook.install(magnificationsGroup, in: self, tokens: LibraryLook.surroundTokens)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel("Judging Tools")
+        setAccessibilityLabel(String(localized: "Judging Tools"))
         setAccessibilityIdentifier(prefix)
     }
 

@@ -15,7 +15,7 @@ struct ProvenanceBanner: View {
                     .foregroundStyle(.secondary)
                     .automationIdentifier("provenance.title")
                 if !notice.leftOut.isEmpty || !notice.approximated.isEmpty || notice.canConvertAgain {
-                    Button("Details") { showsDetails = true }
+                    Button(String(localized: "Details")) { showsDetails = true }
                         .buttonStyle(.borderless)
                         .automationIdentifier("provenance.details")
                         .popover(isPresented: $showsDetails, arrowEdge: .bottom) {
@@ -28,7 +28,7 @@ struct ProvenanceBanner: View {
                     Image(systemName: "xmark")
                 }
                 .buttonStyle(.borderless)
-                .help("Hide for this photo")
+                .help(String(localized: "Hide for this photo"))
             }
             .font(.system(size: 12))
             .padding(.horizontal, 14)
@@ -42,20 +42,22 @@ struct ProvenanceBanner: View {
     private func details(_ notice: ProvenanceNotice) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if !notice.leftOut.isEmpty {
-                section("Left out", notice.leftOut)
+                section(String(localized: "Left out"), notice.leftOut)
             }
             if !notice.approximated.isEmpty {
-                section("Approximated", notice.approximated)
+                section(String(localized: "Approximated"), notice.approximated)
             }
             if notice.canConvertAgain {
                 Divider()
                 Text(
-                    "Convert Again replaces this edit with a new conversion of the photo’s XMP, keeping this edit as a snapshot.",
+                    String(
+                        localized: "Convert Again replaces this edit with a new conversion of the photo’s XMP, keeping this edit as a snapshot.",
+                    ),
                 )
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-                Button("Convert Again") {
+                Button(String(localized: "Convert Again")) {
                     showsDetails = false
                     model.convertLightroomEditAgain()
                 }

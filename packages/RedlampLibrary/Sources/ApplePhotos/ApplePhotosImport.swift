@@ -403,7 +403,7 @@ public enum ApplePhotosImportError: Error, Sendable, Hashable, CustomStringConve
     case nothingToUndo
 
     public var description: String {
-        "there's no import from Apple Photos to undo"
+        String(localized: "there's no import from Apple Photos to undo")
     }
 }
 

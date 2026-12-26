@@ -119,7 +119,7 @@ final class ApplePhotosCopyModel {
         case let .success(census):
             self.census = census
         case let .failure(error):
-            problem = "The photos couldn’t be counted: \(error)"
+            problem = String(localized: "The photos couldn’t be counted: \(String(describing: error))")
         }
         phase = .choosing
         destination.updateExample()
@@ -157,7 +157,9 @@ final class ApplePhotosCopyModel {
         let total = census?.report.photos ?? self.census?.report.photos ?? request.assets.count
         editor.activity.record(
             .action,
-            "Copy to Folder: \(Self.count(total, "photo")) kept in Apple Photos to "
+            String(
+                localized: "Copy to Folder: \(String(describing: Self.count(total, "photo"))) kept in Apple Photos to ",
+            )
                 + destination.settings.destination.path,
         )
         let (importer, destination, settings) = (importer, destination, settings)
@@ -211,17 +213,22 @@ final class ApplePhotosCopyModel {
             self.outcome = outcome
             editor?.activity.record(
                 .action,
-                "Copied \(Self.count(outcome.imported, "photo")) kept in Apple Photos to a folder"
-                    + (outcome.state == .stopped ? ", stopped before the end" : ""),
+                String(
+                    localized: "Copied \(String(describing: Self.count(outcome.imported, "photo"))) kept in Apple Photos to a folder",
+                )
+                    + (outcome.state == .stopped ? String(localized: ", stopped before the end") : ""),
             )
             let unavailable = outcome.stagingFailures.count + (outcome.copy?.failures.count ?? 0)
             if unavailable > 0 {
                 editor?.activity.record(
-                    .error, "\(Self.count(unavailable, "photo")) kept in Apple Photos couldn't be copied",
+                    .error,
+                    String(
+                        localized: "\(String(describing: Self.count(unavailable, "photo"))) kept in Apple Photos couldn't be copied",
+                    ),
                 )
             }
         case let .failure(error):
-            problem = "The copy stopped: \(error)"
+            problem = String(localized: "The copy stopped: \(String(describing: error))")
             editor?.activity.record(.error, problem ?? "")
         }
         progress = nil
@@ -263,11 +270,14 @@ final class ApplePhotosCopyModel {
             self.undone = undone
             let taken = Set(undone.rollbacks.flatMap(\.rolledBack)).count
             editor?.activity.record(
-                .action, "Took back the copy to a folder: \(Self.count(taken, "photo")) to the Trash",
+                .action,
+                String(
+                    localized: "Took back the copy to a folder: \(String(describing: Self.count(taken, "photo"))) to the Trash",
+                ),
             )
             phase = .undone
         case let .failure(error):
-            problem = "Undo Copy stopped: \(error)"
+            problem = String(localized: "Undo Copy stopped: \(String(describing: error))")
             editor?.activity.record(.error, problem ?? "")
             phase = .copied
         }
@@ -353,23 +363,28 @@ extension ApplePhotosCopyModel {
 
     private var setupScreen: ApplePhotosCopyScreen {
         let photos = census?.report.photos ?? request.assets.count
-        let what = "\(Self.count(photos, "photo")) kept in Apple Photos"
+        let what = String(localized: "\(String(describing: Self.count(photos, "photo"))) kept in Apple Photos")
         var chosen = ApplePhotosScreen(
             page: phase == .counting ? .working : .review,
-            heading: phase == .counting ? "Counting what’s chosen…" : request.albumTitle.map { "“\($0)”: " + what }
+            heading: phase == .counting ? String(localized: "Counting what’s chosen…") : request.albumTitle
+                .map { "“\($0)”: " + what }
                 ?? what,
         )
         chosen.problem = problem
         if let report = census?.report {
             chosen.sections = Self.chosenSections(report, asked: request.assets.count, inFolders: request.inFolders)
         }
-        let title = photos == 1 ? "Copy 1 Photo" : "Copy \(Self.count(photos, "Photo"))"
+        let title = photos == 1 ? String(localized: "Copy 1 Photo") :
+            String(localized: "Copy \(String(describing: Self.count(photos, "Photo")))")
         return ApplePhotosCopyScreen(
             page: ApplePhotosScreen(page: .setup), chosen: chosen,
             buttons: [.init(kind: .copy, title: title, isEnabled: canCopy, isDefault: true)],
             barNote: phase == .counting
-                ? "Counting what’s chosen. Nothing is copied until you copy."
-                : "Copy puts them in To’s folder by its templates. Photos is only read: nothing in it changes.",
+                ? String(localized: "Counting what’s chosen. Nothing is copied until you copy.")
+                :
+                String(
+                    localized: "Copy puts them in To’s folder by its templates. Photos is only read: nothing in it changes.",
+                ),
         )
     }
 
@@ -379,50 +394,85 @@ extension ApplePhotosCopyModel {
     ) -> [ApplePhotosScreen.Section] {
         var across: [String] = []
         let size = report.bytes.map { ", " + ImportFormat.size($0) } ?? ""
-        across.append("\(count(report.photos, "photo")) copied as \(count(report.files, "file"))\(size)")
+        across
+            .append(
+                String(
+                    localized: "\(String(describing: count(report.photos, "photo"))) copied as \(String(describing: count(report.files, "file")))\(String(describing: size))",
+                ),
+            )
         if report.pairs > 0 {
-            across.append("\(count(report.pairs, "RAW+JPEG pair")), each kept together under one name")
+            across
+                .append(
+                    String(
+                        localized: "\(String(describing: count(report.pairs, "RAW+JPEG pair"))), each kept together under one name",
+                    ),
+                )
         }
         if report.edited > 0 {
             across.append(
-                "\(count(report.edited, "photo")) edited in Photos: each original, with Photos’ version stacked "
-                    + "with it",
+                String(
+                    localized: "\(String(describing: count(report.edited, "photo"))) edited in Photos: each original, with Photos’ version stacked ",
+                )
+                    + String(localized: "with it"),
             )
         }
         if report.livePhotos > 0 {
             across.append(
-                "\(count(report.livePhotos, "Live Photo")), as \(report.livePhotos == 1 ? "its" : "their") still",
+                String(
+                    localized: "\(String(describing: count(report.livePhotos, "Live Photo"))), as \(String(describing: report.livePhotos == 1 ? String(localized: "its") : String(localized: "their"))) still",
+                ),
             )
         }
         if report.bursts > 0 {
-            across.append("\(count(report.bursts, "burst")): the frames shown or picked in Photos, stacked")
+            across
+                .append(
+                    String(
+                        localized: "\(String(describing: count(report.bursts, "burst"))): the frames shown or picked in Photos, stacked",
+                    ),
+                )
         }
-        across.append("Each carries its edit, versions, history, keywords and collections from Redlamp")
-        across.append("Originals that aren’t on this Mac are downloaded from iCloud first")
-        across.append("In the library the copies then stand in for these photos")
+        across
+            .append(
+                String(localized: "Each carries its edit, versions, history, keywords and collections from Redlamp"),
+            )
+        across.append(String(localized: "Originals that aren’t on this Mac are downloaded from iCloud first"))
+        across.append(String(localized: "In the library the copies then stand in for these photos"))
 
         var left: [String] = []
         if report.videosLeft > 0 {
-            left.append("\(count(report.videosLeft, "video")): Redlamp edits photos")
+            left
+                .append(
+                    String(localized: "\(String(describing: count(report.videosLeft, "video"))): Redlamp edits photos"),
+                )
         }
         if report.alreadyImported > 0 {
-            left.append("\(count(report.alreadyImported, "photo")) copied to a folder already")
+            left
+                .append(
+                    String(
+                        localized: "\(String(describing: count(report.alreadyImported, "photo"))) copied to a folder already",
+                    ),
+                )
         }
         let gone = asked - report.assets
         if gone > 0 {
-            left.append("\(count(gone, "photo")) Apple Photos no longer has")
+            left.append(String(localized: "\(String(describing: count(gone, "photo"))) Apple Photos no longer has"))
         }
         if inFolders > 0 {
             left.append(
-                "\(count(inFolders, "photo")) in folders, chosen with them, stay where \(inFolders == 1 ? "it is" : "they are")",
+                String(
+                    localized: "\(String(describing: count(inFolders, "photo"))) in folders, chosen with them, stay where \(String(describing: inFolders == 1 ? String(localized: "it is") : String(localized: "they are")))",
+                ),
             )
         }
         if report.withLocation > 0 {
-            left.append("Places set only in Photos stay there: the copies keep the GPS their files hold")
+            left
+                .append(
+                    String(localized: "Places set only in Photos stay there: the copies keep the GPS their files hold"),
+                )
         }
-        var sections = [ApplePhotosScreen.Section(id: "across", title: "Copied", lines: across)]
+        var sections = [ApplePhotosScreen.Section(id: "across", title: String(localized: "Copied"), lines: across)]
         if !left.isEmpty {
-            sections.append(.init(id: "left", title: "Not copied", lines: left))
+            sections.append(.init(id: "left", title: String(localized: "Not copied"), lines: left))
         }
         return sections
     }
@@ -432,7 +482,10 @@ extension ApplePhotosCopyModel {
     private var progressScreen: ApplePhotosCopyScreen {
         let stage = progress?.stage ?? .census
         var page = ApplePhotosScreen(
-            page: .progress, heading: "Copying to \(destination.settings.destination.lastPathComponent)",
+            page: .progress,
+            heading: String(
+                localized: "Copying to \(String(describing: destination.settings.destination.lastPathComponent))",
+            ),
             stages: stages(now: stage, stopped: false),
         )
         let total = census?.report.photos ?? request.assets.count
@@ -441,13 +494,28 @@ extension ApplePhotosCopyModel {
         var lines: [String] = []
         if let progress, progress.stage == .staging || progress.stage == .copying {
             if let bytes = progress.bytes, bytes > 0 {
-                lines.append("\(ImportFormat.size(progress.written)) of \(ImportFormat.size(bytes))")
+                lines
+                    .append(
+                        String(
+                            localized: "\(String(describing: ImportFormat.size(progress.written))) of \(String(describing: ImportFormat.size(bytes)))",
+                        ),
+                    )
             }
             if progress.downloading > 0 {
-                lines.append("Downloading \(Self.count(progress.downloading, "original")) from iCloud")
+                lines
+                    .append(
+                        String(
+                            localized: "Downloading \(String(describing: Self.count(progress.downloading, "original"))) from iCloud",
+                        ),
+                    )
             }
             if progress.failed > 0 {
-                lines.append("\(Self.count(progress.failed, "photo")) Photos couldn’t give")
+                lines
+                    .append(
+                        String(
+                            localized: "\(String(describing: Self.count(progress.failed, "photo"))) Photos couldn’t give",
+                        ),
+                    )
             }
         }
         page.progress = ApplePhotosScreen.Progress(
@@ -458,21 +526,24 @@ extension ApplePhotosCopyModel {
             page: page, chosen: ApplePhotosScreen(page: .review),
             buttons: [.init(
                 kind: .stop,
-                title: phase == .stopping ? "Stopping…" : "Stop",
+                title: phase == .stopping ? String(localized: "Stopping…") : String(localized: "Stop"),
                 isEnabled: phase == .copying,
             )],
             barNote: phase == .stopping
-                ? "Stopping: the photos being copied finish, and Resume takes up where it stopped."
-                : "Stop ends it once the photos being copied are done. Closing the window lets it carry on.",
+                ? String(localized: "Stopping: the photos being copied finish, and Resume takes up where it stopped.")
+                :
+                String(
+                    localized: "Stop ends it once the photos being copied are done. Closing the window lets it carry on.",
+                ),
         )
     }
 
     private static func title(of stage: ApplePhotosImport.Stage) -> String {
         switch stage {
-        case .census: "Reading Photos"
-        case .staging: "From Photos"
-        case .copying: "Copying"
-        case .finishing: "Finishing"
+        case .census: String(localized: "Reading Photos")
+        case .staging: String(localized: "From Photos")
+        case .copying: String(localized: "Copying")
+        case .finishing: String(localized: "Finishing")
         }
     }
 
@@ -483,8 +554,13 @@ extension ApplePhotosCopyModel {
             let state: ProgressStage.State = index < place ? .done : index > place ? .next : stopped ? .stopped : .now
             let detail: String = switch (each, state) {
             case (.staging, .now), (.copying, .now):
-                progress.map { "\($0.done + $0.failed) of \($0.photos)" } ?? ""
-            case (_, .done): "done"
+                progress
+                    .map {
+                        String(
+                            localized: "\(String(describing: $0.done + $0.failed)) of \(String(describing: $0.photos))",
+                        )
+                    } ?? ""
+            case (_, .done): String(localized: "done")
             default: ""
             }
             return ProgressStage(id: each.rawValue, title: Self.title(of: each), detail: detail, state: state)
@@ -494,10 +570,10 @@ extension ApplePhotosCopyModel {
     // MARK: - Result
 
     private var resultScreen: ApplePhotosCopyScreen {
-        let done = ApplePhotosCopyScreen.Button(kind: .done, title: "Done", isDefault: true)
+        let done = ApplePhotosCopyScreen.Button(kind: .done, title: String(localized: "Done"), isDefault: true)
         if phase == .undoing {
             return ApplePhotosCopyScreen(
-                page: ApplePhotosScreen(page: .result, heading: "Taking the copy back…"),
+                page: ApplePhotosScreen(page: .result, heading: String(localized: "Taking the copy back…")),
                 chosen: ApplePhotosScreen(page: .review),
             )
         }
@@ -505,10 +581,14 @@ extension ApplePhotosCopyModel {
             let taken = Set(undone.rollbacks.flatMap(\.rolledBack)).count
             return ApplePhotosCopyScreen(
                 page: ApplePhotosScreen(
-                    page: .result, heading: "The copy is taken back",
-                    sections: [.init(id: "undone", title: "Taken back", lines: [
-                        "The copies of \(Self.count(taken, "photo")) are in the Trash and out of the library.",
-                        "The photos kept in Apple Photos are back in the library, with what Redlamp keeps of them.",
+                    page: .result, heading: String(localized: "The copy is taken back"),
+                    sections: [.init(id: "undone", title: String(localized: "Taken back"), lines: [
+                        String(
+                            localized: "The copies of \(String(describing: Self.count(taken, "photo"))) are in the Trash and out of the library.",
+                        ),
+                        String(
+                            localized: "The photos kept in Apple Photos are back in the library, with what Redlamp keeps of them.",
+                        ),
                     ])],
                 ),
                 chosen: ApplePhotosScreen(page: .review), buttons: [done],
@@ -516,69 +596,100 @@ extension ApplePhotosCopyModel {
         }
         guard let outcome else {
             return ApplePhotosCopyScreen(
-                page: ApplePhotosScreen(page: .result, heading: "The copy didn’t finish"),
+                page: ApplePhotosScreen(page: .result, heading: String(localized: "The copy didn’t finish")),
                 chosen: ApplePhotosScreen(page: .review), buttons: [done],
             )
         }
         let stopped = outcome.state == .stopped
         let copied = outcome.imported
-        let time = elapsed.map { " in " + ProgressText.duration($0 / .seconds(1)) } ?? ""
+        let time = elapsed.map { String(localized: " in ") + ProgressText.duration($0 / .seconds(1)) } ?? ""
         var page = ApplePhotosScreen(
             page: .result,
             heading: stopped
-                ? "Stopped with \(Self.count(copied, "photo")) copied"
-                : "Copied \(Self.count(copied, "photo"))\(time)",
+                ? String(localized: "Stopped with \(String(describing: Self.count(copied, "photo"))) copied")
+                :
+                String(
+                    localized: "Copied \(String(describing: Self.count(copied, "photo")))\(String(describing: time))",
+                ),
             stages: stopped ? stages(now: outcome.copy == nil ? .staging : .copying, stopped: true) : [],
         )
         var lines: [String] = []
         if let copy = outcome.copy {
             let edits = copy.verified - copied
             lines.append(
-                "\(Self.count(copy.verified, "photo")) in the library"
+                String(localized: "\(String(describing: Self.count(copy.verified, "photo"))) in the library")
                     +
-                    (edits > 0 ? ", \(Self.count(edits, "version")) edited in Photos stacked with the originals" :
+                    (edits > 0 ?
+                        String(
+                            localized: ", \(String(describing: Self.count(edits, "version"))) edited in Photos stacked with the originals",
+                        ) :
                         ""),
             )
         }
-        lines.append("Copied to \(destination.settings.destination.path)")
+        lines.append(String(localized: "Copied to \(String(describing: destination.settings.destination.path))"))
         if copied > 0 {
-            lines.append("Each copy stands in for its photo kept in Apple Photos, with its edits and metadata")
+            lines
+                .append(
+                    String(
+                        localized: "Each copy stands in for its photo kept in Apple Photos, with its edits and metadata",
+                    ),
+                )
         }
         var left: [String] = []
         for (_, message) in outcome.stagingFailures.sorted(by: { $0.key < $1.key }).prefix(5) {
-            left.append("Photos couldn’t give a photo: \(message)")
+            left.append(String(localized: "Photos couldn’t give a photo: \(String(describing: message))"))
         }
         if outcome.stagingFailures.count > 5 {
-            left.append("Photos couldn’t give \(Self.count(outcome.stagingFailures.count - 5, "more photo"))")
+            left
+                .append(
+                    String(
+                        localized: "Photos couldn’t give \(String(describing: Self.count(outcome.stagingFailures.count - 5, "more photo")))",
+                    ),
+                )
         }
         for failure in outcome.copy?.failures.prefix(5) ?? [] {
-            left.append("\((failure.photo as NSString).lastPathComponent) couldn’t be copied: \(failure.message)")
+            left
+                .append(
+                    String(
+                        localized: "\(String(describing: (failure.photo as NSString).lastPathComponent)) couldn’t be copied: \(String(describing: failure.message))",
+                    ),
+                )
         }
         if outcome.placesOnlyInPhotos > 0 {
             left.append(
-                "\(Self.count(outcome.placesOnlyInPhotos, "photo")) placed only in Photos: the place stays there",
+                String(
+                    localized: "\(String(describing: Self.count(outcome.placesOnlyInPhotos, "photo"))) placed only in Photos: the place stays there",
+                ),
             )
         }
         if stopped {
-            left.append("The rest are still only in Photos: Resume takes up where it stopped")
+            left.append(String(localized: "The rest are still only in Photos: Resume takes up where it stopped"))
         }
-        page.sections = [.init(id: "copied", title: stopped ? "Stopped" : "Copied", lines: lines)]
+        page.sections = [.init(
+            id: "copied",
+            title: stopped ? String(localized: "Stopped") : String(localized: "Copied"),
+            lines: lines,
+        )]
         if !left.isEmpty {
-            page.sections.append(.init(id: "left", title: "Not copied", lines: left))
+            page.sections.append(.init(id: "left", title: String(localized: "Not copied"), lines: left))
         }
         var buttons: [ApplePhotosCopyScreen.Button] = []
         if copied > 0 {
-            buttons.append(.init(kind: .undo, title: "Undo Copy", isEnabled: canUndo))
-            buttons.append(.init(kind: .showInLibrary, title: "Show in Library"))
+            buttons.append(.init(kind: .undo, title: String(localized: "Undo Copy"), isEnabled: canUndo))
+            buttons.append(.init(kind: .showInLibrary, title: String(localized: "Show in Library")))
         }
         if stopped {
-            buttons.append(.init(kind: .resume, title: "Resume"))
+            buttons.append(.init(kind: .resume, title: String(localized: "Resume")))
         }
         buttons.append(done)
         return ApplePhotosCopyScreen(
             page: page, chosen: ApplePhotosScreen(page: .review), buttons: buttons,
             barNote: copied > 0
-                ? "Undo Copy moves the copies to the Trash, and the photos kept in Apple Photos come back." : "",
+                ?
+                String(
+                    localized: "Undo Copy moves the copies to the Trash, and the photos kept in Apple Photos come back.",
+                ) :
+                "",
         )
     }
 }

@@ -21,14 +21,18 @@ final class CullingProblemStrip: NSView, ThemeFollowing {
         message.lineBreakMode = .byTruncatingMiddle
         message.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         message.setAccessibilityIdentifier("library.cullingProblem.message")
-        let select = ActionButton(title: "Select") { [weak model] in model?.selectCullingProblem() }
-        let retry = ActionButton(title: "Try Again") { [weak model] in _ = model?.retryCulling() }
+        let select = ActionButton(title: String(localized: "Select")) { [weak model] in model?.selectCullingProblem() }
+        let retry = ActionButton(title: String(localized: "Try Again")) { [weak model] in _ = model?.retryCulling() }
         let close = ActionButton(title: "") { [weak model] in model?.closeCullingProblem() }
-        close.image = PixelSymbol.image("xmark", pointSize: 13, accessibilityDescription: "Close")
+        close.image = PixelSymbol.image("xmark", pointSize: 13, accessibilityDescription: String(localized: "Close"))
         close.imagePosition = .imageOnly
         let buttons = [
-            (select, "select", "Select the photos it wasn't saved to"),
-            (retry, "retry", "Make the change again on those photos"), (close, "close", "Close"),
+            (select, "select", String(localized: "Select the photos it wasn't saved to")),
+            (retry, "retry", String(localized: "Make the change again on those photos")), (
+                close,
+                "close",
+                String(localized: "Close"),
+            ),
         ]
         for (button, identifier, tip) in buttons {
             button.isBordered = false

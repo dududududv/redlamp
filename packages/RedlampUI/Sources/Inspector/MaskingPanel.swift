@@ -18,8 +18,8 @@ struct MaskOverlayOptions: View {
         let tints = model.maskOverlayStyle.tints
         Grid(alignment: .leading, verticalSpacing: 8) {
             GridRow {
-                Text("Mode")
-                Picker("Mode", selection: $model.maskOverlayStyle) {
+                Text(String(localized: "Mode"))
+                Picker(String(localized: "Mode"), selection: $model.maskOverlayStyle) {
                     ForEach(MaskOverlayStyle.menu, id: \.self) { style in
                         Text(style.name).tag(style)
                     }
@@ -28,8 +28,8 @@ struct MaskOverlayOptions: View {
                 .automationIdentifier("masks.overlay.mode")
             }
             GridRow {
-                Text("Color")
-                Picker("Color", selection: $model.maskOverlayColor) {
+                Text(String(localized: "Color"))
+                Picker(String(localized: "Color"), selection: $model.maskOverlayColor) {
                     ForEach(MaskOverlayColor.allCases, id: \.self) { color in
                         Text(color.name).tag(color)
                     }
@@ -39,7 +39,7 @@ struct MaskOverlayOptions: View {
                 .automationIdentifier("masks.overlay.color")
             }
             GridRow {
-                Text("Opacity")
+                Text(String(localized: "Opacity"))
                 HStack {
                     Slider(value: $model.maskOverlayOpacity, in: 0 ... 1)
                     ValueFieldControl(
@@ -99,7 +99,7 @@ struct MaskColorSwatch: View {
         let hue = model.sliderValue(.localColorHue)
         let saturation = model.sliderValue(.localColorSaturation)
         HStack {
-            Text("Color")
+            Text(String(localized: "Color"))
                 .font(Theme.labelFont)
                 .foregroundStyle(Theme.label)
             Spacer()
@@ -122,13 +122,19 @@ struct MaskColorSwatch: View {
                 .frame(width: 34, height: 16)
             }
             .buttonStyle(.plain)
-            .help(saturation > 0 ? "Color: hue \(Int(hue))°, saturation \(Int(saturation))" :
-                "Color: none. Click to tint the mask")
+            .help(saturation > 0 ?
+                String(
+                    localized: "Color: hue \(String(describing: Int(hue)))°, saturation \(String(describing: Int(saturation)))",
+                ) :
+                String(localized: "Color: none. Click to tint the mask"))
             .popover(isPresented: $picking, arrowEdge: .leading) {
                 VStack(spacing: 10) {
                     ColorWheel(
-                        hue: .localColorHue, saturation: .localColorSaturation, label: "Color",
-                        stepName: "\(model.selectedMask?.name ?? "Mask") Color", diameter: 150,
+                        hue: .localColorHue, saturation: .localColorSaturation, label: String(localized: "Color"),
+                        stepName: String(
+                            localized: "\(String(describing: model.selectedMask?.name ?? String(localized: "Mask"))) Color",
+                        ),
+                        diameter: 150,
                     )
                     ParameterSlider(parameter: .localColorHue)
                     ParameterSlider(parameter: .localColorSaturation)
@@ -148,14 +154,14 @@ struct MaskCurvesEditor: View {
     @State private var channel = CurveChannel.rgb
 
     var body: some View {
-        let name = model.selectedMask?.name ?? "Mask"
+        let name = model.selectedMask?.name ?? String(localized: "Mask")
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Text("Curve")
+                Text(String(localized: "Curve"))
                     .font(Theme.labelFont)
                     .foregroundStyle(Theme.label)
                 Spacer()
-                ChoiceMenu("Channel", selection: $channel)
+                ChoiceMenu(String(localized: "Channel"), selection: $channel)
                     .controlSize(.mini)
                     .fixedSize()
                 Button {
@@ -165,13 +171,13 @@ struct MaskCurvesEditor: View {
                 }
                 .buttonStyle(.borderless)
                 .disabled(model.selectedMask?.curves == nil)
-                .help("Reset the mask's Curves")
+                .help(String(localized: "Reset the mask's Curves"))
             }
             PointCurveGraph(
                 points: model.maskCurve(channel), tint: channel.tint.color,
                 begin: { model.beginEdit() },
                 change: { model.setMaskCurve(channel, $0) },
-                end: { model.endEdit(.mask(nil), "\(name) Curve") },
+                end: { model.endEdit(.mask(nil), String(localized: "\(String(describing: name)) Curve")) },
             )
             .frame(height: 210)
         }
@@ -184,30 +190,30 @@ struct MaskActionsMenu: View {
 
     var body: some View {
         Menu {
-            Button("Update AI Masks") { Task { await model.updateAIMasks() } }
+            Button(String(localized: "Update AI Masks")) { Task { await model.updateAIMasks() } }
                 .disabled(model.aiMaskCount == 0 || model.aiMaskProgress != nil)
             if model.isMultiSelecting {
-                Button("Update AI Masks on \(model.selectedCount) Photos") {
+                Button(String(localized: "Update AI Masks on \(String(describing: model.selectedCount)) Photos")) {
                     Task { await model.updateAIMasksInSelection() }
                 }
                 .disabled(model.aiMaskProgress != nil || model.settingsSync.progress != nil)
             }
             Divider()
-            Button("Delete All Masks", role: .destructive) { model.deleteAllMasks() }
+            Button(String(localized: "Delete All Masks"), role: .destructive) { model.deleteAllMasks() }
         } label: {
             Image(systemName: "ellipsis.circle")
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
         .fixedSize()
-        .help("Update AI Masks, Delete All Masks")
+        .help(String(localized: "Update AI Masks, Delete All Masks"))
         .automationIdentifier("masks.actions")
     }
 }
 
 struct NoMaskSelected: View {
     var body: some View {
-        Text("Select a mask to edit its adjustments.")
+        Text(String(localized: "Select a mask to edit its adjustments."))
             .font(Theme.labelFont)
             .foregroundStyle(Theme.secondaryLabel)
             .padding(Theme.panelPadding)
@@ -225,7 +231,7 @@ struct MaskPresetsMenu: View {
         let photos = model.isMultiSelecting ? model.selectedCount : nil
         Menu {
             if let photos {
-                Section("Apply to \(photos) Selected Photos") {
+                Section(String(localized: "Apply to \(String(describing: photos)) Selected Photos")) {
                     choices(presets)
                 }
             } else {
@@ -234,7 +240,7 @@ struct MaskPresetsMenu: View {
             let own = presets.filter { !builtIn.contains($0.id) }
             if !own.isEmpty {
                 Divider()
-                Menu("Delete Preset") {
+                Menu(String(localized: "Delete Preset")) {
                     ForEach(own) { preset in
                         Button(preset.name, role: .destructive) { model.deleteMaskPreset(preset.id) }
                     }
@@ -247,8 +253,10 @@ struct MaskPresetsMenu: View {
         .menuStyle(.button)
         .controlSize(.small)
         .fixedSize()
-        .help(photos.map { "Mask Presets, applied to the \($0) selected photos" } ?? "Mask Presets")
-        .accessibilityLabel("Mask Presets")
+        .help(photos
+            .map { String(localized: "Mask Presets, applied to the \(String(describing: $0)) selected photos") } ??
+            String(localized: "Mask Presets"))
+        .accessibilityLabel(String(localized: "Mask Presets"))
         .automationIdentifier("masks.presets")
     }
 
@@ -270,18 +278,22 @@ struct ModelDownloadNotice: View {
     var body: some View {
         if let pending = model.pendingModel {
             NoticeCard(
-                "\(pending.kind.name) masks use \(pending.model.name), a \(pending.model.formattedSize) download. It runs on this Mac; your photos are never uploaded. You can remove it in Settings › Models."
-                    + (pending.model.licence.map { " Its licence: \($0)." } ?? ""),
+                String(
+                    localized: "\(String(describing: pending.kind.name)) masks use \(String(describing: pending.model.name)), a \(String(describing: pending.model.formattedSize)) download. It runs on this Mac; your photos are never uploaded. You can remove it in Settings › Models.",
+                )
+                    +
+                    (pending.model.licence
+                        .map { String(localized: " Its licence: \(String(describing: $0)).") } ?? ""),
                 tone: .info, symbol: "arrow.down.circle.fill",
             ) {
                 HStack(spacing: 6) {
                     if let url = pending.model.licenceURL {
-                        Link("Read the licence", destination: url).font(Theme.labelFont)
+                        Link(String(localized: "Read the licence"), destination: url).font(Theme.labelFont)
                     }
                     Spacer()
-                    Button("Not Now") { model.declinePendingModel() }
+                    Button(String(localized: "Not Now")) { model.declinePendingModel() }
                         .automationIdentifier("masks.download.notNow")
-                    Button("Download") {
+                    Button(String(localized: "Download")) {
                         onProceed()
                         Task { await model.downloadPendingModel() }
                     }
@@ -294,15 +306,15 @@ struct ModelDownloadNotice: View {
             NoticeCard(Self.skyOffer(offer.models), tone: .info, symbol: "arrow.down.circle.fill") {
                 HStack(spacing: 6) {
                     if let url = offer.models.lazy.compactMap(\.licenceURL).first {
-                        Link("Read the licence", destination: url).font(Theme.labelFont)
+                        Link(String(localized: "Read the licence"), destination: url).font(Theme.labelFont)
                     }
                     Spacer()
-                    Button("Not Now") {
+                    Button(String(localized: "Not Now")) {
                         onProceed()
                         Task { await model.declineOfferedModels() }
                     }
                     .automationIdentifier("masks.download.notNow")
-                    Button("Download") {
+                    Button(String(localized: "Download")) {
                         onProceed()
                         Task { await model.downloadOfferedModels() }
                     }
@@ -321,13 +333,32 @@ struct ModelDownloadNotice: View {
             fromByteCount: Int64(models.map(\.downloadBytes).reduce(0, +)), countStyle: .file,
         )
         let licences = Set(models.compactMap(\.licence)).sorted()
-        return "Sky masks are better with \(models.map(\.name).joined(separator: " and ")), "
-            + "\(one ? "a" : "together a") \(size) download: \(one ? "it finds" : "they find") the sky that "
-            + "branches, wires and buildings cut off. Without \(one ? "it" : "them"), Sky is estimated from the "
-            + "photo's colours. \(one ? "It runs" : "They run") on this Mac; your photos are never uploaded. You can "
-            + "remove \(one ? "it" : "them") in Settings › Models."
-            + (licences.isEmpty ? "" : " \(one ? "Its" : "Their") licence\(licences.count == 1 ? "" : "s"): "
-                + "\(licences.joined(separator: " and ")).")
+        return String(
+            localized: "Sky masks are better with \(String(describing: models.map(\.name).joined(separator: String(localized: " and ")))), ",
+        )
+            +
+            String(
+                localized: "\(String(describing: one ? "a" : String(localized: "together a"))) \(String(describing: size)) download: \(String(describing: one ? String(localized: "it finds") : String(localized: "they find"))) the sky that ",
+            )
+            +
+            String(
+                localized: "branches, wires and buildings cut off. Without \(String(describing: one ? String(localized: "it") : String(localized: "them"))), Sky is estimated from the ",
+            )
+            +
+            String(
+                localized: "photo's colours. \(String(describing: one ? String(localized: "It runs") : String(localized: "They run"))) on this Mac; your photos are never uploaded. You can ",
+            )
+            +
+            String(
+                localized: "remove \(String(describing: one ? String(localized: "it") : String(localized: "them"))) in Settings › Models.",
+            )
+            +
+            (licences
+                .isEmpty ? "" :
+                String(
+                    localized: " \(String(describing: one ? String(localized: "Its") : String(localized: "Their"))) licence\(String(describing: licences.count == 1 ? "" : "s")): ",
+                )
+                + "\(licences.joined(separator: String(localized: " and "))).")
     }
 }
 
@@ -336,17 +367,29 @@ struct DrawingHint: View {
 
     private var hint: String {
         if model.isRefiningEdges {
-            return "Paint over an edge to solve it again from the photo, hair by hair. [ and ] or ⌘-scroll change the size."
+            return String(
+                localized: "Paint over an edge to solve it again from the photo, hair by hair. [ and ] or ⌘-scroll change the size.",
+            )
         }
         return switch model.drawingKind {
-        case .radial: "Drag on the photo to draw the radial gradient. Shift keeps it circular."
-        case .brush: "Paint on the photo. Hold Option to erase; [ and ] or ⌘-scroll change the size, with Shift the feather. Hold Space to move the photo."
-        case .colorRange: "Click or drag on the photo to sample a color. Shift-click adds a sample (up to 5)."
-        case .luminanceRange: "Click on the photo to select tones like the one there."
+        case .radial: String(localized: "Drag on the photo to draw the radial gradient. Shift keeps it circular.")
+        case .brush: String(
+                localized: "Paint on the photo. Hold Option to erase; [ and ] or ⌘-scroll change the size, with Shift the feather. Hold Space to move the photo.",
+            )
+        case .colorRange: String(
+                localized: "Click or drag on the photo to sample a color. Shift-click adds a sample (up to 5).",
+            )
+        case .luminanceRange: String(localized: "Click on the photo to select tones like the one there.")
         case .objects: model.objectSelection == .rectangle
-            ? "Click an object, or drag a box around it, to select it. Click again to add to it, Option-click to take away."
-            : "Click an object, or brush over it, to select it. Click or brush again to add to it, with Option to take away."
-        default: "Drag on the photo from full effect to no effect."
+            ?
+            String(
+                localized: "Click an object, or drag a box around it, to select it. Click again to add to it, Option-click to take away.",
+            )
+            :
+            String(
+                localized: "Click an object, or brush over it, to select it. Click or brush again to add to it, with Option to take away.",
+            )
+        default: String(localized: "Drag on the photo from full effect to no effect.")
         }
     }
 
@@ -362,21 +405,26 @@ struct DrawingHint: View {
                 Text(hint)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
-                Button(model.isRefiningEdges || staysArmed && model.drawingComponentID != nil ? "Done" : "Cancel") {
-                    model.cancelDrawing()
-                }
-                .controlSize(.mini)
-                .automationIdentifier("masks.hint.done")
+                Button(model.isRefiningEdges || staysArmed && model
+                    .drawingComponentID != nil ? String(localized: "Done") : String(localized: "Cancel")) {
+                        model.cancelDrawing()
+                    }
+                    .controlSize(.mini)
+                    .automationIdentifier("masks.hint.done")
             }
             if model.isRefiningEdges {
                 EdgeBrushSize()
             }
             if model.drawingKind == .objects {
                 @Bindable var model = model
-                ControlRow(label: "Drag") {
-                    ChoiceMenu("Drag", selection: $model.objectSelection)
+                ControlRow(label: String(localized: "Drag")) {
+                    ChoiceMenu(String(localized: "Drag"), selection: $model.objectSelection)
                         .controlSize(.small)
-                        .help("What a drag on the photo selects with: a box around the object, or a stroke over it")
+                        .help(
+                            String(
+                                localized: "What a drag on the photo selects with: a box around the object, or a stroke over it",
+                            ),
+                        )
                 }
             }
         }
@@ -397,7 +445,7 @@ struct EdgeBrushSize: View {
     var body: some View {
         @Bindable var model = model
         HStack(spacing: 8) {
-            Text("Size")
+            Text(String(localized: "Size"))
             Slider(value: $model.edgeBrushSize, in: Self.sizeSpec.range)
                 .controlSize(.mini)
             ValueFieldControl(
@@ -431,7 +479,7 @@ struct MaskList: View {
                 HStack(spacing: 8) {
                     MaskThumbnail(image: model.maskThumbnails[mask.id], symbol: mask.components.first?.kind?.symbol)
                     if renaming == mask.id {
-                        TextField("Name", text: $draftName)
+                        TextField(String(localized: "Name"), text: $draftName)
                             .textFieldStyle(.plain)
                             .font(Theme.labelFont)
                             .onSubmit {
@@ -460,11 +508,13 @@ struct MaskList: View {
                             .foregroundStyle(Theme.secondaryLabel)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(mask.isVisible ? "Hide \(mask.name)" : "Show \(mask.name)")
+                    .accessibilityLabel(mask
+                        .isVisible ? String(localized: "Hide \(String(describing: mask.name))") :
+                        String(localized: "Show \(String(describing: mask.name))"))
                     .automationIdentifier("masks.row.\(mask.id.uuidString).eye")
                     .help(mask
-                        .isVisible ? "Hide mask. Option-click to show it alone" :
-                        "Show mask. Option-click to show it alone")
+                        .isVisible ? String(localized: "Hide mask. Option-click to show it alone") :
+                        String(localized: "Show mask. Option-click to show it alone"))
                     if selected || hovered == mask.id {
                         Menu {
                             actions(for: mask)
@@ -476,8 +526,8 @@ struct MaskList: View {
                         .menuIndicator(.hidden)
                         .fixedSize()
                         .foregroundStyle(Theme.secondaryLabel)
-                        .help("Rename, Duplicate, Save as Mask Preset, Delete")
-                        .accessibilityLabel("\(mask.name)'s actions")
+                        .help(String(localized: "Rename, Duplicate, Save as Mask Preset, Delete"))
+                        .accessibilityLabel(String(localized: "\(String(describing: mask.name))'s actions"))
                         .automationIdentifier("masks.row.\(mask.id.uuidString).menu")
                     }
                 }
@@ -526,23 +576,23 @@ struct MaskList: View {
         // The list outlives photos and selections, so an unfinished rename mustn't.
         .onChange(of: model.selectedMaskID) { cancelRename() }
         .onChange(of: model.selection) { cancelRename() }
-        .alert("Save Mask Preset", isPresented: Binding(
+        .alert(String(localized: "Save Mask Preset"), isPresented: Binding(
             get: { presetSource != nil }, set: {
                 if !$0 {
                     presetSource = nil
                 }
             },
         )) {
-            TextField("Name", text: $presetName)
-            Button("Save") {
+            TextField(String(localized: "Name"), text: $presetName)
+            Button(String(localized: "Save")) {
                 if let source = presetSource {
                     model.saveMaskPreset(from: source, name: presetName)
                 }
                 presetSource = nil
             }
-            Button("Cancel", role: .cancel) { presetSource = nil }
+            Button(String(localized: "Cancel"), role: .cancel) { presetSource = nil }
         } message: {
-            Text("A preset with the same name is replaced.")
+            Text(String(localized: "A preset with the same name is replaced."))
         }
     }
 
@@ -553,20 +603,25 @@ struct MaskList: View {
 
     @ViewBuilder
     private func actions(for mask: MaskOutline) -> some View {
-        Button("Rename…") {
+        Button(String(localized: "Rename…")) {
             draftName = mask.name
             renaming = mask.id
         }
-        Toggle("Invert", isOn: Binding(get: { mask.inverted }, set: { model.setMaskInverted(mask.id, $0) }))
-        Button("Duplicate") { model.duplicateMask(mask.id) }
-        Button("Duplicate and Invert") { model.duplicateMask(mask.id, inverted: true) }
-        Button("Reset Adjustments") { model.resetMaskAdjustments(mask.id) }
-        Button("Save as Mask Preset…") {
+        Toggle(
+            String(localized: "Invert"),
+            isOn: Binding(get: { mask.inverted }, set: { model.setMaskInverted(mask.id, $0) }),
+        )
+        Button(String(localized: "Duplicate")) { model.duplicateMask(mask.id) }
+        Button(String(localized: "Duplicate and Invert")) { model.duplicateMask(mask.id, inverted: true) }
+        Button(String(localized: "Reset Adjustments")) { model.resetMaskAdjustments(mask.id) }
+        Button(String(localized: "Save as Mask Preset…")) {
             presetName = mask.name
             presetSource = mask.id
         }
         Divider()
-        Button("Delete \(mask.name)", role: .destructive) { model.deleteMask(mask.id) }
+        Button(String(localized: "Delete \(String(describing: mask.name))"), role: .destructive) {
+            model.deleteMask(mask.id)
+        }
     }
 }
 
@@ -583,7 +638,7 @@ struct SelectedMaskEditor: View {
             }
             ParameterSlider(parameter: .maskAmount)
             Spacer().frame(height: 6)
-            SubsectionHeader(title: "Components, applied top to bottom", parameters: [])
+            SubsectionHeader(title: String(localized: "Components, applied top to bottom"), parameters: [])
             ForEach(mask.components) { component in
                 ComponentRow(mask: mask, component: component)
             }
@@ -665,10 +720,14 @@ struct BrushChoicePicker: View {
 
     var body: some View {
         @Bindable var model = model
-        ControlRow(label: "Brush") {
-            ChoiceMenu("Brush", selection: $model.activeBrush)
+        ControlRow(label: String(localized: "Brush")) {
+            ChoiceMenu(String(localized: "Brush"), selection: $model.activeBrush)
                 .controlSize(.small)
-                .help("A, B and Erase each keep their own size, feather, flow and density; Erase takes paint away")
+                .help(
+                    String(
+                        localized: "A, B and Erase each keep their own size, feather, flow and density; Erase takes paint away",
+                    ),
+                )
         }
     }
 }
@@ -677,7 +736,7 @@ struct AutoMaskToggle: View {
     @Environment(EditorModel.self) private var model
 
     var body: some View {
-        Toggle("Auto Mask", isOn: Binding(
+        Toggle(String(localized: "Auto Mask"), isOn: Binding(
             get: { model.brushes[model.activeBrush].autoMask },
             set: { model.brushes[model.activeBrush].autoMask = $0 },
         ))
@@ -687,7 +746,7 @@ struct AutoMaskToggle: View {
         // A small checkbox is 14.12 pt tall; a whole height puts it, and the rows under it, on
         // the same pixels in the AppKit panel, which hosts it on its own.
         .frame(height: 14)
-        .help("Keeps the brush to colors like the one under its center")
+        .help(String(localized: "Keeps the brush to colors like the one under its center"))
         .automationIdentifier("masks.brush.autoMask")
     }
 }
@@ -699,12 +758,16 @@ struct ColorSampleList: View {
     var body: some View {
         let samples = model.selectedColorRange?.samples ?? []
         HStack(spacing: 6) {
-            Text("\(samples.count) of \(ColorRangeMask.maximumSamples) samples")
-                .font(Theme.captionFont)
-                .foregroundStyle(Theme.secondaryLabel)
+            Text(
+                String(
+                    localized: "\(String(describing: samples.count)) of \(String(describing: ColorRangeMask.maximumSamples)) samples",
+                ),
+            )
+            .font(Theme.captionFont)
+            .foregroundStyle(Theme.secondaryLabel)
             Spacer()
             if samples.count > 1 {
-                Button("Remove Last") { model.removeColorSample(at: samples.count - 1) }
+                Button(String(localized: "Remove Last")) { model.removeColorSample(at: samples.count - 1) }
                     .controlSize(.mini)
                     .automationIdentifier("masks.colorRange.removeLast")
             }
@@ -727,9 +790,10 @@ struct LuminanceRangeBar: View {
 
     var body: some View {
         RangeBar(
-            title: "Luminance Range", colors: [.black, .white],
+            title: String(localized: "Luminance Range"), colors: [.black, .white],
             range: model.selectedLuminanceRange ?? LuminanceRangeMask(),
-            onChange: { model.setLuminanceRange($0) }, historyName: "Luminance Range", kind: .luminanceRange,
+            onChange: { model.setLuminanceRange($0) }, historyName: String(localized: "Luminance Range"),
+            kind: .luminanceRange,
         )
     }
 }
@@ -741,7 +805,7 @@ struct LuminanceMapToggle: View {
 
     var body: some View {
         @Bindable var model = model
-        Toggle("Show Luminance Map", isOn: $model.showLuminanceMap)
+        Toggle(String(localized: "Show Luminance Map"), isOn: $model.showLuminanceMap)
             .toggleStyle(.checkbox)
             .controlSize(.small)
             .font(Theme.labelFont)
@@ -756,10 +820,10 @@ struct DepthRangeEditor: View {
 
     var body: some View {
         RangeBar(
-            title: "Depth Range", colors: [Color(white: 0.15), Color(white: 0.95)],
+            title: String(localized: "Depth Range"), colors: [Color(white: 0.15), Color(white: 0.95)],
             range: model.selectedDepthRange ?? LuminanceRangeMask(),
-            onChange: { model.setDepthRange($0) }, historyName: "Depth Range", kind: .depthRange,
-            ends: ("Far", "Near"),
+            onChange: { model.setDepthRange($0) }, historyName: String(localized: "Depth Range"), kind: .depthRange,
+            ends: (String(localized: "Far"), String(localized: "Near")),
         )
     }
 }
@@ -778,7 +842,8 @@ struct RangeBar: View {
 
     private static let stopSpec = FieldSpec(range: 0 ... 100)
     private static let stopNames = [
-        "Where the range starts", "Where it's full from", "Where it stops being full", "Where it ends",
+        String(localized: "Where the range starts"), String(localized: "Where it's full from"),
+        String(localized: "Where it stops being full"), String(localized: "Where it ends"),
     ]
 
     var body: some View {
@@ -904,7 +969,7 @@ struct MaskEffectMenu: View {
     var body: some View {
         let own = model.userMaskEffects
         let current = model.maskEffect(of: mask.id)
-        ControlRow(label: "Effect") {
+        ControlRow(label: String(localized: "Effect")) {
             Menu {
                 choices(MaskEffect.builtIn, current: current)
                 if !own.isEmpty {
@@ -912,13 +977,13 @@ struct MaskEffectMenu: View {
                     choices(own, current: current)
                 }
                 Divider()
-                Button("Save Current Settings as Effect…") {
+                Button(String(localized: "Save Current Settings as Effect…")) {
                     name = model.recipe.mask(mask.id)?.name ?? mask.name
                     naming = true
                 }
                 .disabled(model.recipe.mask(mask.id)?.isAdjusted != true)
                 if !own.isEmpty {
-                    Menu("Delete Effect") {
+                    Menu(String(localized: "Delete Effect")) {
                         ForEach(own) { effect in
                             Button(effect.name, role: .destructive) { model.deleteMaskEffect(effect.id) }
                         }
@@ -929,16 +994,16 @@ struct MaskEffectMenu: View {
             }
             .menuStyle(.button)
             .controlSize(.small)
-            .help("Set the mask's sliders and Curves from an effect, or keep them as one")
+            .help(String(localized: "Set the mask's sliders and Curves from an effect, or keep them as one"))
             .automationIdentifier("masks.mask.effect")
         }
-        .alert("Save Effect", isPresented: $naming) {
-            TextField("Name", text: $name)
-            Button("Save") { model.saveMaskEffect(from: mask.id, name: name) }
+        .alert(String(localized: "Save Effect"), isPresented: $naming) {
+            TextField(String(localized: "Name"), text: $name)
+            Button(String(localized: "Save")) { model.saveMaskEffect(from: mask.id, name: name) }
                 .keyboardShortcut(.defaultAction)
-            Button("Cancel", role: .cancel) {}
+            Button(String(localized: "Cancel"), role: .cancel) {}
         } message: {
-            Text("An effect with the same name is replaced.")
+            Text(String(localized: "An effect with the same name is replaced."))
         }
     }
 
@@ -962,7 +1027,7 @@ struct ResetMaskButton: View {
     @Environment(EditorModel.self) private var model
 
     var body: some View {
-        Button("Reset") { model.resetMaskAdjustments(mask.id) }
+        Button(String(localized: "Reset")) { model.resetMaskAdjustments(mask.id) }
             .controlSize(.mini)
             .automationIdentifier("masks.mask.reset")
     }
@@ -976,12 +1041,15 @@ struct MaskHeaderControls: View {
 
     var body: some View {
         let inverted = model.maskOutlines.first { $0.id == mask.id }?.inverted ?? mask.inverted
-        Toggle("Invert", isOn: Binding(get: { inverted }, set: { model.setMaskInverted(mask.id, $0) }))
-            .toggleStyle(.checkbox)
-            .controlSize(.mini)
-            .font(Theme.captionFont)
-            .help("Invert the whole mask")
-            .automationIdentifier("masks.mask.invert")
+        Toggle(
+            String(localized: "Invert"),
+            isOn: Binding(get: { inverted }, set: { model.setMaskInverted(mask.id, $0) }),
+        )
+        .toggleStyle(.checkbox)
+        .controlSize(.mini)
+        .font(Theme.captionFont)
+        .help(String(localized: "Invert the whole mask"))
+        .automationIdentifier("masks.mask.invert")
         ResetMaskButton(mask: mask)
     }
 }
@@ -995,11 +1063,12 @@ struct AIComponentTools: View {
     var body: some View {
         if let component = model.selectedComponentOutline {
             HStack(spacing: 6) {
-                Button("Refine Edges") { Task { await model.refineEdges(component.id, in: mask.id) } }
-                    .help("Solve the mask's edge again from the photo")
-                    .automationIdentifier("masks.refineEdges")
-                Button("Refine Edge Brush") { model.startRefiningEdges(component.id, in: mask.id) }
-                    .help("Paint over an edge to solve it again, hair by hair")
+                Button(String(localized: "Refine Edges")) { Task { await model.refineEdges(component.id, in: mask.id) }
+                }
+                .help(String(localized: "Solve the mask's edge again from the photo"))
+                .automationIdentifier("masks.refineEdges")
+                Button(String(localized: "Refine Edge Brush")) { model.startRefiningEdges(component.id, in: mask.id) }
+                    .help(String(localized: "Paint over an edge to solve it again, hair by hair"))
                     .automationIdentifier("masks.refineEdgeBrush")
             }
             .controlSize(.small)
@@ -1024,11 +1093,11 @@ struct ComponentRow: View {
             return landscape.name
         }
         guard component.kind == .people else {
-            return "\(component.kind?.name ?? "Newer Component") \(index)"
+            return "\(component.kind?.name ?? String(localized: "Newer Component")) \(index)"
         }
         let part = component.part.flatMap(PersonPart.init(rawValue:)) ?? .entirePerson
         guard let person = model.personNumber(part: part, instance: component.instance) else { return part.name }
-        return "\(part.name) · Person \(person)"
+        return String(localized: "\(String(describing: part.name)) · Person \(String(describing: person))")
     }
 
     var body: some View {
@@ -1047,7 +1116,7 @@ struct ComponentRow: View {
             .fixedSize()
             .frame(width: 14)
             .foregroundStyle(Theme.secondaryLabel)
-            .help("\(component.operation.name): choose how it combines")
+            .help(String(localized: "\(String(describing: component.operation.name)): choose how it combines"))
             .accessibilityLabel(component.operation.name)
             .automationIdentifier("masks.component.\(component.id.uuidString).operation")
             Image(systemName: component.kind?.symbol ?? "questionmark.square.dashed")
@@ -1068,10 +1137,11 @@ struct ComponentRow: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Theme.secondaryLabel)
-                .help(component.kind == .brush ? "Paint into this brush" : "Sample again")
+                .help(component
+                    .kind == .brush ? String(localized: "Paint into this brush") : String(localized: "Sample again"))
                 .automationIdentifier("masks.component.\(component.id.uuidString).edit")
             }
-            Toggle("Invert", isOn: Binding(
+            Toggle(String(localized: "Invert"), isOn: Binding(
                 get: { component.inverted },
                 set: { model.setComponentInverted(component.id, in: mask.id, $0) },
             ))
@@ -1081,7 +1151,10 @@ struct ComponentRow: View {
             .automationIdentifier("masks.component.\(component.id.uuidString).invert")
             Menu {
                 refinements
-                Button("Delete", role: .destructive) { model.deleteComponent(component.id, in: mask.id) }
+                Button(String(localized: "Delete"), role: .destructive) { model.deleteComponent(
+                    component.id,
+                    in: mask.id,
+                ) }
             } label: {
                 Image(systemName: "ellipsis.circle").font(.system(size: 10))
             }
@@ -1090,8 +1163,10 @@ struct ComponentRow: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .foregroundStyle(Theme.secondaryLabel)
-            .help(component.kind?.isAI == true ? "Refine Edges, Refine Edge Brush, Delete" : "Delete")
-            .accessibilityLabel("\(title(index))'s actions")
+            .help(component.kind?
+                .isAI == true ? String(localized: "Refine Edges, Refine Edge Brush, Delete") :
+                String(localized: "Delete"))
+            .accessibilityLabel(String(localized: "\(String(describing: title(index)))'s actions"))
             .automationIdentifier("masks.component.\(component.id.uuidString).menu")
         }
         .foregroundStyle(selected ? Theme.value : Theme.label)
@@ -1131,7 +1206,11 @@ struct ComponentRow: View {
 
     private var operations: some View {
         ForEach(MaskOperation.allCases, id: \.self) { operation in
-            Button("Set to \(operation.name)") { model.setComponentOperation(component.id, in: mask.id, operation) }
+            Button(String(localized: "Set to \(String(describing: operation.name))")) { model.setComponentOperation(
+                component.id,
+                in: mask.id,
+                operation,
+            ) }
         }
     }
 
@@ -1139,8 +1218,8 @@ struct ComponentRow: View {
     private var refinements: some View {
         if let kind = component.kind, kind.isAI, kind != .depthRange {
             Divider()
-            Button("Refine Edges") { Task { await model.refineEdges(component.id, in: mask.id) } }
-            Button("Refine Edge Brush") { model.startRefiningEdges(component.id, in: mask.id) }
+            Button(String(localized: "Refine Edges")) { Task { await model.refineEdges(component.id, in: mask.id) } }
+            Button(String(localized: "Refine Edge Brush")) { model.startRefiningEdges(component.id, in: mask.id) }
         }
     }
 }

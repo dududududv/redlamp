@@ -634,16 +634,27 @@ public extension LibraryFilters {
         if let suggestion {
             let photos = Self.photos(suggestion.count)
             offers.append(FilterOffer(
-                kind: .suggestion, title: "Did you mean \(suggestion.name)? \(photos)",
-                help: "No photo matches every term of the filter; with \(suggestion.term) in place of "
-                    + "\(LibraryQuery(suggestion.rule).description) it finds \(photos)",
+                kind: .suggestion,
+                title: String(
+                    localized: "Did you mean \(String(describing: suggestion.name))? \(String(describing: photos))",
+                ),
+                help: String(
+                    localized: "No photo matches every term of the filter; with \(String(describing: suggestion.term)) in place of ",
+                )
+                    +
+                    String(
+                        localized: "\(String(describing: LibraryQuery(suggestion.rule).description)) it finds \(String(describing: photos))",
+                    ),
             ))
         }
         if let removal {
             let photos = Self.photos(removal.count)
             offers.append(FilterOffer(
-                kind: .removal, title: "Remove \(removal.term): \(photos)",
-                help: "No photo matches every term of the filter; without \(removal.term) it finds \(photos)",
+                kind: .removal,
+                title: String(localized: "Remove \(String(describing: removal.term)): \(String(describing: photos))"),
+                help: String(
+                    localized: "No photo matches every term of the filter; without \(String(describing: removal.term)) it finds \(String(describing: photos))",
+                ),
             ))
         }
         return offers
@@ -658,7 +669,7 @@ public extension LibraryFilters {
     }
 
     private static func photos(_ count: Int) -> String {
-        count == 1 ? "1 photo" : "\(count.formatted()) photos"
+        count == 1 ? String(localized: "1 photo") : String(localized: "\(String(describing: count.formatted())) photos")
     }
 }
 
@@ -709,19 +720,20 @@ public struct FilterCompletion: Sendable, Hashable {
         default: completion.value
         }
         let kind = switch completion.field {
-        case .keyword: "Keyword"
-        case .camera: "Camera"
-        case .lens: "Lens"
-        case .folder: "Folder"
-        case .label: ColorLabel(rawValue: completion.value) == nil ? "Custom Label" : "Label"
-        case .collection: "Collection"
-        case .trait: "Trait"
-        case .orientation: "Orientation"
-        case .source: "Source"
-        case .sublocation: "Sublocation"
-        case .city: "City"
-        case .state: "State or Province"
-        case .country: "Country"
+        case .keyword: String(localized: "Keyword")
+        case .camera: String(localized: "Camera")
+        case .lens: String(localized: "Lens")
+        case .folder: String(localized: "Folder")
+        case .label: ColorLabel(rawValue: completion.value) == nil ? String(localized: "Custom Label") :
+            String(localized: "Label")
+        case .collection: String(localized: "Collection")
+        case .trait: String(localized: "Trait")
+        case .orientation: String(localized: "Orientation")
+        case .source: String(localized: "Source")
+        case .sublocation: String(localized: "Sublocation")
+        case .city: String(localized: "City")
+        case .state: String(localized: "State or Province")
+        case .country: String(localized: "Country")
         default: completion.field.rawValue
         }
         self.init(title: title, kind: kind, text: completion.term + " ", count: completion.count)
@@ -783,7 +795,7 @@ struct FilterTerm: Equatable {
         let typed = typed.lowercased()
         let names = LibraryQuery.Field.allCases.map(\.rawValue) + LibraryQuery.Field.aliases.keys.sorted()
         return names.filter { $0.hasPrefix(typed) && $0 != typed }.prefix(3).map { name in
-            FilterCompletion(title: name + ":", kind: "Field", text: name + ":")
+            FilterCompletion(title: name + ":", kind: String(localized: "Field"), text: name + ":")
         }
     }
 

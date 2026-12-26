@@ -33,7 +33,10 @@ public struct FeedbackArea: Identifiable, Hashable, Sendable, Encodable {
         self.summary = summary
         self.tracker = tracker
         self.features = features.map { $0.placed(in: id) }
-            + (id == Self.otherID ? [] : [FeedbackFeature("other", "Something else in \(title)").placed(in: id)])
+            + (id == Self.otherID ? [] : [FeedbackFeature(
+                "other",
+                String(localized: "Something else in \(String(describing: title))"),
+            ).placed(in: id)])
     }
 
     private enum CodingKeys: String, CodingKey {

@@ -91,7 +91,9 @@ final class MoveEditsModel {
     }
 
     private static func unread(_ root: WorkingFolder) -> String {
-        "The library hasn't read “\(root.name)” yet, so its edits and metadata can't be moved yet"
+        String(
+            localized: "The library hasn't read “\(String(describing: root.name))” yet, so its edits and metadata can't be moved yet",
+        )
     }
 
     /// Where the move takes them: the other place, or where the unfinished move was taking them.
@@ -158,7 +160,7 @@ final class MoveEditsModel {
     /// Shows the index's answer once it's in, and then looks through the disk.
     func takeAnswer(since requested: ContinuousClock.Instant) {
         guard indexed == nil, phase == .checking, let found = answer.survey.withLock({ $0 }) else { return }
-        MoveEditsTrace.note("the sheet has the numbers")
+        MoveEditsTrace.note(String(localized: "the sheet has the numbers"))
         read = found.read
         surveyed = .now - requested
         guard let survey = found.0 else {
@@ -206,7 +208,12 @@ final class MoveEditsModel {
             self.plan = plan
             phase = .ready
         case let .failure(error):
-            phase = .failed("Redlamp couldn't look through “\(root.name)”: \(SidecarMoveJob.describe(error))")
+            phase =
+                .failed(
+                    String(
+                        localized: "Redlamp couldn't look through “\(String(describing: root.name))”: \(String(describing: SidecarMoveJob.describe(error)))",
+                    ),
+                )
         }
         onChange?()
     }
@@ -246,73 +253,102 @@ final class MoveEditsModel {
     // MARK: - Words
 
     static func place(_ placement: RootRecord.Sidecars) -> String {
-        placement == .besidePhotos ? "beside the photos" : "in Redlamp on this Mac"
+        placement == .besidePhotos ? String(localized: "beside the photos") :
+            String(localized: "in Redlamp on this Mac")
     }
 
     var heading: String {
-        "Move Edits and Metadata of “\(root.name)”"
+        String(localized: "Move Edits and Metadata of “\(String(describing: root.name))”")
     }
 
     /// How many photos have edits or metadata in the place they'd leave: the index's count until the disk's is in.
     var count: String {
         let place = Self.place(source)
         guard let photos = plan.map({ $0.items.count + $0.conflicts.count }) ?? indexed else {
-            return "Counting the photos with edits or metadata \(place)…"
+            return String(localized: "Counting the photos with edits or metadata \(String(describing: place))…")
         }
-        guard photos > 0 else { return "No photo has edits or metadata \(place)." }
-        return "\(Self.photos(photos)) \(photos == 1 ? "has" : "have") edits or metadata \(place)."
+        guard photos > 0
+        else { return String(localized: "No photo has edits or metadata \(String(describing: place)).") }
+        return String(
+            localized: "\(String(describing: Self.photos(photos))) \(String(describing: photos == 1 ? String(localized: "has") : String(localized: "have"))) edits or metadata \(String(describing: place)).",
+        )
     }
 
     var kept: String {
         placement == .besidePhotos
-            ? "Beside the photos, in a .redlamp file next to each one"
-            : "In Redlamp on this Mac, in its library"
+            ? String(localized: "Beside the photos, in a .redlamp file next to each one")
+            : String(localized: "In Redlamp on this Mac, in its library")
     }
 
     var goingTo: String {
-        destination == .besidePhotos ? "Beside the photos" : "Redlamp on this Mac"
+        destination == .besidePhotos ? String(localized: "Beside the photos") : String(localized: "Redlamp on this Mac")
     }
 
-    static let how = "Each photo's edits and metadata are copied to the new place and checked against the "
-        + "original, and only then is the original removed. Nothing already there is overwritten. If Redlamp "
-        + "quits during the move, it finishes the move the next time it opens. Other apps' .xmp files stay beside "
-        + "the photos, where those apps look for them."
+    static let how =
+        String(localized: "Each photo's edits and metadata are copied to the new place and checked against the ")
+            +
+            String(
+                localized: "original, and only then is the original removed. Nothing already there is overwritten. If Redlamp ",
+            )
+            +
+            String(
+                localized: "quits during the move, it finishes the move the next time it opens. Other apps' .xmp files stay beside ",
+            )
+            + String(localized: "the photos, where those apps look for them.")
 
     var what: String {
         destination == .onThisMac
-            ? "In Redlamp on this Mac they're found again wherever the disk is connected, but other Macs and other "
-            + "apps don't see them."
-            : "Beside the photos they go wherever the photos go, and another Mac with the folder reads them too."
+            ?
+            String(
+                localized: "In Redlamp on this Mac they're found again wherever the disk is connected, but other Macs and other ",
+            )
+            + String(localized: "apps don't see them.")
+            :
+            String(
+                localized: "Beside the photos they go wherever the photos go, and another Mac with the folder reads them too.",
+            )
     }
 
     /// What the status line says: progress, a refusal, or how the move went.
     var status: String {
         switch phase {
         case .checking:
-            return "Finding the edits and metadata in the folder…"
+            return String(localized: "Finding the edits and metadata in the folder…")
         case .saving:
-            return "Saving the open photo's edit first…"
+            return String(localized: "Saving the open photo's edit first…")
         case let .moving(progress):
             if unfinished != nil, progress.total == 0 {
-                return "Finishing the move Redlamp was making when it quit…"
+                return String(localized: "Finishing the move Redlamp was making when it quit…")
             }
-            let doing = progress.isRollingBack ? "Putting back" : "Moving"
-            return "\(doing): \(Self.count(progress.done)) of \(Self.photos(progress.total))"
+            let doing = progress.isRollingBack ? String(localized: "Putting back") : String(localized: "Moving")
+            return String(
+                localized: "\(String(describing: doing)): \(String(describing: Self.count(progress.done))) of \(String(describing: Self.photos(progress.total)))",
+            )
         case let .done(message), let .settled(message), let .failed(message):
             return message
         case .ready:
             if let refusal {
-                return "\(refusal), so its edits and metadata stay \(Self.place(source))."
+                return String(
+                    localized: "\(String(describing: refusal)), so its edits and metadata stay \(String(describing: Self.place(source))).",
+                )
             }
             if !conflicts.isEmpty {
                 let names = conflicts.prefix(3).map { ($0.photo as NSString).lastPathComponent }
-                let more = conflicts.count > 3 ? " and \(conflicts.count - 3) more" : ""
-                return "\(Self.photos(conflicts.count)) \(conflicts.count == 1 ? "has" : "have") edits and metadata "
-                    + "in both places: \(names.joined(separator: ", "))\(more). Moving keeps the copy saved last, "
-                    + "which Redlamp reads, and sets the other aside."
+                let more = conflicts
+                    .count > 3 ? String(localized: " and \(String(describing: conflicts.count - 3)) more") : ""
+                return String(
+                    localized: "\(String(describing: Self.photos(conflicts.count))) \(String(describing: conflicts.count == 1 ? String(localized: "has") : String(localized: "have"))) edits and metadata ",
+                )
+                    +
+                    String(
+                        localized: "in both places: \(String(describing: names.joined(separator: ", ")))\(String(describing: more)). Moving keeps the copy saved last, ",
+                    )
+                    + String(localized: "which Redlamp reads, and sets the other aside.")
             }
             if plan?.items.isEmpty == true {
-                return "Moving keeps new edits and metadata \(Self.place(destination))."
+                return String(
+                    localized: "Moving keeps new edits and metadata \(String(describing: Self.place(destination))).",
+                )
             }
             return ""
         }
@@ -331,8 +367,10 @@ final class MoveEditsModel {
     /// What the move did to photos with a copy in each place, as a sentence: the copy saved last kept where the root
     /// keeps them now, the other set aside.
     static func settled(_ photos: Int, keptIn destination: RootRecord.Sidecars) -> String {
-        "\(Self.photos(photos)) had edits and metadata in both places: the copy saved last was kept "
-            + "\(place(destination)), and the other set aside."
+        String(
+            localized: "\(String(describing: Self.photos(photos))) had edits and metadata in both places: the copy saved last was kept ",
+        )
+            + String(localized: "\(String(describing: place(destination))), and the other set aside.")
     }
 
     static func count(_ number: Int) -> String {
@@ -341,6 +379,8 @@ final class MoveEditsModel {
 
     /// "1 photo", "1,204 photos".
     static func photos(_ number: Int) -> String {
-        "\(number.formatted()) photo\(number == 1 ? "" : "s")"
+        String(
+            localized: "\(String(describing: number.formatted())) photo\(String(describing: number == 1 ? "" : "s"))",
+        )
     }
 }

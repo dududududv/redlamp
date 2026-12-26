@@ -55,7 +55,7 @@ public extension EditorModel {
             }
             next.masks[location.mask].components[location.component].shape = .colorRange(range)
             drawingComponentID = target
-            name = adding ? "Add Color Sample" : "Sample Color"
+            name = adding ? String(localized: "Add Color Sample") : String(localized: "Sample Color")
         } else {
             guard let added = addDrawnComponent(
                 .colorRange(ColorRangeMask(samples: [sample])), kind: .colorRange, to: &next,
@@ -71,7 +71,12 @@ public extension EditorModel {
               range.samples.count > 1
         else { return }
         range.samples.remove(at: index)
-        updateComponent(component.id, in: maskID, shape: .colorRange(range), name: "Remove Color Sample")
+        updateComponent(
+            component.id,
+            in: maskID,
+            shape: .colorRange(range),
+            name: String(localized: "Remove Color Sample"),
+        )
     }
 
     /// The Luminance Range eyedropper: a range around the lightness under `point`.
@@ -87,7 +92,7 @@ public extension EditorModel {
         if let target = drawingComponentID, let location = locateComponent(target, in: next),
            case .luminanceRange = next.masks[location.mask].components[location.component].shape {
             next.masks[location.mask].components[location.component].shape = .luminanceRange(range)
-            name = "Sample Luminance"
+            name = String(localized: "Sample Luminance")
         } else {
             guard let added = addDrawnComponent(.luminanceRange(range), kind: .luminanceRange, to: &next)
             else { return }

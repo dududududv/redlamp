@@ -38,10 +38,12 @@ public enum BenchError: Error, CustomStringConvertible, Equatable {
 
     public var description: String {
         switch self {
-        case let .noManifest(path): "\(path) has no \(BenchManifest.fileName)"
+        case let .noManifest(path): String(
+                localized: "\(String(describing: path)) has no \(String(describing: BenchManifest.fileName))",
+            )
         case let .invalid(messages): messages.joined(separator: "; ")
-        case let .outsideFolder(path): "\(path) is outside the bench folder"
-        case let .notFound(what): "\(what) not found"
+        case let .outsideFolder(path): String(localized: "\(String(describing: path)) is outside the bench folder")
+        case let .notFound(what): String(localized: "\(String(describing: what)) not found")
         }
     }
 }
@@ -316,11 +318,14 @@ public struct BenchFolder: Sendable {
     public var summary: String {
         if manifest.look != nil {
             let required = manifest.requiredAssets.count
-            return "\(required - missing.count) of \(required) kit images"
+            return String(
+                localized: "\(String(describing: required - missing.count)) of \(String(describing: required)) kit images",
+            )
         }
         let count = results.results.count, unpaired = results.unpaired.count
         let counted = "\(count) result\(count == 1 ? "" : "s")"
-        return unpaired == 0 ? "\(counted), all paired" : "\(counted), \(unpaired) unpaired"
+        return unpaired == 0 ? String(localized: "\(String(describing: counted)), all paired") :
+            String(localized: "\(String(describing: counted)), \(String(describing: unpaired)) unpaired")
     }
 
     /// A digest of `results.json`, so a sender can tell whether the hub has the latest results.

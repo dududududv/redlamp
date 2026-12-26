@@ -72,7 +72,7 @@ public extension EditorModel {
             case .adobeRaw: BaseLookFolders.adobeRaw
             case .cameraMatching: BaseLookFolders.cameraMatching
             case let .creative(group): group
-            case let .own(group): group ?? "Your Profiles"
+            case let .own(group): group ?? String(localized: "Your Profiles")
             }
             if let index = sections.firstIndex(where: { $0.name == name }) {
                 sections[index].looks.append(look)

@@ -76,7 +76,7 @@ final class FilterToggle: NSButton {
     }
 
     override func accessibilityValue() -> Any? {
-        isOn ? "on" : "off"
+        isOn ? String(localized: "on") : String(localized: "off")
     }
 
     override func acceptsFirstMouse(for _: NSEvent?) -> Bool {
@@ -193,7 +193,7 @@ final class FilterBarButton: NSButton, ThemeFollowing {
         didSet {
             if isOn != oldValue {
                 followTheme()
-                setAccessibilityValue(isOn ? "on" : "off")
+                setAccessibilityValue(isOn ? String(localized: "on") : String(localized: "off"))
             }
         }
     }

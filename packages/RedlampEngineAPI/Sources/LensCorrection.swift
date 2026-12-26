@@ -26,12 +26,12 @@ public struct LensCorrection: Codable, Sendable, Hashable {
         public var name: String {
             switch self {
             case .dng: "DNG"
-            case .sony: "Sony"
+            case .sony: String(localized: "Sony")
             case .fujifilm: "Fujifilm"
-            case .panasonic: "Panasonic"
+            case .panasonic: String(localized: "Panasonic")
             case .omSystem: "OM System"
-            case .measured: "Measured"
-            case .profile: "lens profile"
+            case .measured: String(localized: "Measured")
+            case .profile: String(localized: "lens profile")
             }
         }
 
@@ -177,9 +177,9 @@ public enum LensProfileFolder: String, Codable, Sendable, CaseIterable {
     /// The folder in a sentence: "a lens profile in …".
     public var name: String {
         switch self {
-        case .redlamp: "your Lens Profiles folder"
-        case .cameraRawUser: "your Camera Raw lens profiles"
-        case .cameraRaw: "Camera Raw's lens profiles"
+        case .redlamp: String(localized: "your Lens Profiles folder")
+        case .cameraRawUser: String(localized: "your Camera Raw lens profiles")
+        case .cameraRaw: String(localized: "Camera Raw's lens profiles")
         }
     }
 
@@ -187,7 +187,7 @@ public enum LensProfileFolder: String, Codable, Sendable, CaseIterable {
     public var shortName: String {
         switch self {
         case .redlamp: "Redlamp"
-        case .cameraRawUser: "your Camera Raw"
+        case .cameraRawUser: String(localized: "your Camera Raw")
         case .cameraRaw: "Camera Raw"
         }
     }

@@ -104,7 +104,7 @@ extension LibraryService {
         _ ids: [Int64], progress: (@Sendable (FileProgress) -> Void)?, stop: FileStop?,
         plan: @escaping @Sendable (FileOperations) async throws -> FileBatch,
     ) async -> FileRun {
-        guard let core else { return FileRun(error: "The library isn't open") }
+        guard let core else { return FileRun(error: String(localized: "The library isn't open")) }
         let stop = stop ?? FileStop()
         let paced: @Sendable (FileProgress) -> Void = { step in
             let pause = Self.pausePerStep.components
@@ -126,7 +126,7 @@ extension LibraryService {
                         if stop.isStopped {
                             run.stopped = true
                         } else {
-                            run.error = "\(batch.title) stopped partway"
+                            run.error = String(localized: "\(String(describing: batch.title)) stopped partway")
                         }
                     }
                 }
@@ -154,8 +154,11 @@ extension LibraryService {
     /// What a batch left out, no longer where it had left it.
     private nonisolated static func left(_ gone: [String]) -> String {
         let names = gone.prefix(3).map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
-        return gone.count == 1 ? "\(names) is no longer where it was left"
-            : "\(gone.count) files are no longer where they were left (\(names)\(gone.count > 3 ? "…" : ""))"
+        return gone.count == 1 ? String(localized: "\(String(describing: names)) is no longer where it was left")
+            :
+            String(
+                localized: "\(String(describing: gone.count)) files are no longer where they were left (\(String(describing: names))\(String(describing: gone.count > 3 ? "…" : "")))",
+            )
     }
 
     /// A file operation's error in words.
@@ -164,26 +167,38 @@ extension LibraryService {
         switch error {
         case let .conflicts(conflicts):
             let shown = conflicts.prefix(3).map(\.description).joined(separator: "; ")
-            return "Nothing was moved: \(shown)\(conflicts.count > 3 ? ", and \(conflicts.count - 3) more" : "")"
+            return String(
+                localized: "Nothing was moved: \(String(describing: shown))\(String(describing: conflicts.count > 3 ? ", and \(conflicts.count - 3) more" : ""))",
+            )
         case .unfinished:
-            return "A rename, move or copy a forced quit cut short is still being finished"
+            return String(localized: "A rename, move or copy a forced quit cut short is still being finished")
         case .noSuchBatch, .damagedJournal:
-            return "The journal no longer has it, so it can't be undone"
+            return String(localized: "The journal no longer has it, so it can't be undone")
         case .newerJournal:
-            return "A newer Redlamp wrote it in the journal, so this one can't undo it"
+            return String(localized: "A newer Redlamp wrote it in the journal, so this one can't undo it")
         case .nothingToUndo:
-            return "Nothing it did is left to undo"
+            return String(localized: "Nothing it did is left to undo")
         case let .notInLibrary(path):
-            return "\((path as NSString).lastPathComponent) isn't in the library's folders"
+            return String(
+                localized: "\(String(describing: (path as NSString).lastPathComponent)) isn't in the library's folders",
+            )
         case let .insideItself(path):
-            return "\((path as NSString).lastPathComponent) can't go inside itself"
+            return String(
+                localized: "\(String(describing: (path as NSString).lastPathComponent)) can't go inside itself",
+            )
         case let .isRoot(path):
-            return "\((path as NSString).lastPathComponent) is a folder added to the library"
+            return String(
+                localized: "\(String(describing: (path as NSString).lastPathComponent)) is a folder added to the library",
+            )
         case let .failed(path, message):
-            return "\((path as NSString).lastPathComponent): \(message); everything it had done was put back"
+            return String(
+                localized: "\(String(describing: (path as NSString).lastPathComponent)): \(String(describing: message)); everything it had done was put back",
+            )
         case let .stuck(_, path, message):
-            return "\((path as NSString).lastPathComponent): \(message); it couldn't be put back, and waits in "
-                + "the journal for the next launch"
+            return String(
+                localized: "\(String(describing: (path as NSString).lastPathComponent)): \(String(describing: message)); it couldn't be put back, and waits in ",
+            )
+                + String(localized: "the journal for the next launch")
         }
     }
 }

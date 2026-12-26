@@ -11,20 +11,21 @@ struct TrashRow: Equatable {
 
 /// What the Folders panel says of Recently Trashed: its help, and shown empty, the line under it.
 @_spi(Harness) public enum RecentlyTrashedText {
-    public static let help = "The photos Redlamp moved to the Trash that are still there. Put Back (⌘⌫) puts them "
-        + "where they were, with their edits; emptying the Trash removes them for good."
-    public static let empty = "Photos Redlamp moves to the Trash show here until it's emptied"
+    public static let help =
+        String(localized: "The photos Redlamp moved to the Trash that are still there. Put Back (⌘⌫) puts them ")
+            + String(localized: "where they were, with their edits; emptying the Trash removes them for good.")
+    public static let empty = String(localized: "Photos Redlamp moves to the Trash show here until it's emptied")
 }
 
 extension SidebarCellView {
     /// Recently Trashed's icon, name and count.
     static func trashDecoration(_ row: TrashRow) -> FolderDecoration {
         FolderDecoration(
-            name: "Recently Trashed",
+            name: String(localized: "Recently Trashed"),
             nameTone: row.isOpen ? .emphasized : .primary,
             help: RecentlyTrashedText.help,
-            accessibilityLabel: "Recently Trashed" + (row.count.map { ", " + photos($0) } ?? "")
-                + (row.isOpen ? ", open" : ""),
+            accessibilityLabel: String(localized: "Recently Trashed") + (row.count.map { ", " + photos($0) } ?? "")
+                + (row.isOpen ? String(localized: ", open") : ""),
             symbol: row.isOpen ? "trash.fill" : "trash",
             iconTone: .primary,
             count: row.count?.formatted(),

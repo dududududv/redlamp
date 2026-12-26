@@ -93,8 +93,11 @@ struct NamingDateFormat: Sendable, Hashable {
             let count = end - index
             guard let piece = Self.piece(character, count: count) else {
                 let message = character == "S"
-                    ? "a second's fraction has at most 9 digits"
-                    : "\(character) isn't part of a date: use yyyy, MM, dd, HH, mm, ss or SSS, and put text in 'quotes'"
+                    ? String(localized: "a second's fraction has at most 9 digits")
+                    :
+                    String(
+                        localized: "\(String(describing: character)) isn't part of a date: use yyyy, MM, dd, HH, mm, ss or SSS, and put text in 'quotes'",
+                    )
                 throw Failure(offset: index, length: count, message: message)
             }
             flush()

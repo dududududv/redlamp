@@ -124,7 +124,7 @@ final class SidebarCellView: NSTableCellView, NSMenuDelegate {
         var symbol: String?
         switch node.kind {
         case let .group(name, count, panel):
-            label.stringValue = name
+            label.stringValue = BaseLookGroups.displayName(name)
             label.textColor = Palette.secondaryLabel.nsColor
             setAccessibilityIdentifier("\(panel.rawValue).folder.\(name)")
             showChevron()
@@ -133,13 +133,14 @@ final class SidebarCellView: NSTableCellView, NSMenuDelegate {
                 trailing = FolderCountView("\(count)")
             }
         case let .recipe(recipe):
-            label.stringValue = recipe.name
+            label.stringValue = recipe.displayName
             label.textColor = Palette.label.nsColor
             setAccessibilityIdentifier("recipes.recipe.\(recipe.id)")
             // A recipe that sets a Base Look shows it, its look's icon or the Base Looks symbol (DEC-104).
             let look = Self.lookSet(by: recipe, model: model)
             toolTip = [
-                look.map { "Also sets the Base Look: \($0.name)" }, recipe.summary, "Hover to preview, click to apply",
+                look.map { String(localized: "Also sets the Base Look: \(String(describing: $0.name))") },
+                recipe.displaySummary, String(localized: "Hover to preview, click to apply"),
             ].compactMap(\.self).joined(separator: "\n")
             if let look {
                 if let image = LookIconImage.image(for: look.id, points: Layout.lookIconSize) {
@@ -162,8 +163,8 @@ final class SidebarCellView: NSTableCellView, NSMenuDelegate {
             label.textColor = Palette.label.nsColor
             setAccessibilityIdentifier("baseLooks.look.\(entry.look.id)")
             let action = entry.film == nil
-                ? "Hover to preview, click to apply"
-                : "Hover to preview, click to apply with its grain, halation and bloom"
+                ? String(localized: "Hover to preview, click to apply")
+                : String(localized: "Hover to preview, click to apply with its grain, halation and bloom")
             toolTip = [entry.summary, action].compactMap(\.self).joined(separator: "\n")
             if let image = entry.recipe.flatMap({ LookIconImage.image(for: $0, points: Layout.lookIconSize) })
                 ?? LookIconImage.image(for: entry.look.id, points: Layout.lookIconSize) {
@@ -182,9 +183,13 @@ final class SidebarCellView: NSTableCellView, NSMenuDelegate {
         case let .recipeAmount(title, amount):
             label.isHidden = true
             let row = SliderRowView(Self.recipeAmount(model, amount: amount), identifier: "recipes.amount")
-            row.toolTip = "Strength of “\(title)”. 0 leaves the photo as it was; 200 goes twice as far. "
-                + "Double-click to reset."
-            row.setAccessibilityLabel("Recipe Amount")
+            row
+                .toolTip =
+                String(
+                    localized: "Strength of “\(String(describing: title))”. 0 leaves the photo as it was; 200 goes twice as far. ",
+                )
+                + String(localized: "Double-click to reset.")
+            row.setAccessibilityLabel(String(localized: "Recipe Amount"))
             amountRow = row
             addSubview(row)
         case let .placeholder(text):
@@ -471,9 +476,9 @@ final class SidebarCellView: NSTableCellView, NSMenuDelegate {
     /// The last applied recipe's Amount, 0 to 200: a drag is one History step, Recipe Amount. It reads
     /// `recipeAmount`, which doesn't follow the edit, so the list doesn't reload as it's dragged.
     private static func recipeAmount(_ model: EditorModel, amount: Double) -> SliderValue {
-        let end = { model.endEdit(.recipe, "Recipe Amount", value: EditorModel.recipeAmountText) }
+        let end = { model.endEdit(.recipe, String(localized: "Recipe Amount"), value: EditorModel.recipeAmountText) }
         return SliderValue(
-            label: "Amount", spec: FieldSpec(range: 0 ... 200), defaultValue: 100,
+            label: String(localized: "Amount"), spec: FieldSpec(range: 0 ... 200), defaultValue: 100,
             current: { model.recipeAmount ?? amount },
             begin: { model.beginEdit() }, change: { model.setRecipeAmount($0) }, end: end,
             set: { model.setRecipeAmount($0) },
@@ -484,23 +489,31 @@ final class SidebarCellView: NSTableCellView, NSMenuDelegate {
         let menu = NSMenu()
         switch node.kind {
         case let .snapshot(snapshot):
-            menu.addItem(NSMenuItem(title: "Delete Snapshot") { [model] in model.deleteSnapshot(snapshot) })
+            menu
+                .addItem(NSMenuItem(title: String(localized: "Delete Snapshot")) { [model] in
+                    model.deleteSnapshot(snapshot)
+                })
         case let .recipe(recipe):
             let favorite = model.recipes.isFavorite(recipe)
-            menu.addItem(NSMenuItem(title: favorite ? "Remove from Favorites" : "Add to Favorites") { [model] in
-                model.recipes.setFavorite(recipe, !favorite)
-            })
+            menu
+                .addItem(NSMenuItem(title: favorite ? String(localized: "Remove from Favorites") :
+                        String(localized: "Add to Favorites")) { [model] in
+                    model.recipes.setFavorite(recipe, !favorite)
+                })
             if let item = Self.baseLookOnlyItem(recipe, model: model) {
                 menu.autoenablesItems = false
                 menu.addItem(item)
                 menu.delegate = self
             }
-            menu.addItem(NSMenuItem(title: "Export…") { [model] in RecipeActions.export(recipe, model: model) })
-            menu.addItem(NSMenuItem(title: "Duplicate to My Recipes") { [model] in
+            menu.addItem(NSMenuItem(title: String(localized: "Export…")) { [model] in RecipeActions.export(
+                recipe,
+                model: model,
+            ) })
+            menu.addItem(NSMenuItem(title: String(localized: "Duplicate to My Recipes")) { [model] in
                 var copy = recipe
                 copy.id = RecipeNamespace.newLocalID()
                 copy.version = 1
-                copy.name = "\(recipe.name) Copy"
+                copy.name = String(localized: "\(String(describing: recipe.displayName)) Copy")
                 copy.group = "My Recipes"
                 copy.embeddedBaseLooks = model.recipes.library.exportable(recipe).embeddedBaseLooks
                 model.recipes.save(copy)
@@ -511,9 +524,11 @@ final class SidebarCellView: NSTableCellView, NSMenuDelegate {
             }
         case let .look(entry, _, _):
             let favorite = model.recipes.isFavorite(id: entry.favoriteID)
-            menu.addItem(NSMenuItem(title: favorite ? "Remove from Favorites" : "Add to Favorites") { [model] in
-                model.recipes.setFavorite(id: entry.favoriteID, !favorite)
-            })
+            menu
+                .addItem(NSMenuItem(title: favorite ? String(localized: "Remove from Favorites") :
+                        String(localized: "Add to Favorites")) { [model] in
+                    model.recipes.setFavorite(id: entry.favoriteID, !favorite)
+                })
             if let item = Self.withoutFilmEffectsItem(entry, model: model) {
                 menu.autoenablesItems = false
                 menu.addItem(item)
@@ -525,7 +540,7 @@ final class SidebarCellView: NSTableCellView, NSMenuDelegate {
             } else if entry.recipe == nil, entry.folder == RecipeLibrary.importedLooksFolder {
                 // Its file in Looks/ is named by its content, so there's nothing to show in Finder.
                 menu.addItem(.separator())
-                menu.addItem(NSMenuItem(title: "Remove from Base Looks") { [model] in
+                menu.addItem(NSMenuItem(title: String(localized: "Remove from Base Looks")) { [model] in
                     model.recipes.unlist(entry.look)
                 })
             }
@@ -554,7 +569,7 @@ final class SidebarCellView: NSTableCellView, NSMenuDelegate {
             if !menu.items.isEmpty {
                 menu.addItem(.separator())
             }
-            menu.addItem(NSMenuItem(title: "Hide “\(name)”") { [model] in
+            menu.addItem(NSMenuItem(title: String(localized: "Hide “\(BaseLookGroups.displayName(name))”")) { [model] in
                 model.recipes.setHidden(name, in: panel, true)
             })
         }
@@ -564,7 +579,7 @@ final class SidebarCellView: NSTableCellView, NSMenuDelegate {
     /// The Film Stocks folder's menu: Open Film Looks.
     static func filmStocksMenu(model: EditorModel) -> NSMenu {
         let menu = NSMenu()
-        let item = NSMenuItem(title: "Open Film Looks") { [model] in model.onShowFilmLooks?() }
+        let item = NSMenuItem(title: String(localized: "Open Film Looks")) { [model] in model.onShowFilmLooks?() }
         item.isEnabled = model.onShowFilmLooks != nil
         menu.autoenablesItems = false
         menu.addItem(item)
@@ -575,8 +590,11 @@ final class SidebarCellView: NSTableCellView, NSMenuDelegate {
     /// Redlamp keeps it in, and Move to Trash moves every version of it there (UX-55).
     static func fileItems(_ recipe: Recipe, model: EditorModel) -> [NSMenuItem] {
         [
-            NSMenuItem(title: "Show in Finder") { [model] in RecipeActions.showInFinder(recipe, model: model) },
-            NSMenuItem(title: "Move to Trash") { [model] in model.recipes.moveToTrash(recipe) },
+            NSMenuItem(title: String(localized: "Show in Finder")) { [model] in RecipeActions.showInFinder(
+                recipe,
+                model: model,
+            ) },
+            NSMenuItem(title: String(localized: "Move to Trash")) { [model] in model.recipes.moveToTrash(recipe) },
         ]
     }
 
@@ -586,7 +604,7 @@ final class SidebarCellView: NSTableCellView, NSMenuDelegate {
     static func baseLookOnlyItem(_ recipe: Recipe, model: EditorModel) -> NSMenuItem? {
         guard let look = recipe.baseLook, recipe.includes.contains(.baseLook),
               let package = model.recipes.package(for: look) else { return nil }
-        let item = NSMenuItem(title: "Apply Base Look Only") { [model] in
+        let item = NSMenuItem(title: String(localized: "Apply Base Look Only")) { [model] in
             model.recipes.prepare(recipe)
             model.chooseLook(model.lookChoice(for: look, withFilmEffects: false))
         }
@@ -601,7 +619,7 @@ final class SidebarCellView: NSTableCellView, NSMenuDelegate {
     static func withoutFilmEffectsItem(_ entry: LookEntry, model: EditorModel) -> NSMenuItem? {
         guard entry.film != nil else { return nil }
         let choice = entry.choice(in: model, withFilmEffects: false)
-        let item = NSMenuItem(title: "Apply Without Grain, Halation and Bloom") { [model] in
+        let item = NSMenuItem(title: String(localized: "Apply Without Grain, Halation and Bloom")) { [model] in
             model.chooseLook(choice, inBaseLooks: true)
         }
         item.isEnabled = model.info != nil
@@ -673,23 +691,36 @@ extension SidebarCellView {
         switch kind {
         case let .history(step, _, current, future):
             showStep(step, current: current, undone: future)
-            toolTip = future ? "\(step.name)\nUndone: click to go back to it" : step.name
-            setAccessibilityLabel(step.name + (current ? ", current step" : future ? ", undone" : ""))
+            toolTip = future ? String(localized: "\(String(describing: step.name))\nUndone: click to go back to it") :
+                step.name
+            setAccessibilityLabel(step
+                .name + (current ? String(localized: ", current step") : future ? String(localized: ", undone") : ""))
         case let .session(session):
             label.stringValue = session.title
             label.textColor = Palette.secondaryLabel.nsColor
             showChevron()
             showIcon("clock")
             let count = session.steps.count
-            let steps = NSTextField(labelWithString: "\(count) step\(count == 1 ? "" : "s")")
+            let steps =
+                NSTextField(
+                    labelWithString: String(
+                        localized: "\(String(describing: count)) step\(String(describing: count == 1 ? "" : "s"))",
+                    ),
+                )
             steps.font = Typography.caption.nsFont
             steps.textColor = Palette.tertiaryLabel.nsColor
             trailing = steps
-            toolTip = "An earlier session with this photo, started \(session.title)"
+            toolTip =
+                String(localized: "An earlier session with this photo, started \(String(describing: session.title))")
         case let .earlierStep(step, session):
             showStep(step, current: false, undone: false)
-            toolTip = "\(step.name)\nFrom \(session.title): click to bring it back as a new step"
-            setAccessibilityLabel("\(step.name), from \(session.title)")
+            toolTip =
+                String(
+                    localized: "\(String(describing: step.name))\nFrom \(String(describing: session.title)): click to bring it back as a new step",
+                )
+            setAccessibilityLabel(
+                String(localized: "\(String(describing: step.name)), from \(String(describing: session.title))"),
+            )
         default:
             break
         }

@@ -9,9 +9,9 @@ enum ImportGrouping: String, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .none: "None"
-        case .moment: "Moment"
-        case .day: "Day"
+        case .none: String(localized: "None")
+        case .moment: String(localized: "Moment")
+        case .day: String(localized: "Day")
         }
     }
 

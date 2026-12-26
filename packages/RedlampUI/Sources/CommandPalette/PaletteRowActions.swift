@@ -20,12 +20,12 @@ import RedlampLibrary
 
     var verb: String {
         switch self {
-        case .primary: "Run"
-        case .showInLibrary, .openInDevelop, .revealInFinder: "Show"
-        case .addSelectionToCollection, .addKeywordToSelection: "Add"
-        case .filterOut, .filterBy: "Filter"
-        case .searchAll: "Search"
-        case .resetSlider: "Reset"
+        case .primary: String(localized: "Run")
+        case .showInLibrary, .openInDevelop, .revealInFinder: String(localized: "Show")
+        case .addSelectionToCollection, .addKeywordToSelection: String(localized: "Add")
+        case .filterOut, .filterBy: String(localized: "Filter")
+        case .searchAll: String(localized: "Search")
+        case .resetSlider: String(localized: "Reset")
         }
     }
 
@@ -86,18 +86,19 @@ import RedlampLibrary
 
     private func title(of action: PaletteRowAction, on subject: PaletteItem) -> String {
         let count = editor.selectedCount
-        let photos = count == 1 ? "the Selected Photo" : "the \(count.formatted()) Selected Photos"
+        let photos = count == 1 ? String(localized: "the Selected Photo") :
+            String(localized: "the \(String(describing: count.formatted())) Selected Photos")
         return switch action {
         case .primary: "\(subject.kind.verb) “\(subject.title)”"
-        case .showInLibrary: "Show in Library"
-        case .openInDevelop: "Open in Develop"
-        case .revealInFinder: "Reveal in Finder"
-        case .addSelectionToCollection: "Add \(photos) to It"
-        case .addKeywordToSelection: "Add to \(photos)"
-        case .filterOut: "Leave Out of the Filter"
-        case .filterBy: "Filter by It"
-        case .searchAll: "Search All Photographs"
-        case .resetSlider: "Reset to Its Default"
+        case .showInLibrary: String(localized: "Show in Library")
+        case .openInDevelop: String(localized: "Open in Develop")
+        case .revealInFinder: String(localized: "Reveal in Finder")
+        case .addSelectionToCollection: String(localized: "Add \(String(describing: photos)) to It")
+        case .addKeywordToSelection: String(localized: "Add to \(String(describing: photos))")
+        case .filterOut: String(localized: "Leave Out of the Filter")
+        case .filterBy: String(localized: "Filter by It")
+        case .searchAll: String(localized: "Search All Photographs")
+        case .resetSlider: String(localized: "Reset to Its Default")
         }
     }
 

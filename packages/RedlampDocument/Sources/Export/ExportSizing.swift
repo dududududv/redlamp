@@ -9,12 +9,12 @@ public struct ExportSizing: Codable, Sendable, Hashable {
 
         public var name: String {
             switch self {
-            case .full: "Full Size"
-            case .longEdge: "Long Edge"
-            case .shortEdge: "Short Edge"
-            case .dimensions: "Width & Height"
-            case .megapixels: "Megapixels"
-            case .percentage: "Percentage"
+            case .full: String(localized: "Full Size")
+            case .longEdge: String(localized: "Long Edge")
+            case .shortEdge: String(localized: "Short Edge")
+            case .dimensions: String(localized: "Width & Height")
+            case .megapixels: String(localized: "Megapixels")
+            case .percentage: String(localized: "Percentage")
             }
         }
     }

@@ -502,7 +502,7 @@ enum XMPSyncProblem: Error, CustomStringConvertible {
 
     var description: String {
         switch self {
-        case .unreadableSidecar: "it can't be read"
+        case .unreadableSidecar: String(localized: "it can't be read")
         }
     }
 }

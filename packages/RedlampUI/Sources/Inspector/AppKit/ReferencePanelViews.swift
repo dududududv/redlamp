@@ -13,9 +13,9 @@ import SwiftUI
         let luminance: [ParameterID] = [.noiseLuminance, .noiseLuminanceDetail, .noiseLuminanceContrast]
         return rows.panel(
             .detail,
-            rows: [rows.header("Sharpening", sharpening)]
+            rows: [rows.header(String(localized: "Sharpening"), sharpening)]
                 + rows.sliders(sharpening)
-                + [rows.header("Noise Reduction", luminance)]
+                + [rows.header(String(localized: "Noise Reduction"), luminance)]
                 + rows.sliders(luminance)
                 + [rows.gap()]
                 + rows.sliders([.noiseColor, .noiseColorDetail, .noiseColorSmoothness]),
@@ -34,16 +34,19 @@ import SwiftUI
             rows: [
                 rows.native(ParameterToggle(
                     parameter: .lensRemoveChromaticAberration,
-                    help: "Realign red and blue fringes at edges, from the lens profile or measured from the photo",
+                    help: String(
+                        localized: "Realign red and blue fringes at edges, from the lens profile or measured from the photo",
+                    ),
                 ).padding(.top, 1)),
                 rows.native(ProfileCorrectionsToggle()),
-                rows.header("Profile", profile),
-                rows.controls("Setup", LensProfileSetupPicker()),
-                rows.controls("Make", LensProfilePicker(level: .make)),
-                rows.controls("Model", LensProfilePicker(level: .model)),
-                rows.controls("Profile", LensProfilePicker(level: .profile)),
-            ] + rows.sliders(profile) + [rows.header("Defringe", LensPanel.defringe)] + rows.sliders(LensPanel.defringe)
-                + [rows.header("Manual", manual)] + rows.sliders(manual),
+                rows.header(String(localized: "Profile"), profile),
+                rows.controls(String(localized: "Setup"), LensProfileSetupPicker()),
+                rows.controls(String(localized: "Make"), LensProfilePicker(level: .make)),
+                rows.controls(String(localized: "Model"), LensProfilePicker(level: .model)),
+                rows.controls(String(localized: "Profile"), LensProfilePicker(level: .profile)),
+            ] + rows.sliders(profile) + [rows.header(String(localized: "Defringe"), LensPanel.defringe)] + rows
+                .sliders(LensPanel.defringe)
+                + [rows.header(String(localized: "Manual"), manual)] + rows.sliders(manual),
         )
     }
 
@@ -51,7 +54,7 @@ import SwiftUI
         let rows = PanelRows(model: model)
         return rows.panel(.transform, rows: [
             rows.controls("Upright", UprightButtons()),
-            rows.header("Manual", PanelID.transform.parameters),
+            rows.header(String(localized: "Manual"), PanelID.transform.parameters),
         ] + rows.sliders(PanelID.transform.parameters))
     }
 
@@ -68,15 +71,18 @@ import SwiftUI
         return rows.panel(
             .effects,
             rows: [
-                rows.header("Post-Crop Vignetting", vignette),
-                rows.controls("Style", VignetteStylePicker()),
-            ] + rows.sliders(vignette) + [rows.header("Grain", grain)] + rows.sliders(grain)
-                + [rows.header("Halation", halation)] + rows.sliders(halation)
-                + [rows.header("Bloom", bloom)] + rows.sliders(bloom)
-                + [rows.header("Light Leak", leak)] + rows.sliders(leak)
-                + [rows.header("Dust & Scratches", dust)] + rows.sliders(dust)
+                rows.header(String(localized: "Post-Crop Vignetting"), vignette),
+                rows.controls(String(localized: "Style"), VignetteStylePicker()),
+            ] + rows.sliders(vignette) + [rows.header(String(localized: "Grain"), grain)] + rows.sliders(grain)
+                + [rows.header(String(localized: "Halation"), halation)] + rows.sliders(halation)
+                + [rows.header(String(localized: "Bloom"), bloom)] + rows.sliders(bloom)
+                + [rows.header(String(localized: "Light Leak"), leak)] + rows.sliders(leak)
+                + [rows.header(String(localized: "Dust & Scratches"), dust)] + rows.sliders(dust)
                 + [rows.native(FrameOverPhotoSection())]
-                + [rows.header("Camera Recipe", PanelID.cameraRecipeParameters), rows.native(FirmwareModelControls())]
+                + [
+                    rows.header(String(localized: "Camera Recipe"), PanelID.cameraRecipeParameters),
+                    rows.native(FirmwareModelControls()),
+                ]
                 + rows.sliders(PanelID.cameraRecipeParameters),
         )
     }
@@ -84,7 +90,7 @@ import SwiftUI
     public static func border(model: EditorModel) -> PanelSectionView {
         let rows = PanelRows(model: model)
         return rows.panel(.border, rows: [
-            rows.controls("Style", BorderStylePicker()),
+            rows.controls(String(localized: "Style"), BorderStylePicker()),
             rows.native(BorderOptions()),
         ])
     }
@@ -92,13 +98,13 @@ import SwiftUI
     public static func calibration(model: EditorModel) -> PanelSectionView {
         let rows = PanelRows(model: model)
         let primaries: [(String, [ParameterID])] = [
-            ("Red Primary", [.calibrationRedHue, .calibrationRedSaturation]),
-            ("Green Primary", [.calibrationGreenHue, .calibrationGreenSaturation]),
-            ("Blue Primary", [.calibrationBlueHue, .calibrationBlueSaturation]),
+            (String(localized: "Red Primary"), [.calibrationRedHue, .calibrationRedSaturation]),
+            (String(localized: "Green Primary"), [.calibrationGreenHue, .calibrationGreenSaturation]),
+            (String(localized: "Blue Primary"), [.calibrationBlueHue, .calibrationBlueSaturation]),
         ]
         return rows.panel(.calibration, rows: [
-            rows.controls("Process", ProcessVersion()),
-            rows.header("Shadows", [.calibrationShadowsTint]),
+            rows.controls(String(localized: "Process"), ProcessVersion()),
+            rows.header(String(localized: "Shadows"), [.calibrationShadowsTint]),
             rows.slider(.calibrationShadowsTint),
         ] + primaries.flatMap { title, parameters in [rows.header(title, parameters)] + rows.sliders(parameters) })
     }

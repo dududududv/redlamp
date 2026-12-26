@@ -20,8 +20,8 @@ public enum ExportBorder: Codable, Sendable, Hashable {
 
     public var title: String {
         switch self {
-        case .asEdited: "As Edited"
-        case .none: "None"
+        case .asEdited: String(localized: "As Edited")
+        case .none: String(localized: "None")
         case let .recipe(_, name, _): name
         }
     }

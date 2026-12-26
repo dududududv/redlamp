@@ -21,8 +21,9 @@ struct PeoplePicker: Equatable {
 
     /// "Person 2", by where they are in the photo's list.
     func name(of person: PersonFound) -> String {
-        guard person.instance != nil, let index = people?.firstIndex(of: person) else { return "Everyone" }
-        return "Person \(index + 1)"
+        guard person.instance != nil,
+              let index = people?.firstIndex(of: person) else { return String(localized: "Everyone") }
+        return String(localized: "Person \(String(describing: index + 1))")
     }
 }
 
@@ -186,12 +187,13 @@ extension EditorModel {
             return
         }
         if !missing.isEmpty {
-            maskMessage = "Not found: \(missing.map(\.name).joined(separator: ", "))."
+            maskMessage =
+                String(localized: "Not found: \(String(describing: missing.map(\.name).joined(separator: ", "))).")
         }
 
         // "Face Skin"; nil for the whole person, or for several parts.
         let part = parts.count == 1 && parts[0] != .entirePerson ? parts[0].name : nil
-        let title = part ?? "People"
+        let title = part ?? String(localized: "People")
         func name(of person: PersonFound) -> String {
             let name = picker.name(of: person)
             return part.map { "\($0) · \(name)" } ?? name
@@ -213,7 +215,7 @@ extension EditorModel {
             }
             selectedMaskID = next.masks.last?.id
             selectedComponentID = nil
-            commit(next, .mask(.people), "New \(title) Masks")
+            commit(next, .mask(.people), String(localized: "New \(String(describing: title)) Masks"))
         } else {
             let components = people.flatMap { byPerson[$0.id] ?? [] }
             let mask = MaskLayer(
@@ -222,7 +224,7 @@ extension EditorModel {
             next.masks.append(mask)
             selectedMaskID = mask.id
             selectedComponentID = components.last?.id
-            commit(next, .mask(.people), "New \(title)")
+            commit(next, .mask(.people), String(localized: "New \(String(describing: title))"))
         }
         closePeoplePicker()
     }

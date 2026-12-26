@@ -23,9 +23,9 @@ final class LightroomSetupScreen: NSObject {
 
         var title: String {
             switch self {
-            case .catalog: "Catalog"
-            case .presets: "Presets"
-            case .profiles: "Profiles"
+            case .catalog: String(localized: "Catalog")
+            case .presets: String(localized: "Presets")
+            case .profiles: String(localized: "Profiles")
             }
         }
     }
@@ -92,11 +92,12 @@ final class LightroomSetupScreen: NSObject {
     init(editor: EditorModel?) {
         self.editor = editor
         backButton = NSButton(
-            image: NSImage(systemSymbolName: "chevron.backward", accessibilityDescription: "Back") ?? NSImage(),
+            image: NSImage(systemSymbolName: "chevron.backward", accessibilityDescription: String(localized: "Back")) ??
+                NSImage(),
             target: nil, action: nil,
         )
         super.init()
-        backButton.toolTip = "Back to what Redlamp found of Lightroom Classic"
+        backButton.toolTip = String(localized: "Back to what Redlamp found of Lightroom Classic")
         backButton.target = self
         backButton.action = #selector(goBack)
         backButton.setAccessibilityIdentifier("lightroom.back")
@@ -270,9 +271,9 @@ final class LightroomSetupScreen: NSObject {
         let presetsButton = sections[.presets]?.buttons["import"]
         presetsButton?.isEnabled = editor != nil && !isImportingPresets && found?.presets.isEmpty == false
         if case .imported = presetsImport {
-            presetsButton?.title = "Import Again"
+            presetsButton?.title = String(localized: "Import Again")
         } else {
-            presetsButton?.title = "Import Presets"
+            presetsButton?.title = String(localized: "Import Presets")
         }
         sections[.profiles]?.buttons["choose"]?.isEnabled = editor != nil
         let done = Self.doneLines(lastImport: model.lastImport, presets: presetsImport, on: presetsImported)
@@ -292,8 +293,10 @@ final class LightroomSetupScreen: NSObject {
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = false
         panel.allowedContentTypes = [UTType(filenameExtension: "lrcat") ?? .data]
-        panel.prompt = "Choose"
-        panel.message = "Choose a Lightroom Classic catalog, or a copy of one. It's read, never changed."
+        panel.prompt = String(localized: "Choose")
+        panel
+            .message =
+            String(localized: "Choose a Lightroom Classic catalog, or a copy of one. It's read, never changed.")
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
             self?.chooseCatalog(url)
@@ -325,7 +328,10 @@ final class LightroomSetupScreen: NSObject {
             let read = await RecipeActions.read(urls, tableSpace: .sRGB, files: files)
             guard let self, let editor = self.editor else { return }
             let summary = editor.recipes.install(read)
-            editor.activity.record(.action, "Import from Lightroom Classic: \(summary.headline)")
+            editor.activity.record(
+                .action,
+                String(localized: "Import from Lightroom Classic: \(String(describing: summary.headline))"),
+            )
             presetsImport = .imported(summary)
             presetsImported = Date()
             refresh()
@@ -351,28 +357,35 @@ final class LightroomSetupScreen: NSObject {
         status: (text: String, isProblem: Bool)?,
     ) -> Lines {
         guard let catalog else {
-            return Lines(found: looking ? "Looking…" : "No catalog found in Lightroom Classic's preferences or in "
-                + "Pictures › Lightroom")
+            return Lines(found: looking ? String(localized: "Looking…") :
+                String(localized: "No catalog found in Lightroom Classic's preferences or in ")
+                + String(localized: "Pictures › Lightroom"))
         }
         let folder = catalog.url.deletingLastPathComponent().path
         let place = [catalog.url.lastPathComponent, (folder as NSString).abbreviatingWithTildeInPath]
-            + [catalog.modified.map { "changed \(day($0))" }].compactMap(\.self)
+            + [catalog.modified.map { String(localized: "changed \(String(describing: day($0)))") }].compactMap(\.self)
         let source = switch catalog.source {
-        case .lastUsed: "The catalog Lightroom Classic last used"
-        case .pictures: "The newest catalog in Pictures › Lightroom"
-        case .chosen: "The catalog chosen"
+        case .lastUsed: String(localized: "The catalog Lightroom Classic last used")
+        case .pictures: String(localized: "The newest catalog in Pictures › Lightroom")
+        case .chosen: String(localized: "The catalog chosen")
         }
         let size = catalog.size.map { ", \(ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file))" }
         var lines = Lines(
             found: "", place: place.joined(separator: " · "),
-            detail: "\(source): \(catalog.url.path)\(size ?? ""). It's read, never changed.",
+            detail: String(
+                localized: "\(String(describing: source)): \(String(describing: catalog.url.path))\(String(describing: size ?? "")). It's read, never changed.",
+            ),
         )
         switch contents {
         case let .read(photos, roots):
             lines.count = LightroomImportModel.number(photos)
-            lines.found = "\(photos == 1 ? "photo" : "photos") in \(LightroomImportModel.count(roots, "root folder"))"
+            lines
+                .found =
+                String(
+                    localized: "\(String(describing: photos == 1 ? String(localized: "photo") : String(localized: "photos"))) in \(String(describing: LightroomImportModel.count(roots, "root folder")))",
+                )
         case .reading:
-            lines.found = "Reading the catalog…"
+            lines.found = String(localized: "Reading the catalog…")
         case let .unreadable(why):
             lines.state = sentence(why)
             lines.isProblem = true
@@ -390,27 +403,33 @@ final class LightroomSetupScreen: NSObject {
     }
 
     static func presetsLines(_ found: LightroomSetup?, _ presetsImport: PresetsImport?) -> Lines {
-        guard let found else { return Lines(found: "Looking…") }
+        guard let found else { return Lines(found: String(localized: "Looking…")) }
         let folder = found.presetsFolder.path
         var lines = if !found.presetsReadable {
-            Lines(found: "Redlamp can't read Camera Raw's Settings folder", place: folder)
+            Lines(found: String(localized: "Redlamp can't read Camera Raw's Settings folder"), place: folder)
         } else if found.presets.isEmpty {
-            Lines(found: "No presets in Camera Raw's Settings folder")
+            Lines(found: String(localized: "No presets in Camera Raw's Settings folder"))
         } else {
             Lines(
                 count: LightroomImportModel.number(found.presets.count),
-                found: "\(found.presets.count == 1 ? "preset" : "presets") in "
+                found: String(
+                    localized: "\(String(describing: found.presets.count == 1 ? String(localized: "preset") : String(localized: "presets"))) in ",
+                )
                     + LightroomImportModel.count(found.presetGroups, "group"),
-                place: "Camera Raw's Settings folder", detail: folder,
+                place: String(localized: "Camera Raw's Settings folder"), detail: folder,
             )
         }
         switch presetsImport {
         case .importing:
-            lines.state = "Importing the presets…"
+            lines.state = String(localized: "Importing the presets…")
         case let .imported(summary):
             let failed = summary.failures.count
             lines.state = summary.headline + (summary.placement.map { ". \($0)" } ?? "")
-                + (failed == 0 ? "." : "; \(LightroomImportModel.count(failed, "file")) couldn't be imported.")
+                +
+                (failed == 0 ? "." :
+                    String(
+                        localized: "; \(String(describing: LightroomImportModel.count(failed, "file"))) couldn't be imported.",
+                    ))
             lines.isProblem = summary.imported.isEmpty
         case nil:
             break
@@ -420,27 +439,27 @@ final class LightroomSetupScreen: NSObject {
 
     /// The camera and lens profiles together, as many as there are of each, where each was found in the help.
     static func profilesLines(_ found: LightroomSetup?) -> Lines {
-        guard let found else { return Lines(found: "Looking…") }
+        guard let found else { return Lines(found: String(localized: "Looking…")) }
         let kinds = [
-            (found.cameraProfiles, "camera profile", cameraProfileLines(found)),
-            (found.lensProfiles, "lens profile", lensProfileLines(found)),
+            (found.cameraProfiles, String(localized: "camera profile"), cameraProfileLines(found)),
+            (found.lensProfiles, String(localized: "lens profile"), lensProfileLines(found)),
         ].map { places, noun, lines in
             (count: places.filter(\.isReadable).reduce(0) { $0 + $1.count }, noun: noun, lines: lines)
         }
         let counted = kinds.filter { $0.count > 0 }
         var lines = if counted.isEmpty {
-            Lines(found: "No camera or lens profiles on this Mac")
+            Lines(found: String(localized: "No camera or lens profiles on this Mac"))
         } else {
             Lines(
                 count: LightroomImportModel.number(counted.reduce(0) { $0 + $1.count }),
                 found: counted.map { LightroomImportModel.count($0.count, $0.noun) }.joined(separator: ", "),
-                place: "Used on this Mac only",
+                place: String(localized: "Used on this Mac only"),
                 detail: counted.map { "\($0.lines.found). \($0.lines.state)" }.joined(separator: "\n"),
             )
         }
         let unreadable = (found.cameraProfiles + found.lensProfiles).filter { !$0.isReadable }.compactMap(\.folder)
         if !unreadable.isEmpty {
-            lines.state = "Redlamp can't read " + joined(unreadable.map(\.path))
+            lines.state = String(localized: "Redlamp can't read ") + joined(unreadable.map(\.path))
             lines.isProblem = true
         }
         return lines
@@ -449,30 +468,36 @@ final class LightroomSetupScreen: NSObject {
     static func cameraProfileLines(_ found: LightroomSetup) -> Lines {
         profileLines(
             found.cameraProfiles,
-            noun: "camera profile",
-            none: "No Adobe camera profiles on this Mac",
+            noun: String(localized: "camera profile"),
+            none: String(localized: "No Adobe camera profiles on this Mac"),
         ) {
             switch $0 {
-            case .cameraRaw: "where Lightroom Classic and Camera Raw install them"
-            case .userCameraRaw: "in your Camera Raw folder"
-            case .chosen, .redlamp: "in the files and folders you chose"
+            case .cameraRaw: String(localized: "where Lightroom Classic and Camera Raw install them")
+            case .userCameraRaw: String(localized: "in your Camera Raw folder")
+            case .chosen, .redlamp: String(localized: "in the files and folders you chose")
             }
         } inUse: { _ in
-            "Redlamp reads them where they are, on this Mac only, and lists each camera's in its photos' Base Look menu."
+            String(
+                localized: "Redlamp reads them where they are, on this Mac only, and lists each camera's in its photos' Base Look menu.",
+            )
         }
     }
 
     static func lensProfileLines(_ found: LightroomSetup) -> Lines {
-        profileLines(found.lensProfiles, noun: "lens profile", none: "No lens profiles on this Mac") {
+        profileLines(
+            found.lensProfiles,
+            noun: String(localized: "lens profile"),
+            none: String(localized: "No lens profiles on this Mac"),
+        ) {
             switch $0 {
-            case .cameraRaw: "in \(LensProfileFolder.cameraRaw.name)"
-            case .userCameraRaw: "in \(LensProfileFolder.cameraRawUser.name)"
-            case .redlamp, .chosen: "in \(LensProfileFolder.redlamp.name)"
+            case .cameraRaw: String(localized: "in \(String(describing: LensProfileFolder.cameraRaw.name))")
+            case .userCameraRaw: String(localized: "in \(String(describing: LensProfileFolder.cameraRawUser.name))")
+            case .redlamp, .chosen: String(localized: "in \(String(describing: LensProfileFolder.redlamp.name))")
             }
         } inUse: { places in
-            "Redlamp reads them where they are, on this Mac only."
+            String(localized: "Redlamp reads them where they are, on this Mac only.")
                 + (places.contains { $0.kind != .redlamp && $0.count > 0 }
-                    ? " Edits from process 17 on use those in Camera Raw's folders too." : "")
+                    ? String(localized: " Edits from process 17 on use those in Camera Raw's folders too.") : "")
         }
     }
 
@@ -493,7 +518,7 @@ final class LightroomSetupScreen: NSObject {
         }
         lines.place = readable.compactMap(\.folder?.path).joined(separator: " · ")
         if !unreadable.isEmpty {
-            lines.state = "Redlamp can't read " + joined(unreadable.map(\.path))
+            lines.state = String(localized: "Redlamp can't read ") + joined(unreadable.map(\.path))
             lines.isProblem = true
         } else if total > 0 {
             lines.state = inUse(readable)
@@ -512,16 +537,24 @@ final class LightroomSetupScreen: NSObject {
         var lines: [Part: String] = [:]
         if let record = lastImport {
             let name = URL(fileURLWithPath: record.catalog).deletingPathExtension().lastPathComponent
-            lines[.catalog] = "Catalog: "
+            lines[.catalog] = String(localized: "Catalog: ")
                 + (record.photos > 0
-                    ? "\(LightroomImportModel.count(record.photos, "photo")) imported from “\(name)”"
-                    : "the keywords and collections of “\(name)” imported")
-                + (record.stopped ? ", stopped before the end" : "") + ", \(day(record.date))"
+                    ?
+                    String(
+                        localized: "\(String(describing: LightroomImportModel.count(record.photos, "photo"))) imported from “\(String(describing: name))”",
+                    )
+                    : String(localized: "the keywords and collections of “\(String(describing: name))” imported"))
+                + (record.stopped ? String(localized: ", stopped before the end") : "") + ", \(day(record.date))"
         }
         if case let .imported(summary) = presets, !summary.imported.isEmpty {
-            let places = summary.lists.map { "Recipes › \($0)" } + summary.lookFolders.map { "Base Looks › \($0)" }
-            lines[.presets] = "Presets: \(LightroomImportModel.number(summary.imported.count)) imported"
-                + (places.isEmpty ? "" : " into \(joined(places))") + (date.map { ", \(day($0))" } ?? "")
+            let places = summary.lists.map { String(localized: "Recipes › \(String(describing: $0))") } + summary
+                .lookFolders.map { String(localized: "Base Looks › \(String(describing: $0))") }
+            lines[.presets] =
+                String(
+                    localized: "Presets: \(String(describing: LightroomImportModel.number(summary.imported.count))) imported",
+                )
+                + (places.isEmpty ? "" : String(localized: " into \(String(describing: joined(places)))")) +
+                (date.map { ", \(day($0))" } ?? "")
         }
         return lines
     }
@@ -541,7 +574,7 @@ final class LightroomSetupScreen: NSObject {
     /// "A", "A and B", "A, B and C".
     static func joined(_ words: [String]) -> String {
         guard let last = words.last, words.count > 1 else { return words.first ?? "" }
-        return words.dropLast().joined(separator: ", ") + " and " + last
+        return words.dropLast().joined(separator: ", ") + String(localized: " and ") + last
     }
 
     // MARK: - Views
@@ -577,7 +610,7 @@ final class LightroomSetupScreen: NSObject {
 
     /// The row under the cards, dashed as what's done rather than what's to do, with a line for each part done.
     private func makeDoneRow() -> NSView {
-        let title = NSTextField(labelWithString: "Done")
+        let title = NSTextField(labelWithString: String(localized: "Done"))
         title.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
         title.textColor = .secondaryLabelColor
         let stack = NSStackView(views: [title])
@@ -637,26 +670,37 @@ final class LightroomSetupScreen: NSObject {
         let actions: [(String, String, Selector, String)] = switch part {
         case .catalog: [
                 (
-                    "review", "Review…", #selector(reviewCatalog),
-                    "Shows what the catalog would bring across before anything is written, then imports it",
+                    "review", String(localized: "Review…"), #selector(reviewCatalog),
+                    String(
+                        localized: "Shows what the catalog would bring across before anything is written, then imports it",
+                    ),
                 ),
-                ("choose", "Choose…", #selector(askForCatalog), "Choose another Lightroom Classic catalog, or a copy"),
+                (
+                    "choose",
+                    String(localized: "Choose…"),
+                    #selector(askForCatalog),
+                    String(localized: "Choose another Lightroom Classic catalog, or a copy"),
+                ),
             ]
         case .presets: [
                 (
-                    "import", "Import Presets", #selector(importFoundPresets),
-                    "Brings these presets in as recipes in the Recipes panel, with a report of how their settings "
-                        + "came across",
+                    "import", String(localized: "Import Presets"), #selector(importFoundPresets),
+                    String(
+                        localized: "Brings these presets in as recipes in the Recipes panel, with a report of how their settings ",
+                    )
+                        + String(localized: "came across"),
                 ),
             ]
         case .profiles: [
                 (
-                    "choose", "Choose Camera Profiles…", #selector(chooseCameraProfiles),
-                    "Adobe camera profiles (.dcp) and profiles (.xmp) from anywhere on this Mac, read where they are",
+                    "choose", String(localized: "Choose Camera Profiles…"), #selector(chooseCameraProfiles),
+                    String(
+                        localized: "Adobe camera profiles (.dcp) and profiles (.xmp) from anywhere on this Mac, read where they are",
+                    ),
                 ),
                 (
-                    "open", "Open Lens Profiles Folder", #selector(openLensProfiles),
-                    "Lens profiles you put in Redlamp's Lens Profiles folder are used on this Mac",
+                    "open", String(localized: "Open Lens Profiles Folder"), #selector(openLensProfiles),
+                    String(localized: "Lens profiles you put in Redlamp's Lens Profiles folder are used on this Mac"),
                 ),
             ]
         }

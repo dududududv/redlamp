@@ -282,14 +282,21 @@ public enum ApplePhotosError: Error, Sendable, Hashable, CustomStringConvertible
 
     public var description: String {
         switch self {
-        case .noAccess(.notDetermined): "Redlamp hasn't been allowed to read Photos yet"
-        case .noAccess(.limited): "Redlamp may read only the photos chosen for it, and no albums"
-        case .noAccess: "Redlamp isn't allowed to read Photos: System Settings › Privacy & Security › Photos allows it"
-        case let .notFound(id): "Photos no longer has \(id)"
-        case let .unavailable(name, message): "Photos couldn't give \(name): \(message)"
+        case .noAccess(.notDetermined): String(localized: "Redlamp hasn't been allowed to read Photos yet")
+        case .noAccess(.limited): String(localized: "Redlamp may read only the photos chosen for it, and no albums")
+        case .noAccess: String(
+                localized: "Redlamp isn't allowed to read Photos: System Settings › Privacy & Security › Photos allows it",
+            )
+        case let .notFound(id): String(localized: "Photos no longer has \(String(describing: id))")
+        case let .unavailable(
+            name,
+            message,
+        ): String(localized: "Photos couldn't give \(String(describing: name)): \(String(describing: message))")
         case let .offline(name): "iCloud can't be reached, and \(name) is only there"
-        case let .unreadableManifest(message): "the simulated library's manifest can't be read: \(message)"
-        case .expiredToken: "Photos no longer has its changes since Redlamp last read them"
+        case let .unreadableManifest(message): String(
+                localized: "the simulated library's manifest can't be read: \(String(describing: message))",
+            )
+        case .expiredToken: String(localized: "Photos no longer has its changes since Redlamp last read them")
         }
     }
 }

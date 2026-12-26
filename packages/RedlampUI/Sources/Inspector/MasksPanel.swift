@@ -57,18 +57,18 @@ struct MasksHeaderNext: View {
     var body: some View {
         @Bindable var model = model
         HStack(spacing: 6) {
-            Text("Masks")
+            Text(String(localized: "Masks"))
                 .font(Theme.panelTitleFont)
                 .foregroundStyle(Theme.value)
             Spacer()
             Button {
                 picking = true
             } label: {
-                Label("New Mask", systemImage: "plus").font(Theme.labelFont)
+                Label(String(localized: "New Mask"), systemImage: "plus").font(Theme.labelFont)
             }
             .controlSize(.small)
             .disabled(model.info == nil)
-            .help("Make a new mask")
+            .help(String(localized: "Make a new mask"))
             .automationIdentifier("masks.new")
             .popover(isPresented: $picking, arrowEdge: .leading) {
                 MaskPicker(mode: .new) { picking = false }
@@ -77,7 +77,7 @@ struct MasksHeaderNext: View {
             MaskPresetsMenu()
             headerToggle(
                 model.showMaskOverlay ? "circle.lefthalf.filled" : "circle", isOn: $model.showMaskOverlay,
-                help: "Show Overlay (O)", identifier: "masks.overlay",
+                help: String(localized: "Show Overlay (O)"), identifier: "masks.overlay",
             )
             Button {
                 choosingOverlay.toggle()
@@ -86,8 +86,8 @@ struct MasksHeaderNext: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(Theme.label)
-            .help("Overlay mode, color and opacity")
-            .accessibilityLabel("Overlay Options")
+            .help(String(localized: "Overlay mode, color and opacity"))
+            .accessibilityLabel(String(localized: "Overlay Options"))
             .automationIdentifier("masks.overlayOptions")
             .popover(isPresented: $choosingOverlay, arrowEdge: .leading) {
                 MaskOverlayOptions()
@@ -95,7 +95,7 @@ struct MasksHeaderNext: View {
             }
             headerToggle(
                 model.showMaskPins ? "mappin.circle.fill" : "mappin.circle", isOn: $model.showMaskPins,
-                help: "Show Pins (H)", identifier: "masks.pins",
+                help: String(localized: "Show Pins (H)"), identifier: "masks.pins",
             )
             MaskActionsMenu()
         }
@@ -139,11 +139,12 @@ struct MasksHeaderNext: View {
 
     /// "New Mask", "Add to Sky", "Subtract from Sky", "Intersect with Sky".
     func title(targetName: String?) -> String {
-        guard case let .component(operation, _) = self, let name = targetName else { return "New Mask" }
+        guard case let .component(operation, _) = self,
+              let name = targetName else { return String(localized: "New Mask") }
         return switch operation {
-        case .add: "Add to \(name)"
-        case .subtract: "Subtract from \(name)"
-        case .intersect: "Intersect with \(name)"
+        case .add: String(localized: "Add to \(String(describing: name))")
+        case .subtract: String(localized: "Subtract from \(String(describing: name))")
+        case .intersect: String(localized: "Intersect with \(String(describing: name))")
         }
     }
 }
@@ -192,7 +193,7 @@ enum MaskKindGroup: String, CaseIterable, Identifiable {
                 .foregroundStyle(inline ? Theme.secondaryLabel : Theme.value)
             ForEach(MaskKindGroup.allCases) { group in
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(group.rawValue.uppercased())
+                    Text(NSLocalizedString(group.rawValue, comment: "").uppercased())
                         .font(Theme.sectionFont)
                         .tracking(0.6)
                         .foregroundStyle(Theme.tertiaryLabel)
@@ -207,7 +208,7 @@ enum MaskKindGroup: String, CaseIterable, Identifiable {
                 let others = model.maskOutlines.filter { $0.id != target }
                 if !others.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("EXISTING MASK")
+                        Text(String(localized: "EXISTING MASK"))
                             .font(Theme.sectionFont)
                             .tracking(0.6)
                             .foregroundStyle(Theme.tertiaryLabel)
@@ -265,7 +266,8 @@ enum MaskKindGroup: String, CaseIterable, Identifiable {
         }
         .buttonStyle(.plain)
         .disabled(!model.canCreateMask(kind) || model.aiMaskProgress != nil)
-        .help(model.canCreateMask(kind) ? kind.name : "\(kind.name) isn't available for this photo")
+        .help(model.canCreateMask(kind) ? kind
+            .name : String(localized: "\(String(describing: kind.name)) isn't available for this photo"))
         .automationIdentifier("masks.picker.\(kind.rawValue)")
     }
 
@@ -327,17 +329,18 @@ struct MaskMessages: View {
             } else if let progress = model.modelDownloadProgress {
                 row {
                     ProgressView(value: progress).controlSize(.small).frame(width: 60)
-                    Text("Downloading model… \(Int(progress * 100))%")
+                    Text(String(localized: "Downloading model… \(String(describing: Int(progress * 100)))%"))
                 }
             } else if let kind = model.aiMaskProgress {
                 row {
                     ProgressView().controlSize(.small)
                     Text(kind == .subject && model.aiMaskCount > 0
-                        ? "Updating AI masks…" : "Finding \(kind.name.lowercased())…")
+                        ? String(localized: "Updating AI masks…") :
+                        String(localized: "Finding \(String(describing: kind.name.lowercased()))…"))
                 }
             } else if let message = model.maskMessage {
                 NoticeCard(message, tone: .caution, dismiss: { model.maskMessage = nil }) {
-                    Button("Report…") {
+                    Button(String(localized: "Report…")) {
                         model.sendFeedback(FeedbackPrefill(
                             featureID: FeedbackContext.suggestion(model),
                             message: message,
@@ -345,7 +348,7 @@ struct MaskMessages: View {
                     }
                     .buttonStyle(.link)
                     .font(Theme.labelFont)
-                    .help("Report a Bug about this message")
+                    .help(String(localized: "Report a Bug about this message"))
                 }
             }
         }

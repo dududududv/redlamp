@@ -67,7 +67,7 @@ public final class EditorWindowController: NSWindowController, NSToolbarDelegate
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
         window.center()
-        window.setFrameAutosaveName("Redlamp Editor")
+        window.setFrameAutosaveName(String(localized: "Redlamp Editor"))
         super.init(window: window)
         window.delegate = self
 
@@ -119,7 +119,10 @@ public final class EditorWindowController: NSWindowController, NSToolbarDelegate
                 exportItem?.isEnabled = model.canExport
                 viewGroup?.setSelected(model.showBefore, at: 0)
                 viewGroup?.setSelected(model.filmstripVisible, at: 1)
-                viewGroup?.subitems.first?.image = Self.symbol(model.compareLayout.symbol, "Before / After")
+                viewGroup?.subitems.first?.image = Self.symbol(
+                    model.compareLayout.symbol,
+                    String(localized: "Before / After"),
+                )
             },
             Tracker { [weak self] in
                 guard let self else { return }
@@ -159,9 +162,9 @@ public final class EditorWindowController: NSWindowController, NSToolbarDelegate
         case .export:
             let item = button(
                 identifier,
-                "Export",
+                String(localized: "Export"),
                 "square.and.arrow.up",
-                help: "Export (⇧⌘E)",
+                help: String(localized: "Export (⇧⌘E)"),
                 action: #selector(export),
             )
             item.autovalidates = false
@@ -172,25 +175,32 @@ public final class EditorWindowController: NSWindowController, NSToolbarDelegate
             let group = NSToolbarItemGroup(
                 itemIdentifier: identifier,
                 images: [
-                    Self.symbol(model.compareLayout.symbol, "Before / After"),
-                    Self.symbol("film.stack", "Filmstrip"),
+                    Self.symbol(model.compareLayout.symbol, String(localized: "Before / After")),
+                    Self.symbol("film.stack", String(localized: "Filmstrip")),
                 ],
                 selectionMode: .selectAny,
-                labels: ["Before / After", "Filmstrip"],
+                labels: [String(localized: "Before / After"), String(localized: "Filmstrip")],
                 target: self,
                 action: #selector(viewGroupChanged(_:)),
             )
-            group.subitems[0].toolTip = "Before / After (\\)"
-            group.subitems[1].toolTip = "Show Filmstrip"
+            group.subitems[0].toolTip = String(localized: "Before / After (\\)")
+            group.subitems[1].toolTip = String(localized: "Show Filmstrip")
             group.setSelected(model.showBefore, at: 0)
             group.setSelected(model.filmstripVisible, at: 1)
             viewGroup = group
             return group
         case .theme:
-            return button(identifier, "Theme", "paintpalette", help: "Theme", action: #selector(showTheme(_:)))
+            return button(
+                identifier,
+                String(localized: "Theme"),
+                "paintpalette",
+                help: String(localized: "Theme"),
+                action: #selector(showTheme(_:)),
+            )
         case .feedback:
             let item = button(
-                identifier, "Feedback", "exclamationmark.bubble", help: "Report a Bug or Send Feedback",
+                identifier, String(localized: "Feedback"), "exclamationmark.bubble",
+                help: String(localized: "Report a Bug or Send Feedback"),
                 action: #selector(sendFeedback),
             )
             item.badge = Self.feedbackBadge

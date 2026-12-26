@@ -18,7 +18,12 @@ public enum FilmLooks {
 
         public var description: String {
             switch self {
-            case let .unknownStock(id, known): "no film stock \(id) (known: \(known.joined(separator: ", ")))"
+            case let .unknownStock(
+                id,
+                known,
+            ): String(
+                    localized: "no film stock \(String(describing: id)) (known: \(String(describing: known.joined(separator: ", "))))",
+                )
             }
         }
     }

@@ -19,12 +19,12 @@ struct CompareOverlay: View {
                     if let pane = canvas.comparisonStage(in: size) {
                         let stage = canvas.stage(in: size)
                         let before = after.offsetBy(dx: pane.minX - stage.minX, dy: pane.minY - stage.minY)
-                        labels(in: before, "Before", .top)
-                        labels(in: after, "After", .top)
+                        labels(in: before, String(localized: "Before"), .top)
+                        labels(in: after, String(localized: "After"), .top)
                     }
                 case .split:
-                    labels(in: after, "Before", .topLeading)
-                    labels(in: after, "After", .bottomTrailing)
+                    labels(in: after, String(localized: "Before"), .topLeading)
+                    labels(in: after, String(localized: "After"), .bottomTrailing)
                     if let line = canvas.splitLine(in: size) {
                         SplitHandle(start: line.start, end: line.end)
                     }
@@ -88,6 +88,6 @@ private struct SplitHandle: View {
                 .onChanged { drag in model.splitPosition = model.canvas.splitPosition(through: drag.location) },
         )
         .simultaneousGesture(TapGesture(count: 2).onEnded { model.splitPosition = 0.5 })
-        .help("Drag to move the split; double-click to centre it")
+        .help(String(localized: "Drag to move the split; double-click to centre it"))
     }
 }

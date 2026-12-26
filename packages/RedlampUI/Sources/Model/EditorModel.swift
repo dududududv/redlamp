@@ -471,7 +471,7 @@ public final class EditorModel {
             guard constrainCropToImage, !oldValue else { return }
             var next = recipe
             constrainCrop(&next)
-            commit(next, .crop, "Constrain to Image")
+            commit(next, .crop, String(localized: "Constrain to Image"))
         }
     }
 
@@ -1509,7 +1509,7 @@ public final class EditorModel {
         var parts = [opened.url.pathExtension.uppercased()]
         parts += [opened.cameraName].compactMap(\.self)
         parts.append("\(opened.pixelSize.width) × \(opened.pixelSize.height)")
-        parts.append(edited ? "with an edit" : "unedited")
+        parts.append(edited ? String(localized: "with an edit") : "unedited")
         if let openStarted {
             parts.append(String(format: "in %.1f s", (ContinuousClock.now - openStarted) / .seconds(1)))
         }
@@ -1695,7 +1695,7 @@ public final class EditorModel {
         cropIntent = recipe.crop
         if recipe != previous {
             // As a paste, Auto Sync doesn't send it on to the rest of the selection.
-            recordHistory(.paste, "Edit from Another Mac", from: previous, anchors: false)
+            recordHistory(.paste, String(localized: "Edit from Another Mac"), from: previous, anchors: false)
             requestRender()
         }
         return true
@@ -1990,7 +1990,7 @@ public final class EditorModel {
                 if let editParameter {
                     recordStep(for: editParameter, from: start)
                 } else {
-                    recordHistory(.edit, "Edit", from: start)
+                    recordHistory(.edit, String(localized: "Edit"), from: start)
                 }
             }
         }
@@ -2020,7 +2020,7 @@ public final class EditorModel {
     }
 
     public func reset(_ parameter: ParameterID) {
-        resetParameters([parameter], name: "Reset \(parameter.displayName)")
+        resetParameters([parameter], name: String(localized: "Reset \(String(describing: parameter.displayName))"))
     }
 
     public func resetParameters(_ parameters: [ParameterID], name: String) {
@@ -2045,7 +2045,7 @@ public final class EditorModel {
     }
 
     public func resetAll() {
-        commit(beforeRecipe, .reset, "Reset")
+        commit(beforeRecipe, .reset, String(localized: "Reset"))
     }
 
     /// Alt-drag on tone sliders previews clipping, like Lightroom.
@@ -2065,13 +2065,15 @@ public final class EditorModel {
         var next = recipe
         next.processVersion = version
         constrainCrop(&next)
-        commit(anchored(next), .edit, "Process Version") { "Version \($0.processVersion)" }
+        commit(anchored(next), .edit, String(localized: "Process Version")) {
+            String(localized: "Version \(String(describing: $0.processVersion))")
+        }
     }
 
     public func setTreatment(_ treatment: Treatment) {
         var next = recipe
         next.treatment = treatment
-        commit(next, .treatment, "Treatment") { $0.treatment.name }
+        commit(next, .treatment, String(localized: "Treatment")) { $0.treatment.name }
     }
 
     /// Chooses `look` as the photo's Base Look, a film stock with its grain, halation and bloom (`LookChoice`).
@@ -2094,7 +2096,7 @@ public final class EditorModel {
         case .custom:
             var next = recipe
             next.whiteBalanceMode = .custom
-            commit(next, .whiteBalance, "White Balance") { $0.whiteBalanceMode.name }
+            commit(next, .whiteBalance, String(localized: "White Balance")) { $0.whiteBalanceMode.name }
         default:
             if let wb = mode.presetValue {
                 applyWhiteBalance(wb, mode: mode)
@@ -2122,11 +2124,11 @@ public final class EditorModel {
         next[.temperature] = ParameterID.temperature.spec.quantize(wb.temperature)
         next[.tint] = ParameterID.tint.spec.quantize(wb.tint)
         if selector {
-            commit(next, .whiteBalance, "White Balance Selector") {
+            commit(next, .whiteBalance, String(localized: "White Balance Selector")) {
                 "\(ParameterID.temperature.spec.formatted($0[.temperature])) K"
             }
         } else {
-            commit(next, .whiteBalance, "White Balance") { $0.whiteBalanceMode.name }
+            commit(next, .whiteBalance, String(localized: "White Balance")) { $0.whiteBalanceMode.name }
         }
     }
 
@@ -2145,7 +2147,7 @@ public final class EditorModel {
             for (parameter, value) in values {
                 next[parameter] = value
             }
-            commit(next, .auto, "Auto Settings")
+            commit(next, .auto, String(localized: "Auto Settings"))
         }
     }
 
@@ -2167,7 +2169,7 @@ public final class EditorModel {
     public func resetPointCurve(_ channel: CurveChannel = .rgb) {
         var next = recipe
         next[curve: channel] = EditRecipe.linearPointCurve
-        commit(next, .reset, "Reset \(channel.curveTitle)")
+        commit(next, .reset, String(localized: "Reset \(String(describing: channel.curveTitle))"))
     }
 
     // MARK: - Snapshots
@@ -2197,7 +2199,7 @@ public final class EditorModel {
     }
 
     public func applySnapshot(_ snapshot: Snapshot) {
-        commit(snapshot.recipe, .snapshot, "Snapshot") { _ in snapshot.name }
+        commit(snapshot.recipe, .snapshot, String(localized: "Snapshot")) { _ in snapshot.name }
     }
 
     public func deleteSnapshot(_ snapshot: Snapshot) {
@@ -2228,7 +2230,11 @@ public final class EditorModel {
     /// A new session for the edit just opened, the photo's own or `openVersion`'s; its earlier ones load in the
     /// background. `title` names its first step in place of Opened or Import.
     private func startSession(opening url: URL, recipe: EditRecipe, hasSidecar: Bool, title: String? = nil) {
-        history = [HistoryStep(action: .open, title: title ?? (hasSidecar ? "Opened" : "Import"), recipe: recipe)]
+        history = [HistoryStep(
+            action: .open,
+            title: title ?? (hasSidecar ? String(localized: "Opened") : String(localized: "Import")),
+            recipe: recipe,
+        )]
         historyIndex = 0
         session = (UUID(), Date())
         clearsSavedHistory = false
@@ -2262,7 +2268,7 @@ public final class EditorModel {
         requestRender()
         scheduleSave()
         if editStart == nil {
-            recordHistory(.crop, "Crop", from: previous)
+            recordHistory(.crop, String(localized: "Crop"), from: previous)
         }
     }
 
@@ -2317,7 +2323,7 @@ public final class EditorModel {
     /// and the panel's switch back on.
     public func resetPanel(_ panel: PanelID) {
         guard let switchable = panel.switchable else {
-            resetParameters(panel.parameters, name: "Reset \(panel.title)")
+            resetParameters(panel.parameters, name: String(localized: "Reset \(String(describing: panel.title))"))
             return
         }
         var next = recipe
@@ -2328,7 +2334,7 @@ public final class EditorModel {
             }
         }
         next.setPanel(switchable, on: true)
-        commit(next, .reset, "Reset \(panel.title)")
+        commit(next, .reset, String(localized: "Reset \(String(describing: panel.title))"))
     }
 
     /// Whether a panel's switch is on; Basic has none.
@@ -2345,7 +2351,7 @@ public final class EditorModel {
     }
 
     static func switchStepTitle(_ panel: PanelID, on: Bool) -> String {
-        "\(panel.title) \(on ? "On" : "Off")"
+        "\(panel.title) \(on ? String(localized: "On") : String(localized: "Off"))"
     }
 
     public func togglePanel(_ panel: PanelID, solo: Bool) {

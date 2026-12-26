@@ -26,7 +26,9 @@ enum CameraBenchWindow {
         let build = info?["CFBundleVersion"] as? String ?? "0"
         let model = CameraBenchModel(
             makeBench: { try CameraBench(engine: RedlampEngine(decoder: DecodeServiceClient(), lensProfiles: .user)) },
-            relay: CameraBenchRelay(client: "Redlamp/\(version) (\(build))"),
+            relay: CameraBenchRelay(
+                client: "Redlamp/\(version) (\(build))",
+            ),
             currentFolder: currentFolder,
             version: (redlamp: version, commit: info?["RedlampCommit"] as? String),
         )

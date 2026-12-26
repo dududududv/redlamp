@@ -85,10 +85,11 @@ extension EditorModel {
             return
         }
         if !missing.isEmpty {
-            maskMessage = "Not found: \(missing.map(\.name).joined(separator: ", "))."
+            maskMessage =
+                String(localized: "Not found: \(String(describing: missing.map(\.name).joined(separator: ", "))).")
         }
 
-        let title = made.count == 1 ? made[0].region.name : "Landscape"
+        let title = made.count == 1 ? made[0].region.name : String(localized: "Landscape")
         let components = made.map(\.component)
         var next = recipe
         if let target, let index = next.masks.firstIndex(where: { $0.id == target }) {
@@ -102,13 +103,13 @@ extension EditorModel {
             }
             selectedMaskID = next.masks.last?.id
             selectedComponentID = nil
-            commit(next, .mask(.landscape), "New Landscape Masks")
+            commit(next, .mask(.landscape), String(localized: "New Landscape Masks"))
         } else {
             let mask = MaskLayer(name: title, components: components)
             next.masks.append(mask)
             selectedMaskID = mask.id
             selectedComponentID = components.last?.id
-            commit(next, .mask(.landscape), "New \(title)")
+            commit(next, .mask(.landscape), String(localized: "New \(String(describing: title))"))
         }
         closeLandscapePicker()
     }

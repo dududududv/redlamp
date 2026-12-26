@@ -33,6 +33,12 @@ struct AdjustmentSearchTests {
         #expect(PanelID.colorGrading.parameters.contains(toning))
     }
 
+    @Test func `two-character Chinese terms match within a label without loosening Latin queries`() {
+        #expect(SearchMatcher.score("降噪", "明度降噪") == 1)
+        #expect(SearchMatcher.score("ur", "curve") == 0)
+        #expect(SearchMatcher.words("颜色，饱和度") == ["颜色", "饱和度"])
+    }
+
     @Test func `several words narrow the results`() {
         #expect(first("orange saturation") == ColorBand.orange.saturationParameter)
     }

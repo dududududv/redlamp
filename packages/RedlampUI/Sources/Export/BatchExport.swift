@@ -168,7 +168,7 @@ public final class BatchExport {
             let next = photos[(index + 1)...].prefix(Self.downloadsAhead).map(\.photo).filter(waiting.contains)
             downloadAhead((waiting.contains(target.photo) ? [target.photo] : []) + next)
             do {
-                guard let engine else { throw Problem("Redlamp couldn't start its export engine.") }
+                guard let engine else { throw Problem(String(localized: "Redlamp couldn't start its export engine.")) }
                 // A task of its own, which Cancel doesn't reach: the photo under way is finished, once its original
                 // is here.
                 let edit = edits[index]
@@ -199,11 +199,17 @@ public final class BatchExport {
     /// "Exported 12 photos", "Exported 10 of 12 photos", or what Cancel left.
     static func summary(of report: Report) -> String {
         let written = report.written.count
-        let photos = report.total == 1 ? "photo" : "photos"
+        let photos = report.total == 1 ? String(localized: "photo") : String(localized: "photos")
         if report.cancelled > 0 {
-            return "Export cancelled: \(written) of \(report.total) \(photos) exported"
+            return String(
+                localized: "Export cancelled: \(String(describing: written)) of \(String(describing: report.total)) \(String(describing: photos)) exported",
+            )
         }
-        return written == report.total ? "Exported \(written) \(photos)" : "Exported \(written) of \(report.total) \(photos)"
+        return written == report
+            .total ? String(localized: "Exported \(String(describing: written)) \(String(describing: photos))") :
+            String(
+                localized: "Exported \(String(describing: written)) of \(String(describing: report.total)) \(String(describing: photos))",
+            )
     }
 
     private func show(_ line: String) {
@@ -245,15 +251,18 @@ public final class BatchExport {
                     let url = photo.url
                     let read = reads[url] ?? sidecars.store(for: url).readForEditing(for: url)
                     reads[url] = read
-                    guard !read.failed else { return .unreadable("Its edit couldn't be read.") }
+                    guard !read.failed else { return .unreadable(String(localized: "Its edit couldn't be read.")) }
                     if read.sidecar == nil, let protection = read.protection {
                         return .unreadable(protection == .damaged
-                            ? "Its edit is damaged. Open it in Develop, where Start Over sets the edit aside."
-                            : "Its edit couldn't be read: a newer Redlamp may have written it.")
+                            ?
+                            String(
+                                localized: "Its edit is damaged. Open it in Develop, where Start Over sets the edit aside.",
+                            )
+                            : String(localized: "Its edit couldn't be read: a newer Redlamp may have written it."))
                     }
                     guard let edit = read.sidecar.map({ $0[edit: photo.version] })
                         ?? (photo.version == nil ? SidecarEdit(recipe: EditRecipe()) : nil)
-                    else { return .unreadable("Its version was removed.") }
+                    else { return .unreadable(String(localized: "Its version was removed.")) }
                     var recipe = edit.recipe
                     recipe.unloadMaskBitmaps()
                     return .unloaded(recipe, photo.version == nil ? nil : edit.metadata ?? PhotoMetadata())
@@ -275,7 +284,9 @@ public final class BatchExport {
         }
         try await beforeExporting(url)
         guard FileManager.default.fileExists(atPath: url.path) else {
-            throw Problem("It isn't there any more: it was moved, renamed or deleted while it waited.")
+            throw Problem(
+                String(localized: "It isn't there any more: it was moved, renamed or deleted while it waited."),
+            )
         }
         let recipe: EditRecipe
         let version: PhotoMetadata?
@@ -292,7 +303,7 @@ public final class BatchExport {
                 return loaded
             }.value
             guard !recipe.maskBitmaps.contains(where: { $0.png == nil }) else {
-                throw Problem("Its masks changed while it waited. Export it again.")
+                throw Problem(String(localized: "Its masks changed while it waited. Export it again."))
             }
         case let .unreadable(reason):
             throw Problem(reason)
@@ -303,7 +314,9 @@ public final class BatchExport {
             engine.registerBaseLook(look)
         }
         guard engine.canRender(recipe.baseLook) else {
-            throw Problem("Its Base Look, “\(recipe.baseLook.name)”, isn't installed.")
+            throw Problem(
+                String(localized: "Its Base Look, “\(String(describing: recipe.baseLook.name))”, isn't installed."),
+            )
         }
         let request = settings.stillRequest(recipe: EditorModel.asShot(recipe, info), source: url, size: info.pixelSize)
         let image = try await engine.renderStill(request)

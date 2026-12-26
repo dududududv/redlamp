@@ -35,17 +35,33 @@ extension PanelSectionView {
         identify(as: "panel.\(panel.rawValue)")
         headerMenu = {
             let menu = NSMenu()
-            menu.addItem(NSMenuItem(title: "Reset \(panel.title)") { model.resetPanel(panel) })
+            menu
+                .addItem(NSMenuItem(title: String(localized: "Reset \(String(describing: panel.title))")) {
+                    model.resetPanel(panel)
+                })
             if switchable {
                 let on = model.isOn(panel)
-                menu.addItem(NSMenuItem(title: "Turn \(panel.title) \(on ? "Off" : "On")") {
-                    model.setPanel(panel, on: !on)
-                })
+                menu
+                    .addItem(
+                        NSMenuItem(
+                            title: String(
+                                localized: "Turn \(String(describing: panel.title)) \(String(describing: on ? String(localized: "Off") : String(localized: "On")))",
+                            ),
+                        ) {
+                            model.setPanel(panel, on: !on)
+                        },
+                    )
             }
             menu.addItem(.separator())
-            menu.addItem(NSMenuItem(title: "Solo Mode", state: model.soloMode ? .on : .off) { model.soloMode.toggle() })
-            menu.addItem(NSMenuItem(title: "Expand All Panels") { model.expandedPanels = Set(PanelID.allCases) })
-            menu.addItem(NSMenuItem(title: "Collapse All Panels") { model.expandedPanels = [] })
+            menu
+                .addItem(NSMenuItem(title: String(localized: "Solo Mode"), state: model.soloMode ? .on : .off) {
+                    model.soloMode.toggle()
+                })
+            menu
+                .addItem(NSMenuItem(title: String(localized: "Expand All Panels")) {
+                    model.expandedPanels = Set(PanelID.allCases)
+                })
+            menu.addItem(NSMenuItem(title: String(localized: "Collapse All Panels")) { model.expandedPanels = [] })
             return menu
         }
     }

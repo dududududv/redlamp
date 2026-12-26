@@ -80,13 +80,13 @@ public enum MaskOverlayStyle: Int, Sendable, Hashable, CaseIterable {
 
     public var name: String {
         switch self {
-        case .colorOverlay: "Color Overlay"
-        case .colorOverlayOnBlackAndWhite: "Color Overlay on B&W"
-        case .imageOnBlack: "Image on Black"
-        case .imageOnWhite: "Image on White"
+        case .colorOverlay: String(localized: "Color Overlay")
+        case .colorOverlayOnBlackAndWhite: String(localized: "Color Overlay on B&W")
+        case .imageOnBlack: String(localized: "Image on Black")
+        case .imageOnWhite: String(localized: "Image on White")
         case .blackAndWhite: "B&W"
-        case .luminanceMap: "Luminance Map"
-        case .imageOnBlackAndWhite: "Image on B&W"
+        case .luminanceMap: String(localized: "Luminance Map")
+        case .imageOnBlackAndWhite: String(localized: "Image on B&W")
         }
     }
 
@@ -119,10 +119,10 @@ public enum MaskOverlayColor: Int, Sendable, Hashable, CaseIterable {
 
     public var name: String {
         switch self {
-        case .red: "Red"
-        case .green: "Green"
-        case .blue: "Blue"
-        case .white: "White"
+        case .red: String(localized: "Red")
+        case .green: String(localized: "Green")
+        case .blue: String(localized: "Blue")
+        case .white: String(localized: "White")
         }
     }
 }
@@ -134,7 +134,7 @@ public enum OutputColorSpace: String, Codable, Sendable, Hashable, CaseIterable 
     public var name: String {
         switch self {
         case .sRGB: "sRGB"
-        case .displayP3: "Display P3"
+        case .displayP3: String(localized: "Display P3")
         }
     }
 }
@@ -149,10 +149,10 @@ public enum OutputSharpening: String, Codable, Sendable, Hashable, CaseIterable 
 
     public var name: String {
         switch self {
-        case .off: "Off"
-        case .low: "Low"
-        case .standard: "Standard"
-        case .high: "High"
+        case .off: String(localized: "Off")
+        case .low: String(localized: "Low")
+        case .standard: String(localized: "Standard")
+        case .high: String(localized: "High")
         }
     }
 
@@ -311,13 +311,15 @@ public enum EngineError: Error, LocalizedError, Codable, Sendable, Equatable {
 
     public var errorDescription: String? {
         switch self {
-        case .noImageOpen: "No image is open."
-        case .imageChanged: "Another photo was opened before this one could be rendered."
-        case let .unsupportedFile(name): "\(name) is not a supported image."
-        case let .decodeFailed(reason): "The image could not be decoded: \(reason)"
-        case let .notSupportedYet(formats, _): "\(formats) aren't supported yet."
-        case .gpuUnavailable: "No Metal GPU is available."
-        case let .renderFailed(reason): "Rendering failed: \(reason)"
+        case .noImageOpen: String(localized: "No image is open.")
+        case .imageChanged: String(localized: "Another photo was opened before this one could be rendered.")
+        case let .unsupportedFile(name): String(localized: "\(String(describing: name)) is not a supported image.")
+        case let .decodeFailed(reason): String(
+                localized: "The image could not be decoded: \(String(describing: reason))",
+            )
+        case let .notSupportedYet(formats, _): String(localized: "\(String(describing: formats)) aren't supported yet.")
+        case .gpuUnavailable: String(localized: "No Metal GPU is available.")
+        case let .renderFailed(reason): String(localized: "Rendering failed: \(String(describing: reason))")
         case let .generativeFillUnavailable(reason): reason
         }
     }

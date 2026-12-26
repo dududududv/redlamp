@@ -99,7 +99,10 @@ public extension EditorModel {
         if let magnification {
             judging.lastMagnification = magnification
         }
-        activity.record(.action, magnification.map { "Loupe \($0.title)" } ?? "Loupe Off")
+        activity.record(
+            .action,
+            magnification.map { String(localized: "Loupe \(String(describing: $0.title))") } ?? "Loupe Off",
+        )
     }
 
     /// Whether `event` is the key Develop's Show Sensor Clipping answers, as the keymap has it: the Library's views

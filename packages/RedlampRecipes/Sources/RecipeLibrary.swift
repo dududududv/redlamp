@@ -266,8 +266,17 @@ public final class RecipeLibrary {
                 case "profile", "profiles", "base", "look", "looks": recipe.includes.contains(.baseLook)
                 case "lut", "luts", "cube", "clut", "hald": recipe.usesLookTable
                 default:
-                    ([recipe.name, recipe.group, recipe.summary ?? ""] + recipe.tags)
-                        .contains { $0.lowercased().contains(term) }
+                    (
+                        [
+                            recipe.name,
+                            recipe.displayName,
+                            recipe.group,
+                            recipe.summary ?? "",
+                            recipe.displaySummary ?? "",
+                        ] +
+                            recipe.tags
+                    )
+                    .contains { $0.lowercased().contains(term) }
                 }
             }
         }
@@ -759,9 +768,9 @@ public struct LightroomReportSummary: Sendable, Equatable {
         /// "Approximated", "Ignored" or "Mapped".
         public var title: String {
             switch outcome {
-            case .mapped: "Mapped"
-            case .approximated: "Approximated"
-            case .ignored: "Ignored"
+            case .mapped: String(localized: "Mapped")
+            case .approximated: String(localized: "Approximated")
+            case .ignored: String(localized: "Ignored")
             }
         }
     }

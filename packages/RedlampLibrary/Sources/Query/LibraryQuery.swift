@@ -186,7 +186,7 @@ public indirect enum LibraryQuery: Sendable, Hashable {
         /// Its name as the filter bar shows it.
         public var title: String {
             switch self {
-            case .folders: "Folders"
+            case .folders: String(localized: "Folders")
             case .photos: "Apple Photos"
             }
         }
@@ -235,19 +235,19 @@ public indirect enum LibraryQuery: Sendable, Hashable {
         /// Its name as the filter bar shows it.
         public var title: String {
             switch self {
-            case .longExposure: "Long Exposure"
-            case .panorama: "Panorama"
-            case .highResolution: "High Resolution"
-            case .lowLight: "Low Light"
-            case .noLocation: "No Location"
-            case .wideOpen: "Wide Open"
-            case .telephoto: "Telephoto"
-            case .ultraWide: "Ultra Wide"
-            case .unpickedMoment: "Moments without a Pick"
-            case .damaged: "Damaged Files"
-            case .proposed: "Proposed Picks"
-            case .soft: "Soft Frames"
-            case .changedByYou: "Changed by You"
+            case .longExposure: String(localized: "Long Exposure")
+            case .panorama: String(localized: "Panorama")
+            case .highResolution: String(localized: "High Resolution")
+            case .lowLight: String(localized: "Low Light")
+            case .noLocation: String(localized: "No Location")
+            case .wideOpen: String(localized: "Wide Open")
+            case .telephoto: String(localized: "Telephoto")
+            case .ultraWide: String(localized: "Ultra Wide")
+            case .unpickedMoment: String(localized: "Moments without a Pick")
+            case .damaged: String(localized: "Damaged Files")
+            case .proposed: String(localized: "Proposed Picks")
+            case .soft: String(localized: "Soft Frames")
+            case .changedByYou: String(localized: "Changed by You")
             }
         }
 

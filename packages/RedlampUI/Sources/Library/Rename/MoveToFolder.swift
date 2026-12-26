@@ -13,7 +13,7 @@ import RedlampLibrary
 public extension EditorModel {
     @discardableResult
     func moveToFolder() -> Bool {
-        if canRenamePhotos, refuseSelectionKeptInApplePhotos(can: "moved", verb: "move") {
+        if canRenamePhotos, refuseSelectionKeptInApplePhotos(can: String(localized: "moved"), verb: "move") {
             return true
         }
         return chooseFolder(copying: false)
@@ -43,9 +43,14 @@ extension EditorModel {
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
-        panel.prompt = copying ? "Copy" : "Move"
-        panel.message = "Choose a folder in the library to \(copying ? "copy" : "move") "
-            + "\(count == 1 ? "the photo" : "\(count) photos") to."
+        panel.prompt = copying ? String(localized: "Copy") : String(localized: "Move")
+        panel
+            .message =
+            String(localized: "Choose a folder in the library to \(String(describing: copying ? "copy" : "move")) ")
+                +
+                String(
+                    localized: "\(String(describing: count == 1 ? String(localized: "the photo") : "\(count) photos")) to.",
+                )
         panel.directoryURL = folder
         let delegate = MoveFolderPanel(roots: library.roots.map(\.url))
         panel.delegate = delegate
@@ -89,7 +94,7 @@ extension EditorModel {
         in folder: URL, copying: Bool, progress: (@MainActor @Sendable (FileProgress) -> Void)?,
         done: (@MainActor () -> Void)? = nil, stop: FileStop?,
     ) async -> String? {
-        guard library.service?.isReady == true else { return "The library isn't open" }
+        guard library.service?.isReady == true else { return String(localized: "The library isn't open") }
         return await place(
             selectedIndexIDs(), in: folder, copying: copying, progress: progress, done: done, stop: stop,
         )
@@ -118,8 +123,12 @@ final class MoveFolderPanel: NSObject, NSOpenSavePanelDelegate {
     func panel(_: Any, validate url: URL) throws {
         guard Self.isInLibrary(url, roots: roots.map { URL(fileURLWithPath: $0, isDirectory: true) }) else {
             throw CocoaError(.fileWriteNoPermission, userInfo: [
-                NSLocalizedDescriptionKey: "\(url.lastPathComponent) isn't in the library's folders",
-                NSLocalizedRecoverySuggestionErrorKey: "Choose a folder in Folders, or one inside it.",
+                NSLocalizedDescriptionKey: String(
+                    localized: "\(String(describing: url.lastPathComponent)) isn't in the library's folders",
+                ),
+                NSLocalizedRecoverySuggestionErrorKey: String(
+                    localized: "Choose a folder in Folders, or one inside it.",
+                ),
             ])
         }
     }

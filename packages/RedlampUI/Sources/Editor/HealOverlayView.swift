@@ -40,7 +40,9 @@ struct HealOverlayView: View {
                     pointer: hover.flatMap { frame.rect.contains($0) && model.spotPick == .spot ? $0 : nil },
                     fallback: CGPoint(x: frame.rect.midX, y: frame.rect.midY),
                     watched: [model.spotSettings.size, model.spotSettings.feather],
-                    label: "Size \(Int(model.spotSettings.size.rounded()))  ·  Feather \(Int(model.spotSettings.feather.rounded()))",
+                    label: String(
+                        localized: "Size \(String(describing: Int(model.spotSettings.size.rounded())))  ·  Feather \(String(describing: Int(model.spotSettings.feather.rounded())))",
+                    ),
                     radius: diameter / 2,
                 ) {
                     Circle()
@@ -151,7 +153,7 @@ private struct FoundOutline: View {
             .contentShape(outline)
             .onHover { isHovered = $0 }
             .onTapGesture { Task { await model.removeFound(found) } }
-            .help("Remove this \(found.thing)")
+            .help(String(localized: "Remove this \(String(describing: found.thing))"))
         Color.clear
             .frame(width: 1, height: 1)
             .overlay(alignment: .bottomLeading) {
@@ -190,7 +192,7 @@ private struct GeneratedLabel: View {
             } else {
                 Image(systemName: "sparkles")
             }
-            Text(isGenerating ? "Generating" : "Generated")
+            Text(isGenerating ? String(localized: "Generating") : String(localized: "Generated"))
         }
         .font(.system(size: 10, weight: .medium))
         .foregroundStyle(.white)
@@ -274,7 +276,10 @@ private struct SpotHandles: View {
                 .contentShape(Circle())
                 .position(center)
                 .onTapGesture { model.selectedSpotID = spot.id }
-                .gesture(drag("Move Spot") { spot, delta in spot.center = offset(spot.center, by: delta) })
+                .gesture(drag(String(localized: "Move Spot")) { spot, delta in spot.center = offset(
+                    spot.center,
+                    by: delta,
+                ) })
                 .help(spot.mode.name)
         } else {
             let outline = SpotShape.outline(spot.points().map(frame.view), width: radius * 2)
@@ -283,8 +288,11 @@ private struct SpotHandles: View {
                 .shadow(color: .black.opacity(0.6), radius: 1)
                 .contentShape(outline)
                 .onTapGesture { model.selectedSpotID = spot.id }
-                .gesture(drag("Move Spot") { spot, delta in spot.center = offset(spot.center, by: delta) })
-                .help("\(spot.mode.name) brush")
+                .gesture(drag(String(localized: "Move Spot")) { spot, delta in spot.center = offset(
+                    spot.center,
+                    by: delta,
+                ) })
+                .help(String(localized: "\(String(describing: spot.mode.name)) brush"))
         }
 
         if isSelected {
@@ -296,7 +304,7 @@ private struct SpotHandles: View {
                 .contentShape(Circle().inset(by: -6))
                 .position(CGPoint(x: center.x + radius, y: center.y))
                 .gesture(resize(center: center))
-                .help("Drag to resize")
+                .help(String(localized: "Drag to resize"))
         }
     }
 
@@ -326,8 +334,11 @@ private struct SpotHandles: View {
                 .contentShape(Circle())
                 .position(source)
                 .onTapGesture { model.selectedSpotID = spot.id }
-                .gesture(drag("Move Source") { spot, delta in spot.source = offset(spot.source, by: delta) })
-                .help("\(spot.mode.name) source")
+                .gesture(drag(String(localized: "Move Source")) { spot, delta in spot.source = offset(
+                    spot.source,
+                    by: delta,
+                ) })
+                .help(String(localized: "\(String(describing: spot.mode.name)) source"))
         } else {
             let sourceOutline = SpotShape.outline(spot.points(at: spot.source).map(frame.view), width: radius * 2)
             sourceOutline
@@ -338,8 +349,11 @@ private struct SpotHandles: View {
                 .shadow(color: .black.opacity(0.6), radius: 1)
                 .contentShape(sourceOutline)
                 .onTapGesture { model.selectedSpotID = spot.id }
-                .gesture(drag("Move Source") { spot, delta in spot.source = offset(spot.source, by: delta) })
-                .help("\(spot.mode.name) source")
+                .gesture(drag(String(localized: "Move Source")) { spot, delta in spot.source = offset(
+                    spot.source,
+                    by: delta,
+                ) })
+                .help(String(localized: "\(String(describing: spot.mode.name)) source"))
         }
     }
 
@@ -389,7 +403,7 @@ private struct SpotHandles: View {
                 if let resized = model.recipe.spots.first(where: { $0.id == spot.id }) {
                     model.spotSettings.size = RetouchSpot.size(radius: resized.radius)
                 }
-                model.endEdit(.retouch, "Resize Spot")
+                model.endEdit(.retouch, String(localized: "Resize Spot"))
                 if refills {
                     model.refillGeneratively(spot.id)
                 }

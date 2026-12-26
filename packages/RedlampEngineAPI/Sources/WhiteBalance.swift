@@ -1,3 +1,5 @@
+import Foundation
+
 /// A white balance expressed as correlated color temperature and tint.
 public struct WhiteBalanceValue: Codable, Sendable, Hashable {
     public var temperature: Double
@@ -23,15 +25,15 @@ public enum WhiteBalanceMode: String, Codable, Sendable, Hashable, CaseIterable 
 
     public var name: String {
         switch self {
-        case .asShot: "As Shot"
-        case .auto: "Auto"
-        case .daylight: "Daylight"
-        case .cloudy: "Cloudy"
-        case .shade: "Shade"
-        case .tungsten: "Tungsten"
-        case .fluorescent: "Fluorescent"
-        case .flash: "Flash"
-        case .custom: "Custom"
+        case .asShot: String(localized: "As Shot")
+        case .auto: String(localized: "Auto")
+        case .daylight: String(localized: "Daylight")
+        case .cloudy: String(localized: "Cloudy")
+        case .shade: String(localized: "Shade")
+        case .tungsten: String(localized: "Tungsten")
+        case .fluorescent: String(localized: "Fluorescent")
+        case .flash: String(localized: "Flash")
+        case .custom: String(localized: "Custom")
         }
     }
 

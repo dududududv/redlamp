@@ -19,15 +19,15 @@ import SwiftUI
             ControlRowView(label: label, controls: [HostedControl(model: model, view)])
         }
         return PanelSectionView(panel: .basic, model: model, rows: [
-            controls("Treatment", TreatmentPicker()),
-            controls("Base Look", BaseLookMenu()),
+            controls(String(localized: "Treatment"), TreatmentPicker()),
+            controls(String(localized: "Base Look"), BaseLookMenu()),
             baseLookAmount(model),
             HostedControl(model: model, ReproductionStatusRow(), shown: { model.baseLook.isReproduction }),
-            controls("White Balance", WhiteBalanceControls()),
+            controls(String(localized: "White Balance"), WhiteBalanceControls()),
             slider(.temperature, enabled: whiteBalanceSupported),
             slider(.tint, enabled: whiteBalanceSupported),
             SubsectionHeaderView(
-                title: "Tone",
+                title: String(localized: "Tone"),
                 parameters: [.exposure, .contrast, .highlights, .shadows, .whites, .blacks],
                 editor: model,
                 accessory: HostedControl(model: model, AutoToneButton()),
@@ -40,7 +40,7 @@ import SwiftUI
             slider(.whites),
             slider(.blacks),
             SubsectionHeaderView(
-                title: "Presence",
+                title: String(localized: "Presence"),
                 parameters: [.texture, .clarity, .dehaze, .vibrance, .saturation],
                 editor: model,
             ),
@@ -56,10 +56,15 @@ import SwiftUI
     /// The Base Look's strength, drawn as the panel's slider rows are: a drag is one History step,
     /// Base Look Amount, and a double-click returns it to 100.
     private static func baseLookAmount(_ model: EditorModel) -> SliderRowView {
-        let end = { model.endEdit(.baseLook, "Base Look Amount", value: EditorModel.baseLookAmountText) }
+        let end = { model.endEdit(
+            .baseLook,
+            String(localized: "Base Look Amount"),
+            value: EditorModel.baseLookAmountText,
+        ) }
         let row = SliderRowView(
             SliderValue(
-                label: "Amount", spec: BaseLookAmountRow.amountSpec, defaultValue: BaseLookAmountRow.defaultAmount,
+                label: String(localized: "Amount"), spec: BaseLookAmountRow.amountSpec,
+                defaultValue: BaseLookAmountRow.defaultAmount,
                 current: { model.baseLook.amount },
                 begin: { model.beginEdit() }, change: { model.setBaseLookAmount($0) }, end: end,
                 set: { model.setBaseLookAmount($0) },
@@ -67,7 +72,7 @@ import SwiftUI
             identifier: "baseLook.amount",
         )
         row.toolTip = BaseLookAmountRow.help
-        row.setAccessibilityLabel("Base Look Amount")
+        row.setAccessibilityLabel(String(localized: "Base Look Amount"))
         return row
     }
 }

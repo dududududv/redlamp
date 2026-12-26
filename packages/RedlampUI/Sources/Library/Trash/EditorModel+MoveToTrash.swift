@@ -82,9 +82,9 @@ extension EditorModel {
     @discardableResult
     func trash(_ ids: [Int64]) async -> String? {
         guard let service = library.service, let core = service.core, service.isReady else {
-            return "The library isn't open"
+            return String(localized: "The library isn't open")
         }
-        guard !ids.isEmpty else { return "The library hasn't read these photos yet" }
+        guard !ids.isEmpty else { return String(localized: "The library hasn't read these photos yet") }
         let addresses = await service.addresses(of: ids)
         let files = ids.filter { addresses[$0]?.version == nil }
         let all = files.isEmpty ? [] : await (try? core.files.withPairs(files)) ?? files
@@ -100,7 +100,7 @@ extension EditorModel {
         var run = LibraryService.FileRun()
         if !photos.isEmpty {
             run = await fileSteps.make { [self] in
-                await showingProgress("Moving to the Trash") { relay, stop in
+                await showingProgress(String(localized: "Moving to the Trash")) { relay, stop in
                     await perform(step, undoing: false) {
                         await service.trash(all, progress: { relay.send($0) }, stop: stop)
                     }
@@ -127,7 +127,8 @@ extension EditorModel {
         if let error = run.error {
             return error
         }
-        return photos.isEmpty && step.versions.isEmpty ? "The versions' sidecars can't be written now" : nil
+        return photos.isEmpty && step.versions
+            .isEmpty ? String(localized: "The versions' sidecars can't be written now") : nil
     }
 
     /// What the notice says once `step`'s photos are in the Trash and its versions removed; with `error`, the photos
@@ -136,29 +137,31 @@ extension EditorModel {
         let moved: String? = if step.batch == nil || error != nil {
             nil
         } else if step.photos.count == 1, let photo = step.photos.first {
-            "Moved \((photo.from as NSString).lastPathComponent) to the Trash"
+            String(localized: "Moved \(String(describing: (photo.from as NSString).lastPathComponent)) to the Trash")
         } else {
-            "Moved \(step.photos.count) Photos to the Trash"
+            String(localized: "Moved \(String(describing: step.photos.count)) Photos to the Trash")
         }
         let removed = step.versions.isEmpty ? nil : removing(step.versions, capitalised: moved == nil)
-        return [moved, removed].compactMap(\.self).joined(separator: " and ")
+        return [moved, removed].compactMap(\.self).joined(separator: String(localized: " and "))
     }
 
     /// What removing `versions` did, in the words the notice uses for photos: "removed version “Copy 1” of
     /// DSCF1234.RAF", "removed 3 Versions".
     private static func removing(_ versions: [RemovedVersion], capitalised: Bool) -> String {
-        let removed = capitalised ? "Removed" : "removed"
+        let removed = capitalised ? String(localized: "Removed") : String(localized: "removed")
         guard versions.count == 1, let version = versions.first else {
-            return "\(removed) \(versions.count) Versions"
+            return String(localized: "\(String(describing: removed)) \(String(describing: versions.count)) Versions")
         }
-        return "\(removed) version “\(version.version.name)” of \(version.url.lastPathComponent)"
+        return String(
+            localized: "\(String(describing: removed)) version “\(String(describing: version.version.name))” of \(String(describing: version.url.lastPathComponent))",
+        )
     }
 
     /// Why Move to Trash moved nothing, said in an alert.
     private func trashFailed(_ error: String) {
         guard let window = EditorWindowController.frontWindow else { return }
         let alert = NSAlert()
-        alert.messageText = "The photos weren't moved to the Trash"
+        alert.messageText = String(localized: "The photos weren't moved to the Trash")
         alert.informativeText = error
         alert.beginSheetModal(for: window, completionHandler: nil)
     }

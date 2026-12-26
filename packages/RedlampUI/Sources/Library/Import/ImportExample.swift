@@ -32,6 +32,7 @@ enum ImportExample {
               let first = item.copies.first
         else { return nil }
         let others = item.copies.dropFirst().filter { $0.role == .photo }.map(\.name)
-        return others.isEmpty ? first.path : first.path + " (with " + others.joined(separator: ", ") + ")"
+        return others.isEmpty ? first.path : first.path + String(localized: " (with ") + others
+            .joined(separator: ", ") + ")"
     }
 }

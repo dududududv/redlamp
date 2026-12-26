@@ -33,7 +33,7 @@ final class LibrarySurveyView: NSView {
         layerContentsRedrawPolicy = .never
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel("Survey")
+        setAccessibilityLabel(String(localized: "Survey"))
         setAccessibilityIdentifier("library.survey")
     }
 
@@ -274,7 +274,7 @@ final class SurveyCell: NSView, ThemeFollowing {
             let name = item?.accessibilityName ?? photo.url?.lastPathComponent ?? ""
             photo.setAccessibilityIdentifier("survey.\(name)")
             remove.setAccessibilityIdentifier("survey.remove.\(name)")
-            remove.toolTip = "Remove \(item?.title ?? name) from the Survey"
+            remove.toolTip = String(localized: "Remove \(String(describing: item?.title ?? name)) from the Survey")
         }
     }
 

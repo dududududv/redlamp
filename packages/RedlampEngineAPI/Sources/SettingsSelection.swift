@@ -59,116 +59,153 @@ public struct SettingsGroup: Sendable, Hashable, Identifiable {
 
     /// The whole checklist but masks, which are the source's own (see `SettingsSelection`).
     public static let all: [SettingsGroup] = [
-        SettingsGroup(id: "look", name: "Treatment and Base Look", items: [
-            SettingsItem("look.treatment", "Treatment", fields: [.treatment]),
-            SettingsItem("look.baseLook", "Base Look", fields: [.baseLook]),
+        SettingsGroup(id: "look", name: String(localized: "Treatment and Base Look"), items: [
+            SettingsItem("look.treatment", String(localized: "Treatment"), fields: [.treatment]),
+            SettingsItem("look.baseLook", String(localized: "Base Look"), fields: [.baseLook]),
         ]),
-        SettingsGroup(id: "whiteBalance", name: "White Balance", items: [
-            SettingsItem("whiteBalance", "White Balance", [.temperature, .tint], fields: [.whiteBalanceMode]),
+        SettingsGroup(id: "whiteBalance", name: String(localized: "White Balance"), items: [
+            SettingsItem(
+                "whiteBalance",
+                String(localized: "White Balance"),
+                [.temperature, .tint],
+                fields: [.whiteBalanceMode],
+            ),
         ]),
-        SettingsGroup(id: "basic", name: "Basic Tone", items: [
-            SettingsItem("basic.exposure", "Exposure", [.exposure]),
-            SettingsItem("basic.contrast", "Contrast", [.contrast]),
-            SettingsItem("basic.highlights", "Highlights", [.highlights]),
-            SettingsItem("basic.shadows", "Shadows", [.shadows]),
-            SettingsItem("basic.whites", "Whites", [.whites]),
-            SettingsItem("basic.blacks", "Blacks", [.blacks]),
+        SettingsGroup(id: "basic", name: String(localized: "Basic Tone"), items: [
+            SettingsItem("basic.exposure", String(localized: "Exposure"), [.exposure]),
+            SettingsItem("basic.contrast", String(localized: "Contrast"), [.contrast]),
+            SettingsItem("basic.highlights", String(localized: "Highlights"), [.highlights]),
+            SettingsItem("basic.shadows", String(localized: "Shadows"), [.shadows]),
+            SettingsItem("basic.whites", String(localized: "Whites"), [.whites]),
+            SettingsItem("basic.blacks", String(localized: "Blacks"), [.blacks]),
         ]),
-        SettingsGroup(id: "presence", name: "Presence", items: [
-            SettingsItem("presence.texture", "Texture", [.texture]),
-            SettingsItem("presence.clarity", "Clarity", [.clarity]),
-            SettingsItem("presence.dehaze", "Dehaze", [.dehaze]),
-            SettingsItem("presence.vibrance", "Vibrance", [.vibrance]),
-            SettingsItem("presence.saturation", "Saturation", [.saturation]),
+        SettingsGroup(id: "presence", name: String(localized: "Presence"), items: [
+            SettingsItem("presence.texture", String(localized: "Texture"), [.texture]),
+            SettingsItem("presence.clarity", String(localized: "Clarity"), [.clarity]),
+            SettingsItem("presence.dehaze", String(localized: "Dehaze"), [.dehaze]),
+            SettingsItem("presence.vibrance", String(localized: "Vibrance"), [.vibrance]),
+            SettingsItem("presence.saturation", String(localized: "Saturation"), [.saturation]),
         ]),
-        SettingsGroup(id: "toneCurve", name: "Tone Curve", items: [
-            SettingsItem("toneCurve.parametric", "Parametric Curve", [
+        SettingsGroup(id: "toneCurve", name: String(localized: "Tone Curve"), items: [
+            SettingsItem("toneCurve.parametric", String(localized: "Parametric Curve"), [
                 .curveHighlights, .curveLights, .curveDarks, .curveShadows, .curveSplitShadows,
                 .curveSplitMidtones, .curveSplitHighlights,
             ]),
-            SettingsItem("toneCurve.point", "Point Curve", fields: [.pointCurve]),
+            SettingsItem("toneCurve.point", String(localized: "Point Curve"), fields: [.pointCurve]),
         ]),
-        SettingsGroup(id: "colorMixer", name: "Color Mixer", items: [
-            SettingsItem("colorMixer.hue", "Hue", ColorBand.allCases.map(\.hueParameter)),
-            SettingsItem("colorMixer.saturation", "Saturation", ColorBand.allCases.map(\.saturationParameter)),
-            SettingsItem("colorMixer.luminance", "Luminance", ColorBand.allCases.map(\.luminanceParameter)),
-            SettingsItem("colorMixer.pointColor", "Point Color", fields: [.pointColor]),
-        ]),
-        SettingsGroup(id: "colorGrading", name: "Color Grading", items: [
+        SettingsGroup(id: "colorMixer", name: String(localized: "Color Mixer"), items: [
+            SettingsItem("colorMixer.hue", String(localized: "Hue"), ColorBand.allCases.map(\.hueParameter)),
             SettingsItem(
-                "colorGrading", "Color Grading",
+                "colorMixer.saturation",
+                String(localized: "Saturation"),
+                ColorBand.allCases.map(\.saturationParameter),
+            ),
+            SettingsItem(
+                "colorMixer.luminance",
+                String(localized: "Luminance"),
+                ColorBand.allCases.map(\.luminanceParameter),
+            ),
+            SettingsItem("colorMixer.pointColor", String(localized: "Point Color"), fields: [.pointColor]),
+        ]),
+        SettingsGroup(id: "colorGrading", name: String(localized: "Color Grading"), items: [
+            SettingsItem(
+                "colorGrading", String(localized: "Color Grading"),
                 GradingRange.allCases.flatMap { [$0.hueParameter, $0.saturationParameter, $0.luminanceParameter] }
                     + [.gradeBlending, .gradeBalance],
             ),
         ]),
-        SettingsGroup(id: "detail", name: "Detail", items: [
+        SettingsGroup(id: "detail", name: String(localized: "Detail"), items: [
             SettingsItem(
                 "detail.sharpening",
-                "Sharpening",
+                String(localized: "Sharpening"),
                 [.sharpenAmount, .sharpenRadius, .sharpenDetail, .sharpenMasking],
             ),
-            SettingsItem("detail.noise", "Noise Reduction", [
+            SettingsItem("detail.noise", String(localized: "Noise Reduction"), [
                 .noiseLuminance, .noiseLuminanceDetail, .noiseLuminanceContrast, .noiseColor, .noiseColorDetail,
                 .noiseColorSmoothness,
             ]),
         ]),
-        SettingsGroup(id: "lens", name: "Lens Corrections", items: [
+        SettingsGroup(id: "lens", name: String(localized: "Lens Corrections"), items: [
             SettingsItem(
                 "lens.profile",
-                "Profile Corrections",
+                String(localized: "Profile Corrections"),
                 [.lensProfile, .lensProfileDistortion, .lensProfileVignetting],
                 fields: [.lensProfile],
             ),
-            SettingsItem("lens.chromaticAberration", "Remove Chromatic Aberration", [.lensRemoveChromaticAberration]),
-            SettingsItem("lens.defringe", "Defringe", [
+            SettingsItem(
+                "lens.chromaticAberration",
+                String(localized: "Remove Chromatic Aberration"),
+                [.lensRemoveChromaticAberration],
+            ),
+            SettingsItem("lens.defringe", String(localized: "Defringe"), [
                 .defringePurpleAmount, .defringePurpleHueLow, .defringePurpleHueHigh, .defringeGreenAmount,
                 .defringeGreenHueLow, .defringeGreenHueHigh,
             ]),
             SettingsItem(
-                "lens.manual", "Manual Distortion and Vignetting",
+                "lens.manual", String(localized: "Manual Distortion and Vignetting"),
                 [.lensDistortion, .lensVignetting, .lensVignettingMidpoint], selectedByDefault: false,
             ),
         ]),
-        SettingsGroup(id: "transform", name: "Transform", items: [
-            SettingsItem("transform", "Upright and Transform", [
+        SettingsGroup(id: "transform", name: String(localized: "Transform"), items: [
+            SettingsItem("transform", String(localized: "Upright and Transform"), [
                 .transformVertical, .transformHorizontal, .transformRotate, .transformAspect, .transformScale,
                 .transformOffsetX, .transformOffsetY,
             ], selectedByDefault: false),
         ]),
-        SettingsGroup(id: "effects", name: "Effects", items: [
-            SettingsItem("effects.vignette", "Vignette", [
+        SettingsGroup(id: "effects", name: String(localized: "Effects"), items: [
+            SettingsItem("effects.vignette", String(localized: "Vignette"), [
                 .vignetteAmount, .vignetteMidpoint, .vignetteRoundness, .vignetteFeather, .vignetteHighlights,
             ]),
-            SettingsItem("effects.grain", "Grain", [.grainAmount, .grainSize, .grainRoughness, .grainColor]),
+            SettingsItem(
+                "effects.grain",
+                String(localized: "Grain"),
+                [.grainAmount, .grainSize, .grainRoughness, .grainColor],
+            ),
             SettingsItem(
                 "effects.glow",
-                "Halation and Bloom",
+                String(localized: "Halation and Bloom"),
                 [.halationAmount, .halationSize, .bloomAmount, .bloomSize],
             ),
-            SettingsItem("effects.leak", "Light Leak", [.leakAmount, .leakWarmth, .leakVariation]),
-            SettingsItem("effects.dust", "Dust and Scratches", [.dustAmount, .scratchAmount]),
-            SettingsItem("effects.frame", "Frame", [.frameStyle, .frameSize]),
-            SettingsItem("effects.camera", "Camera Recipe Settings", [
+            SettingsItem("effects.leak", String(localized: "Light Leak"), [.leakAmount, .leakWarmth, .leakVariation]),
+            SettingsItem("effects.dust", String(localized: "Dust and Scratches"), [.dustAmount, .scratchAmount]),
+            SettingsItem("effects.frame", String(localized: "Frame"), [.frameStyle, .frameSize]),
+            SettingsItem("effects.camera", String(localized: "Camera Recipe Settings"), [
                 .dynamicRange, .colorChrome, .colorChromeBlue, .wbShiftRed, .wbShiftBlue,
             ]),
         ]),
-        SettingsGroup(id: "calibration", name: "Calibration", items: [
-            SettingsItem("calibration", "Calibration", [
+        SettingsGroup(id: "calibration", name: String(localized: "Calibration"), items: [
+            SettingsItem("calibration", String(localized: "Calibration"), [
                 .calibrationShadowsTint, .calibrationRedHue, .calibrationRedSaturation, .calibrationGreenHue,
                 .calibrationGreenSaturation, .calibrationBlueHue, .calibrationBlueSaturation,
             ]),
-            SettingsItem("calibration.processVersion", "Process Version", fields: [.processVersion]),
+            SettingsItem("calibration.processVersion", String(localized: "Process Version"), fields: [.processVersion]),
         ]),
-        SettingsGroup(id: "border", name: "Border", items: [
+        SettingsGroup(id: "border", name: String(localized: "Border"), items: [
             // A border is chosen for where the photo goes, so syncing a look doesn't spread it.
-            SettingsItem("border", "Border", EditRecipe.borderParameters, selectedByDefault: false),
+            SettingsItem("border", String(localized: "Border"), EditRecipe.borderParameters, selectedByDefault: false),
         ]),
-        SettingsGroup(id: "remove", name: "Remove", items: [
-            SettingsItem("remove.spots", "Heal and Clone", fields: [.spots], selectedByDefault: false),
+        SettingsGroup(id: "remove", name: String(localized: "Remove"), items: [
+            SettingsItem(
+                "remove.spots",
+                String(localized: "Heal and Clone"),
+                fields: [.spots],
+                selectedByDefault: false,
+            ),
         ]),
-        SettingsGroup(id: "crop", name: "Crop", items: [
-            SettingsItem("crop.frame", "Crop and Straighten", [.cropAngle], fields: [.crop], selectedByDefault: false),
-            SettingsItem("crop.orientation", "Rotate and Flip", fields: [.orientation], selectedByDefault: false),
+        SettingsGroup(id: "crop", name: String(localized: "Crop"), items: [
+            SettingsItem(
+                "crop.frame",
+                String(localized: "Crop and Straighten"),
+                [.cropAngle],
+                fields: [.crop],
+                selectedByDefault: false,
+            ),
+            SettingsItem(
+                "crop.orientation",
+                String(localized: "Rotate and Flip"),
+                fields: [.orientation],
+                selectedByDefault: false,
+            ),
         ]),
     ]
 

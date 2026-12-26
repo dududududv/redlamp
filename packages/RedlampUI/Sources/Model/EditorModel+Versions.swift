@@ -14,7 +14,7 @@ public struct EditorVersion: Identifiable, Hashable, Sendable {
 /// time in place of the photo's own edit; saving writes them all, the one open as it is now.
 public extension EditorModel {
     /// What Develop calls the photo's own edit beside its versions.
-    nonisolated static let originalName = "Original"
+    nonisolated static let originalName = String(localized: "Original")
 
     /// The open photo's edit open, as its address: the file, and the version open, if one is.
     var openPhoto: PhotoAddress? {
@@ -46,7 +46,7 @@ public extension EditorModel {
         let source = openEditName
         guard let version = openSidecar.addVersion(of: openVersion) else { return }
         activity.record(.edit, "Created version “\(version.name)” of \(activity.alias(for: url)) from \(source)")
-        switchEdit(to: version.id, title: "Created from \(source)")
+        switchEdit(to: version.id, title: String(localized: "Created from \(String(describing: source))"))
     }
 
     /// Opens the photo's own edit (`version` nil) or one of its versions.
@@ -195,10 +195,12 @@ public extension EditorModel {
               let window = EditorWindowController.frontWindow
         else { return }
         let alert = NSAlert()
-        alert.messageText = "Remove “\(version.name)”?"
-        alert.informativeText = "Its edit, snapshots and history are removed. The photo and its other versions stay."
-        alert.addButton(withTitle: "Remove")
-        alert.addButton(withTitle: "Cancel")
+        alert.messageText = String(localized: "Remove “\(String(describing: version.name))”?")
+        alert
+            .informativeText =
+            String(localized: "Its edit, snapshots and history are removed. The photo and its other versions stay.")
+        alert.addButton(withTitle: String(localized: "Remove"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
         isModalDialogOpen = true
         alert.beginSheetModal(for: window) { [weak self] response in
             MainActor.assumeIsolated {

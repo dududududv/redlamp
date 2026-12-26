@@ -66,7 +66,7 @@ public extension EditorModel {
         activity.record(.error, message)
         guard let window = NSApp.keyWindow else { return }
         let alert = NSAlert()
-        alert.messageText = "The photos weren't put back"
+        alert.messageText = String(localized: "The photos weren't put back")
         alert.informativeText = message
         alert.beginSheetModal(for: window) { _ in }
     }
@@ -75,15 +75,21 @@ public extension EditorModel {
     private static func putBackFailure(_ error: any Error) -> String {
         switch error as? FileOperationError {
         case let .conflicts(conflicts):
-            "Nothing moved: " + conflicts.map(\.description).joined(separator: "; ") + "."
+            String(localized: "Nothing moved: ") + conflicts.map(\.description).joined(separator: "; ") + "."
         case .unfinished:
-            "Nothing moved: Redlamp is finishing the file operations a forced quit cut short. Try again in a moment."
+            String(
+                localized: "Nothing moved: Redlamp is finishing the file operations a forced quit cut short. Try again in a moment.",
+            )
         case let .failed(path, message):
-            "\(path) couldn't be moved (\(message)), so everything was put back as it was."
+            String(
+                localized: "\(String(describing: path)) couldn't be moved (\(String(describing: message))), so everything was put back as it was.",
+            )
         case let .stuck(_, path, message):
-            "\(path) couldn't be moved (\(message)). The next launch finishes or rolls back what was done."
+            String(
+                localized: "\(String(describing: path)) couldn't be moved (\(String(describing: message))). The next launch finishes or rolls back what was done.",
+            )
         default:
-            "Nothing moved: \(error)."
+            String(localized: "Nothing moved: \(String(describing: error)).")
         }
     }
 

@@ -9,15 +9,15 @@ public enum SwitchablePanel: String, Codable, Sendable, Hashable, CaseIterable, 
 
     public var name: String {
         switch self {
-        case .toneCurve: "Tone Curve"
-        case .colorMixer: "Color Mixer"
-        case .colorGrading: "Color Grading"
-        case .detail: "Detail"
-        case .lens: "Lens Corrections"
-        case .transform: "Transform"
-        case .effects: "Effects"
-        case .border: "Border"
-        case .calibration: "Calibration"
+        case .toneCurve: String(localized: "Tone Curve")
+        case .colorMixer: String(localized: "Color Mixer")
+        case .colorGrading: String(localized: "Color Grading")
+        case .detail: String(localized: "Detail")
+        case .lens: String(localized: "Lens Corrections")
+        case .transform: String(localized: "Transform")
+        case .effects: String(localized: "Effects")
+        case .border: String(localized: "Border")
+        case .calibration: String(localized: "Calibration")
         }
     }
 

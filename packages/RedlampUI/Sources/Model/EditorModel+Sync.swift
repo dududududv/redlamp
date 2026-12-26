@@ -29,14 +29,19 @@ public extension EditorModel {
     /// ⌥⇧⌘S: the same with the last choice, without the checklist.
     func syncSettings() {
         guard canSync else { return }
-        sync(recipe, copySelection, title: "Sync Settings")
+        sync(recipe, copySelection, title: String(localized: "Sync Settings"))
     }
 
     /// Update AI Masks on every selected photo.
     func updateAIMasksInSelection() async {
         if isMultiSelecting, settingsSync.progress == nil {
             saveNow()
-            settingsSync.run(.updateAIMasks, on: otherSelectedForAction, title: "Update AI Masks", done: written)
+            settingsSync.run(
+                .updateAIMasks,
+                on: otherSelectedForAction,
+                title: String(localized: "Update AI Masks"),
+                done: written,
+            )
         }
         await updateAIMasks()
     }
@@ -71,7 +76,7 @@ public extension EditorModel {
         let (current, undone, session) = (recipe, Set(history[(historyIndex + 1)...].map(\.id)), historySessionID)
         settingsSync.follow(
             current, undone: undone, session: session, on: otherSelectedForAction,
-            title: back ? "Undo Auto Sync" : "Redo Auto Sync", done: written,
+            title: back ? String(localized: "Undo Auto Sync") : String(localized: "Redo Auto Sync"), done: written,
         )
     }
 
@@ -157,7 +162,7 @@ extension EditorModel: SyncEditor {
             guard held == over else { return .left }
             openSidecar[edit: version]?.recipe = next
             let recorded = session ?? HistorySession(steps: [
-                HistoryStep(action: .open, title: "Opened", recipe: over),
+                HistoryStep(action: .open, title: String(localized: "Opened"), recipe: over),
                 HistoryStep(action: .paste, title: title, recipe: next),
             ], versionID: version)
             unsavedSessions.removeAll { $0.id == recorded.id }

@@ -11,24 +11,35 @@ import RedlampLibrary
     public static func lines(_ summary: SourceSummary, unreadable: Int = 0) -> [String] {
         var lines = [count(summary.photos, "photo") + (summary.picks > 0 ? ", " + count(summary.picks, "pick") : "")]
         if unreadable > 0 {
-            lines.append(count(unreadable, "file") + " can't be read")
+            lines.append(count(unreadable, "file") + String(localized: " can't be read"))
         }
         if let first = summary.firstDay.flatMap(day), let last = summary.lastDay.flatMap(day) {
             lines.append(
-                (summary.days == 1 ? "Taken on \(first)" : "Taken over \(summary.days) days, from \(first) to \(last)")
-                    + (summary.undated > 0 ? "; " + count(summary.undated, "photo") + " without a capture time" : ""),
+                (summary
+                    .days == 1 ? String(localized: "Taken on \(String(describing: first))") :
+                    String(
+                        localized: "Taken over \(String(describing: summary.days)) days, from \(String(describing: first)) to \(String(describing: last))",
+                    ))
+                    +
+                    (summary
+                        .undated > 0 ? "; " + count(summary.undated, "photo") +
+                        String(localized: " without a capture time") : ""),
             )
         } else if summary.photos > 0 {
-            lines.append("No capture times")
+            lines.append(String(localized: "No capture times"))
         }
-        for (title, values, none) in [("Cameras", summary.cameras, "no camera"), ("Lenses", summary.lenses, "no lens")]
+        for (title, values, none) in [
+            (String(localized: "Cameras"), summary.cameras, String(localized: "no camera")),
+            (String(localized: "Lenses"), summary.lenses, String(localized: "no lens")),
+        ]
             where !values.isEmpty {
             let shown = values.prefix(named).map { "\($0.name ?? none) (\($0.count.formatted()))" }
-            let more = values.count > named ? ", and \(values.count - named) more" : ""
+            let more = values
+                .count > named ? String(localized: ", and \(String(describing: values.count - named)) more") : ""
             lines.append("\(title): " + shown.joined(separator: ", ") + more)
         }
         let settings = [
-            summary.iso.map { "ISO " + range($0) { String(Int($0)) } },
+            summary.iso.map { String(localized: "ISO ") + range($0) { String(Int($0)) } },
             summary.shutter.map { range($0, shutter) },
             summary.aperture.map { range($0) { "f/" + number($0) } },
         ].compactMap(\.self)
@@ -36,10 +47,15 @@ import RedlampLibrary
             lines.append(settings.joined(separator: " · "))
         }
         let stacks = [
-            (Stack.Kind.pair, "raw and JPEG pair"), (.burst, "burst"), (.manual, "manual stack"),
+            (Stack.Kind.pair, String(localized: "raw and JPEG pair")), (.burst, "burst"), (
+                .manual,
+                String(localized: "manual stack"),
+            ),
             (.focus, "focus-stack suggestion"),
         ].compactMap { kind, name in summary.stacks[kind].map { count($0, name) } }
-        lines.append(stacks.isEmpty ? "No pairs or stacks" : "Stacks: " + stacks.joined(separator: ", "))
+        lines
+            .append(stacks.isEmpty ? String(localized: "No pairs or stacks") : String(localized: "Stacks: ") + stacks
+                .joined(separator: ", "))
         return lines
     }
 
@@ -72,11 +88,14 @@ import RedlampLibrary
 
     private static func range(_ range: ClosedRange<Double>, _ text: (Double) -> String) -> String {
         range.lowerBound == range.upperBound ? text(range.lowerBound)
-            : "\(text(range.lowerBound)) to \(text(range.upperBound))"
+            :
+            String(
+                localized: "\(String(describing: text(range.lowerBound))) to \(String(describing: text(range.upperBound)))",
+            )
     }
 
     private static func count(_ value: Int, _ noun: String) -> String {
-        "\(value.formatted()) \(noun)\(value == 1 ? "" : "s")"
+        ProgressText.count(value, noun)
     }
 }
 
@@ -106,7 +125,7 @@ import RedlampLibrary
         let heading = NSTextField(labelWithString: title)
         heading.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
         heading.setAccessibilityIdentifier("summary.title")
-        let counting = NSTextField(labelWithString: "Counting…")
+        let counting = NSTextField(labelWithString: String(localized: "Counting…"))
         counting.textColor = .secondaryLabelColor
         let stack = NSStackView(views: [heading, counting])
         stack.orientation = .vertical
@@ -128,7 +147,9 @@ import RedlampLibrary
             guard current === popover else { return }
             stack.removeArrangedSubview(counting)
             counting.removeFromSuperview()
-            let lines = found.map { SourceSummaryText.lines($0, unreadable: unreadable) } ?? ["The library isn't open"]
+            let lines = found
+                .map { SourceSummaryText.lines($0, unreadable: unreadable) } ??
+                [String(localized: "The library isn't open")]
             for (place, line) in lines.enumerated() {
                 let label = NSTextField(wrappingLabelWithString: line)
                 label.preferredMaxLayoutWidth = width

@@ -14,28 +14,28 @@ struct ModelsSettings: View {
         Form {
             Section {
                 if models.isEmpty {
-                    Text("No downloadable models.").foregroundStyle(.secondary)
+                    Text(String(localized: "No downloadable models.")).foregroundStyle(.secondary)
                 }
                 ForEach(models) { model in
                     row(model)
                 }
             } footer: {
-                Text("""
+                Text(String(localized: """
                 Subject, Background and People masks use models built into macOS. Sky is estimated from the \
                 photo's colours until Segment Anything 2.1 and Depth Anything 3 are here, which find the sky that \
                 branches, wires and buildings cut off. Others are downloaded only when you first use them. Every \
                 model runs on this Mac: photos are never uploaded.
-                """)
+                """))
                 .formFooter()
             }
             Section {
-                Toggle("Offer models awaiting licence review", isOn: $evaluationModels)
+                Toggle(String(localized: "Offer models awaiting licence review"), isOn: $evaluationModels)
                     .onChange(of: evaluationModels) { Task { await refresh() } }
             } footer: {
-                Text("""
+                Text(String(localized: """
                 For evaluation: models whose training data's terms are still being reviewed. Masks made \
                 with them are kept in your edits either way.
-                """)
+                """))
                 .formFooter()
             }
             if let failure {
@@ -57,20 +57,28 @@ struct ModelsSettings: View {
                 Text(model.purpose).font(.caption).foregroundStyle(.secondary)
                 if let licence = model.licence {
                     HStack(spacing: 4) {
-                        Text("Licence: \(licence)")
+                        Text(String(localized: "Licence: \(String(describing: licence))"))
                         if let url = model.licenceURL {
-                            Link("Read it", destination: url)
+                            Link(String(localized: "Read it"), destination: url)
                         }
                     }
                     .font(.caption).foregroundStyle(.secondary)
                 }
                 if !model.trainingData.isEmpty {
-                    Text("Trained on \(model.trainingData.joined(separator: "; ")).")
-                        .font(.caption).foregroundStyle(.secondary)
+                    Text(
+                        String(
+                            localized: "Trained on \(String(describing: model.trainingData.joined(separator: "; "))).",
+                        ),
+                    )
+                    .font(.caption).foregroundStyle(.secondary)
                 }
                 if !model.isCleared {
-                    Text("Awaiting licence review (\(model.decision ?? "pending")).")
-                        .font(.caption).foregroundStyle(.orange)
+                    Text(
+                        String(
+                            localized: "Awaiting licence review (\(String(describing: model.decision ?? String(localized: "pending")))).",
+                        ),
+                    )
+                    .font(.caption).foregroundStyle(.orange)
                 }
                 if let note = model.memoryNote, model.state != .ready {
                     Text(note).font(.caption).foregroundStyle(.secondary)
@@ -85,15 +93,17 @@ struct ModelsSettings: View {
             } else {
                 switch model.state {
                 case .ready:
-                    Button("Remove") { Task { await remove(model) } }
+                    Button(String(localized: "Remove")) { Task { await remove(model) } }
                 case .downloading:
                     ProgressView().controlSize(.small)
                 case .notDownloaded where !model.isPublished:
-                    Text("Not published").foregroundStyle(.secondary)
+                    Text(String(localized: "Not published")).foregroundStyle(.secondary)
                 case .notDownloaded where !model.fitsThisMac:
-                    Text("Not for this Mac").foregroundStyle(.secondary)
+                    Text(String(localized: "Not for this Mac")).foregroundStyle(.secondary)
                 case .notDownloaded:
-                    Button("Download \(model.formattedSize)") { Task { await download(model) } }
+                    Button(String(localized: "Download \(String(describing: model.formattedSize))")) {
+                        Task { await download(model) }
+                    }
                 }
             }
         }
@@ -112,7 +122,10 @@ struct ModelsSettings: View {
                 Task { @MainActor in progress[model.id] = fraction }
             }
         } catch {
-            failure = "\(model.name) couldn't be downloaded: \(error)"
+            failure =
+                String(
+                    localized: "\(String(describing: model.name)) couldn't be downloaded: \(String(describing: error))",
+                )
         }
         await refresh()
     }
@@ -122,7 +135,8 @@ struct ModelsSettings: View {
         do {
             try await engine.removeModel(model.id)
         } catch {
-            failure = "\(model.name) couldn't be removed: \(error)"
+            failure =
+                String(localized: "\(String(describing: model.name)) couldn't be removed: \(String(describing: error))")
         }
         await refresh()
     }

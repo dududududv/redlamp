@@ -69,7 +69,7 @@ public extension EditorModel {
         let target = pointColorTarget
         let next = Self.changingSwatches(of: target, in: recipe) { $0.removeAll { $0.id == id } }
         guard next != recipe else { return }
-        commit(next, target.action, "Delete Point Color Swatch")
+        commit(next, target.action, String(localized: "Delete Point Color Swatch"))
     }
 
     /// Leaving the Color Mixer's Point Color mode, or the Masking tool, ends Point Color's eyedropper
@@ -149,9 +149,9 @@ extension EditorModel {
         let spec = parameter.spec
         let target = pointColorTarget
         let swatch = selectedPointColorSwatch?.id
-        var name = "Point Color \(spec.label)"
+        var name = String(localized: "Point Color \(String(describing: spec.label))")
         if case let .mask(id) = target {
-            name = "\(recipe.mask(id)?.name ?? "Mask") \(name)"
+            name = "\(recipe.mask(id)?.name ?? String(localized: "Mask")) \(name)"
         }
         recordHistory(target.action, name, from: previous) { recipe in
             spec
@@ -170,14 +170,14 @@ extension EditorModel {
             let swatch = PointColorSwatch(color: color, picked: picked)
             let next = Self.changingSwatches(of: target, in: recipe) { $0.append(swatch) }
             selectedPointColorSwatchID = swatch.id
-            commit(next, target.action, "Add Point Color Swatch")
+            commit(next, target.action, String(localized: "Add Point Color Swatch"))
         } else if let id = (swatches.first { $0.id == selectedPointColorSwatchID } ?? swatches.last)?.id {
             let next = Self.changingSwatches(of: target, in: recipe) { swatches in
                 guard let index = swatches.firstIndex(where: { $0.id == id }) else { return }
                 swatches[index].color = color
                 swatches[index].picked = picked
             }
-            commit(next, target.action, "Pick Point Color")
+            commit(next, target.action, String(localized: "Pick Point Color"))
         }
     }
 

@@ -8,9 +8,9 @@ public enum FilterSection: String, CaseIterable, Sendable, Codable {
 
     public var title: String {
         switch self {
-        case .text: "Text"
-        case .attribute: "Attribute"
-        case .metadata: "Metadata"
+        case .text: String(localized: "Text")
+        case .attribute: String(localized: "Attribute")
+        case .metadata: String(localized: "Metadata")
         }
     }
 }
@@ -76,13 +76,13 @@ public enum LibrarySortField: String, CaseIterable, Sendable, Codable {
 
     public var title: String {
         switch self {
-        case .folder: "Folder Order"
-        case .captured: "Capture Time"
-        case .name: "File Name"
-        case .rating: "Rating"
-        case .edited: "Edit Time"
-        case .modified: "Modified Date"
-        case .size: "File Size"
+        case .folder: String(localized: "Folder Order")
+        case .captured: String(localized: "Capture Time")
+        case .name: String(localized: "File Name")
+        case .rating: String(localized: "Rating")
+        case .edited: String(localized: "Edit Time")
+        case .modified: String(localized: "Modified Date")
+        case .size: String(localized: "File Size")
         }
     }
 
@@ -157,17 +157,17 @@ public struct FilterPreset: Sendable, Hashable, Codable, Identifiable {
 
     /// Redlamp's own, after Lightroom Classic's defaults.
     public static let builtIn: [FilterPreset] = [
-        ("Filters Off", LibraryFilter(isEnabled: false, sections: [])),
-        ("Default Columns", LibraryFilter(sections: [.metadata])),
-        ("Flagged", LibraryFilter(text: "flag:pick", sections: [.attribute])),
-        ("Rated", LibraryFilter(text: "rating>=1", sections: [.attribute])),
-        ("Unrated", LibraryFilter(text: "rating:0", sections: [.attribute])),
-        ("Rejected", LibraryFilter(text: "flag:reject", sections: [.attribute])),
-        ("Edited", LibraryFilter(text: "edited:yes", sections: [.attribute])),
-        ("Raw Files", LibraryFilter(text: "ext:raw", sections: [.attribute])),
-        ("Offline", LibraryFilter(text: "offline:yes", sections: [.attribute])),
+        (String(localized: "Filters Off"), LibraryFilter(isEnabled: false, sections: [])),
+        (String(localized: "Default Columns"), LibraryFilter(sections: [.metadata])),
+        (String(localized: "Flagged"), LibraryFilter(text: "flag:pick", sections: [.attribute])),
+        (String(localized: "Rated"), LibraryFilter(text: "rating>=1", sections: [.attribute])),
+        (String(localized: "Unrated"), LibraryFilter(text: "rating:0", sections: [.attribute])),
+        (String(localized: "Rejected"), LibraryFilter(text: "flag:reject", sections: [.attribute])),
+        (String(localized: "Edited"), LibraryFilter(text: "edited:yes", sections: [.attribute])),
+        (String(localized: "Raw Files"), LibraryFilter(text: "ext:raw", sections: [.attribute])),
+        (String(localized: "Offline"), LibraryFilter(text: "offline:yes", sections: [.attribute])),
         (
-            "Location Columns",
+            String(localized: "Location Columns"),
             LibraryFilter(sections: [.metadata], columns: [.folder, .date, .keyword, .camera]),
         ),
     ].map { FilterPreset(name: $0.0, filter: $0.1, isBuiltIn: true) }

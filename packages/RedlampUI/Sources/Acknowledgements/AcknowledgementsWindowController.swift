@@ -26,7 +26,9 @@ public final class AcknowledgementsModel {
         self.bundle = bundle
         let info = bundle.infoDictionary ?? [:]
         let short = info["CFBundleShortVersionString"] as? String ?? "–"
-        version = (info["CFBundleVersion"] as? String).map { "Version \(short) (\($0))" } ?? "Version \(short)"
+        version = (info["CFBundleVersion"] as? String)
+            .map { String(localized: "Version \(String(describing: short)) (\(String(describing: $0)))") } ??
+            String(localized: "Version \(String(describing: short))")
         source = Acknowledgements.source(commit: info["RedlampCommit"] as? String)
     }
 }
@@ -35,8 +37,8 @@ public final class AcknowledgementsModel {
 /// components and models it's made with and their licences, and the trademark notices.
 @MainActor
 public final class AcknowledgementsWindowController: NSWindowController, NSWindowDelegate {
-    public nonisolated static let title = "Acknowledgements"
-    public nonisolated static let menuTitle = "Acknowledgements…"
+    public nonisolated static let title = String(localized: "Acknowledgements")
+    public nonisolated static let menuTitle = String(localized: "Acknowledgements…")
     private static var current: AcknowledgementsWindowController?
 
     public let model: AcknowledgementsModel

@@ -124,9 +124,11 @@ public enum LightroomPresetError: Error, Equatable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case .notAPreset: "This isn't a Lightroom develop preset"
+        case .notAPreset: String(localized: "This isn't a Lightroom develop preset")
         case let .unsupportedProcessVersion(version):
-            "Lightroom process version \(version) predates Process 2012, whose sliders Redlamp maps"
+            String(
+                localized: "Lightroom process version \(String(describing: version)) predates Process 2012, whose sliders Redlamp maps",
+            )
         }
     }
 }

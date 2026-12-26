@@ -25,7 +25,11 @@ final class SmartCollectionSheet: NSObject, NSTextFieldDelegate {
     private var counting: Task<Void, Never>?
     private var reading: Task<Void, Never>?
 
-    private static let matches: [(QueryRules.Match, String)] = [(.all, "all"), (.any, "any"), (.none, "none")]
+    private static let matches: [(QueryRules.Match, String)] = [
+        (.all, String(localized: "all")),
+        (.any, String(localized: "any")),
+        (.none, String(localized: "none")),
+    ]
     /// The rules are made again from the text, and counted, once typing pauses this long: making them again at
     /// every key holds the main thread.
     private static let typingPause = Duration.milliseconds(150)
@@ -53,7 +57,11 @@ final class SmartCollectionSheet: NSObject, NSTextFieldDelegate {
         self.model = model
         self.editing = editing
         self.rules = rules
-        sheet = PanelSheet(title: editing == nil ? "New Smart Collection" : "Edit Smart Collection", model: model)
+        sheet = PanelSheet(
+            title: editing == nil ? String(localized: "New Smart Collection") :
+                String(localized: "Edit Smart Collection"),
+            model: model,
+        )
         self.name = CollectionSheets.nameField(name)
         inside = CollectionSheets.setPopUp(model.librarySources, selecting: set)
         super.init()
@@ -70,16 +78,17 @@ final class SmartCollectionSheet: NSObject, NSTextFieldDelegate {
             rulesChanged()
         }
         let matching = NSStackView(views: [
-            NSTextField(labelWithString: "Photos matching"), match, NSTextField(labelWithString: "of these rules:"),
+            NSTextField(labelWithString: String(localized: "Photos matching")), match,
+            NSTextField(labelWithString: String(localized: "of these rules:")),
         ])
         rows.orientation = .vertical
         rows.alignment = .width
         rows.spacing = 6
         rows.widthAnchor.constraint(equalToConstant: Self.rulesWidth).isActive = true
-        let addRule = NSButton(title: "Add Rule", target: nil, action: nil)
+        let addRule = NSButton(title: String(localized: "Add Rule"), target: nil, action: nil)
         addRule.setAccessibilityIdentifier("smart.addRule")
         addRule.onAction { [weak self] _ in self?.insert(.rule(SmartRules.Rule()), after: []) }
-        let addGroup = NSButton(title: "Add Group", target: nil, action: nil)
+        let addGroup = NSButton(title: String(localized: "Add Group"), target: nil, action: nil)
         addGroup.setAccessibilityIdentifier("smart.addGroup")
         addGroup.onAction { [weak self] _ in
             self?.insert(.group(SmartRules(match: .any, rows: [.rule(SmartRules.Rule())])), after: [])
@@ -91,17 +100,20 @@ final class SmartCollectionSheet: NSObject, NSTextFieldDelegate {
         text.widthAnchor.constraint(equalToConstant: Self.rulesWidth).isActive = true
         count.textColor = .secondaryLabelColor
         count.setAccessibilityIdentifier("smart.count")
-        sheet.add("Name:", name)
-        sheet.add("Inside:", inside.button)
+        sheet.add(String(localized: "Name:"), name)
+        sheet.add(String(localized: "Inside:"), inside.button)
         sheet.add(nil, matching)
         sheet.add(nil, rows)
         sheet.add(nil, NSStackView(views: [addRule, addGroup]))
-        sheet.add("As text:", text)
+        sheet.add(String(localized: "As text:"), text)
         sheet.add(nil, count)
         sheet.add(nil, problem)
         showRules()
         rulesChanged()
-        return sheet.begin(button: editing == nil ? "Create" : "Save", first: name) { [self] in save() }
+        return sheet.begin(
+            button: editing == nil ? String(localized: "Create") : String(localized: "Save"),
+            first: name,
+        ) { [self] in save() }
     }
 
     // MARK: - The rules
@@ -176,7 +188,7 @@ final class SmartCollectionSheet: NSObject, NSTextFieldDelegate {
             rules[path] = .group(group)
             rulesChanged()
         }
-        let inside = NSButton(title: "Add Rule Inside", target: nil, action: nil)
+        let inside = NSButton(title: String(localized: "Add Rule Inside"), target: nil, action: nil)
         inside.setAccessibilityIdentifier(identifier + ".addInside")
         inside.onAction { [weak self] _ in
             guard let self, case let .group(group)? = rules[path] else { return }
@@ -186,7 +198,7 @@ final class SmartCollectionSheet: NSObject, NSTextFieldDelegate {
         room.setContentHuggingPriority(.init(1), for: .horizontal)
         return line(
             path,
-            [match, NSTextField(labelWithString: "of these:"), inside, room] + buttons(
+            [match, NSTextField(labelWithString: String(localized: "of these:")), inside, room] + buttons(
                 at: path,
                 identifier: identifier,
             ),
@@ -195,14 +207,22 @@ final class SmartCollectionSheet: NSObject, NSTextFieldDelegate {
 
     /// A row's − and +, round as the Mac's rule editors have them: the row taken away, and a rule put after it.
     private func buttons(at path: [Int], identifier: String) -> [NSView] {
-        let remove = Self.roundButton(NSImage.removeTemplateName, "Remove This Rule", identifier + ".remove")
+        let remove = Self.roundButton(
+            NSImage.removeTemplateName,
+            String(localized: "Remove This Rule"),
+            identifier + ".remove",
+        )
         remove.onAction { [weak self] _ in
             guard let self else { return }
             rules[path] = nil
             showRules()
             rulesChanged()
         }
-        let add = Self.roundButton(NSImage.addTemplateName, "Add a Rule After This One", identifier + ".add")
+        let add = Self.roundButton(
+            NSImage.addTemplateName,
+            String(localized: "Add a Rule After This One"),
+            identifier + ".add",
+        )
         add.onAction { [weak self] _ in self?.insert(.rule(SmartRules.Rule()), after: path) }
         return [remove, add]
     }
@@ -242,7 +262,8 @@ final class SmartCollectionSheet: NSObject, NSTextFieldDelegate {
         case .filter(.rating): "3"
         case .filter(.flag): "pick"
         case .filter(.label): "red"
-        case .filter(.marked), .filter(.edited), .filter(.missing), .filter(.offline), .filter(.unreadable): "yes"
+        case .filter(.marked), .filter(.edited), .filter(.missing), .filter(.offline),
+             .filter(.unreadable): String(localized: "yes")
         case .filter(.date): "2024-06..2024-08"
         case .filter(.iso): "800"
         case .filter(.aperture): "1.4..2.8"
@@ -262,7 +283,7 @@ final class SmartCollectionSheet: NSObject, NSTextFieldDelegate {
             if text.currentEditor() == nil {
                 text.stringValue = written
             }
-            problem.stringValue = rules.rows.isEmpty ? "Add a rule." : ""
+            problem.stringValue = rules.rows.isEmpty ? String(localized: "Add a rule.") : ""
             let query = try LibraryQuery(rules.queryRules())
             countPhotos(query)
         } catch {
@@ -316,9 +337,9 @@ final class SmartCollectionSheet: NSObject, NSTextFieldDelegate {
     /// "No photos match these rules", "1 photo matches these rules", "1,204 photos match these rules".
     static func matching(_ count: Int) -> String {
         switch count {
-        case 0: "No photos match these rules"
-        case 1: "1 photo matches these rules"
-        default: "\(count.formatted()) photos match these rules"
+        case 0: String(localized: "No photos match these rules")
+        case 1: String(localized: "1 photo matches these rules")
+        default: String(localized: "\(String(describing: count.formatted())) photos match these rules")
         }
     }
 
@@ -341,7 +362,7 @@ final class SmartCollectionSheet: NSObject, NSTextFieldDelegate {
             return false
         }
         guard !rules.rows.isEmpty else {
-            problem.stringValue = "Add a rule."
+            problem.stringValue = String(localized: "Add a rule.")
             return false
         }
         let query: String

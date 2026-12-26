@@ -173,7 +173,7 @@ private struct PaletteList: View {
         }
         .modifier(FloatingPane(opacity: PaletteMetrics.paneOpacity(panelOpacity)))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Command palette")
+        .accessibilityLabel(String(localized: "Command palette"))
     }
 
     private var fieldSymbol: String {
@@ -185,13 +185,13 @@ private struct PaletteList: View {
 
     private var placeholder: String {
         if let page = palette.page {
-            return "Search \(page.title)…"
+            return String(localized: "Search \(String(describing: page.title))…")
         }
         if palette.scope == .sliders {
-            return "Find a slider (for example “haze”)"
+            return String(localized: "Find a slider (for example “haze”)")
         }
-        return palette.editor.library.service == nil ? "Search commands, sliders and looks…"
-            : "Search commands, sliders, looks and the library…"
+        return palette.editor.library.service == nil ? String(localized: "Search commands, sliders and looks…")
+            : String(localized: "Search commands, sliders, looks and the library…")
     }
 }
 
@@ -262,9 +262,14 @@ extension CommandPaletteModel {
     var nothingFound: String {
         switch (text.isEmpty, editor.library.libraryWaiting) {
         case let (true, waiting?): "\(waiting)…"
-        case let (false, waiting?): "No matches for “\(text)” yet. \(waiting)…"
-        case (true, nil): "Nothing here yet."
-        case (false, nil): library.isSearching ? "Searching the library…" : "No matches for “\(text)”."
+        case let (
+            false,
+            waiting?,
+        ): String(localized: "No matches for “\(String(describing: text))” yet. \(String(describing: waiting))…")
+        case (true, nil): String(localized: "Nothing here yet.")
+        case (false, nil): library
+            .isSearching ? String(localized: "Searching the library…") :
+            String(localized: "No matches for “\(String(describing: text))”.")
         }
     }
 }

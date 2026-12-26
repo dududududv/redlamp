@@ -127,12 +127,21 @@ public enum LightroomCatalogError: Error, Sendable, Hashable, CustomStringConver
 
     public var description: String {
         switch self {
-        case let .noSuchFile(path): "there's no catalog at \(path)"
+        case let .noSuchFile(path): String(localized: "there's no catalog at \(String(describing: path))")
         case let .openInLightroom(path):
-            "Lightroom Classic has \((path as NSString).lastPathComponent) open: quit Lightroom, or choose a copy of "
-                + "the catalog"
-        case let .notACatalog(path): "\((path as NSString).lastPathComponent) isn't a Lightroom Classic catalog"
-        case let .unreadable(path, why): "\((path as NSString).lastPathComponent) can't be read: \(why)"
+            String(
+                localized: "Lightroom Classic has \(String(describing: (path as NSString).lastPathComponent)) open: quit Lightroom, or choose a copy of ",
+            )
+                + String(localized: "the catalog")
+        case let .notACatalog(path): String(
+                localized: "\(String(describing: (path as NSString).lastPathComponent)) isn't a Lightroom Classic catalog",
+            )
+        case let .unreadable(
+            path,
+            why,
+        ): String(
+                localized: "\(String(describing: (path as NSString).lastPathComponent)) can't be read: \(String(describing: why))",
+            )
         }
     }
 }

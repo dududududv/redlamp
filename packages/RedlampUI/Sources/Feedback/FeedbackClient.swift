@@ -35,9 +35,16 @@ public enum FeedbackError: LocalizedError, Equatable {
 
     public var errorDescription: String? {
         switch self {
-        case let .relay(status, message): "The report couldn't be filed (\(status)): \(message)"
-        case .unreadableReply: "The report was sent, but the reply couldn't be read."
-        case let .unreachable(reason): "Redlamp couldn't reach redlamp.app: \(reason)"
+        case let .relay(
+            status,
+            message,
+        ): String(
+                localized: "The report couldn't be filed (\(String(describing: status))): \(String(describing: message))",
+            )
+        case .unreadableReply: String(localized: "The report was sent, but the reply couldn't be read.")
+        case let .unreachable(reason): String(
+                localized: "Redlamp couldn't reach redlamp.app: \(String(describing: reason))",
+            )
         }
     }
 }

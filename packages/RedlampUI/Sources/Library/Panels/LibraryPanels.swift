@@ -64,10 +64,10 @@ public final class LibraryPanels {
 
         public var title: String {
             switch self {
-            case .photo: "Photo"
-            case .keywording: "Keywording"
-            case .keywordList: "Keyword List"
-            case .metadata: "Metadata"
+            case .photo: String(localized: "Photo")
+            case .keywording: String(localized: "Keywording")
+            case .keywordList: String(localized: "Keyword List")
+            case .metadata: String(localized: "Metadata")
             }
         }
 

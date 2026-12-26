@@ -14,8 +14,16 @@ struct CameraBenchView: View {
         Group {
             switch model.phase {
             case .start: start
-            case let .reading(done, total): working("Reading \(done) of \(total) files…", done, total)
-            case let .testing(done, total): working("Testing \(done) of \(total) photos…", done, total)
+            case let .reading(done, total): working(
+                    String(localized: "Reading \(String(describing: done)) of \(String(describing: total)) files…"),
+                    done,
+                    total,
+                )
+            case let .testing(done, total): working(
+                    String(localized: "Testing \(String(describing: done)) of \(String(describing: total)) photos…"),
+                    done,
+                    total,
+                )
             case .results: results
             }
         }
@@ -27,28 +35,36 @@ struct CameraBenchView: View {
 
     private var start: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Test Your Camera").font(.title.weight(.semibold))
-            Text("""
+            Text(String(localized: "Test Your Camera")).font(.title.weight(.semibold))
+            Text(String(localized: """
             The bench checks how Redlamp opens your camera's raw files, and compares Redlamp's rendering of each \
             with the JPEG your camera saved inside it. It picks up to eight photos for each camera and raw mode it finds.
-            """)
+            """))
             .fixedSize(horizontal: false, vertical: true)
             Text(
-                "Your photos stay on this Mac. Only measurements are sent, and only when you choose to, after you've seen exactly what they are.",
+                String(
+                    localized: "Your photos stay on this Mac. Only measurements are sent, and only when you choose to, after you've seen exactly what they are.",
+                ),
             )
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 6) {
-                Text("Photos that help most").font(.headline)
+                Text(String(localized: "Photos that help most")).font(.headline)
                 ForEach(BenchCondition.allCases, id: \.self) { Text("• \($0.title)").foregroundStyle(.secondary) }
-                Text("• Each raw mode your camera offers, such as compressed, uncompressed or a crop mode")
-                    .foregroundStyle(.secondary)
+                Text(
+                    String(
+                        localized: "• Each raw mode your camera offers, such as compressed, uncompressed or a crop mode",
+                    ),
+                )
+                .foregroundStyle(.secondary)
             }
             HStack(spacing: 12) {
-                Button("Choose Photos or a Folder…", action: choose)
+                Button(String(localized: "Choose Photos or a Folder…"), action: choose)
                     .keyboardShortcut(.defaultAction)
                 if let folder = model.currentFolder() {
-                    Button("Use \(folder.lastPathComponent)") { model.test([folder]) }
+                    Button(String(localized: "Use \(String(describing: folder.lastPathComponent))")) {
+                        model.test([folder])
+                    }
                 }
             }
             if case let .failed(message) = model.sending {
@@ -66,7 +82,7 @@ struct CameraBenchView: View {
             Text(title)
             ProgressView(value: Double(done), total: Double(max(total, 1)))
                 .frame(width: 320)
-            Button("Cancel") { model.cancel() }
+            Button(String(localized: "Cancel")) { model.cancel() }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -82,8 +98,13 @@ struct CameraBenchView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(mode.mode.camera)
                             Text(mode.mode.label).font(.caption).foregroundStyle(.secondary)
-                            Text("\(mode.photos.count) of \(mode.candidates) tested").font(.caption)
-                                .foregroundStyle(.tertiary)
+                            Text(
+                                String(
+                                    localized: "\(String(describing: mode.photos.count)) of \(String(describing: mode.candidates)) tested",
+                                ),
+                            )
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
                         }
                     }
                     .tag(mode.id)
@@ -95,7 +116,7 @@ struct CameraBenchView: View {
                     ScrollView { detail(mode).padding(20) }
                         .overlayScrollers()
                 } else {
-                    Text("No raw files found.").frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Text(String(localized: "No raw files found.")).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
             Divider()
@@ -128,14 +149,14 @@ struct CameraBenchView: View {
 
     private func pairs(_ mode: CameraBenchModel.Mode) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Redlamp's rendering, left, and your camera's JPEG").font(.headline)
+            Text(String(localized: "Redlamp's rendering, left, and your camera's JPEG")).font(.headline)
             ScrollView(.horizontal) {
                 HStack(spacing: 16) {
                     ForEach(mode.photos) { photo in
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 4) {
-                                pairImage(photo.ours, missing: "Not rendered")
-                                pairImage(photo.theirs, missing: "No JPEG in the file")
+                                pairImage(photo.ours, missing: String(localized: "Not rendered"))
+                                pairImage(photo.theirs, missing: String(localized: "No JPEG in the file"))
                             }
                             HStack(spacing: 6) {
                                 VerdictIcon(verdict: photo.result.verdict)
@@ -162,28 +183,29 @@ struct CameraBenchView: View {
 
     private func question(_ mode: CameraBenchModel.Mode) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Apart from your camera's picture style, do these look like the same photos?").font(.headline)
+            Text(String(localized: "Apart from your camera's picture style, do these look like the same photos?"))
+                .font(.headline)
             Picker("", selection: Binding(
                 get: { model.answers[mode.id] },
                 set: { model.answers[mode.id] = $0 },
             )) {
-                Text("Choose an answer").tag(CameraBenchAnswer.Choice?.none)
+                Text(String(localized: "Choose an answer")).tag(CameraBenchAnswer.Choice?.none)
                 ForEach(CameraBenchAnswer.Choice.allCases, id: \.self) { choice in
                     Text(choice.title).tag(CameraBenchAnswer.Choice?.some(choice))
                 }
             }
             .labelsHidden()
             .fixedSize()
-            TextField("Anything to add (optional)", text: Binding(
+            TextField(String(localized: "Anything to add (optional)"), text: Binding(
                 get: { model.notes[mode.id] ?? "" },
                 set: { model.notes[mode.id] = $0 },
             ), axis: .vertical)
                 .lineLimit(2 ... 4)
                 .frame(maxWidth: 480)
             if let report = model.problemReport(mode), let onReportProblem = model.onReportProblem {
-                Button("Report This Problem…") { onReportProblem(report) }
+                Button(String(localized: "Report This Problem…")) { onReportProblem(report) }
             } else if let url = model.problemURL(mode) {
-                Button("Report This Problem…") { openURL(url) }
+                Button(String(localized: "Report This Problem…")) { openURL(url) }
             }
         }
     }
@@ -193,24 +215,29 @@ struct CameraBenchView: View {
         let needed = model.stillNeeded(mode)
         VStack(alignment: .leading, spacing: 6) {
             if !needed.isEmpty {
-                Text("This camera still needs").font(.headline)
+                Text(String(localized: "This camera still needs")).font(.headline)
                 ForEach(needed, id: \.self) { Text("• \($0.title)").foregroundStyle(.secondary) }
             }
             if !model.isVerified(mode) {
                 Text(
-                    "Redlamp's tests have no sample of this camera yet. If you're willing to give one photo to the public domain, raw.pixls.us collects them, and it can join the tests.",
+                    String(
+                        localized: "Redlamp's tests have no sample of this camera yet. If you're willing to give one photo to the public domain, raw.pixls.us collects them, and it can join the tests.",
+                    ),
                 )
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-                Link("Give a sample on raw.pixls.us", destination: URL(string: "https://raw.pixls.us")!)
+                Link(
+                    String(localized: "Give a sample on raw.pixls.us"),
+                    destination: URL(string: "https://raw.pixls.us")!,
+                )
             }
         }
     }
 
     private var footer: some View {
         HStack(spacing: 12) {
-            TextField("Name to credit (optional)", text: $model.credit).frame(width: 220)
-            Button("Test Other Photos…", action: choose)
+            TextField(String(localized: "Name to credit (optional)"), text: $model.credit).frame(width: 220)
+            Button(String(localized: "Test Other Photos…"), action: choose)
             Spacer()
             switch model.sending {
             case .idle: EmptyView()
@@ -218,13 +245,13 @@ struct CameraBenchView: View {
             case let .sent(
                 id,
                 dryRun,
-            ): Text(dryRun ? "Checked by redlamp.app (a dry run; nothing kept)." :
-                    "Sent. Thank you (\(id.prefix(8))).")
+            ): Text(dryRun ? String(localized: "Checked by redlamp.app (a dry run; nothing kept).") :
+                    String(localized: "Sent. Thank you (\(String(describing: id.prefix(8))))."))
                     .foregroundStyle(.secondary)
             case let .failed(message): Text(message).foregroundStyle(.red).lineLimit(2)
             }
-            Button("What's Sent…") { model.showsReport = true }
-            Button("Send Results") { model.send() }
+            Button(String(localized: "What's Sent…")) { model.showsReport = true }
+            Button(String(localized: "Send Results")) { model.send() }
                 .keyboardShortcut(.defaultAction)
                 .disabled(!model.canSend)
         }
@@ -233,9 +260,11 @@ struct CameraBenchView: View {
 
     private var report: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("What's sent").font(.headline)
+            Text(String(localized: "What's sent")).font(.headline)
             Text(
-                "Measurements only: no pixels, file names, paths, GPS, serial numbers, owner fields or capture times. The contributor ID is random, kept on this Mac, and only counts contributors.",
+                String(
+                    localized: "Measurements only: no pixels, file names, paths, GPS, serial numbers, owner fields or capture times. The contributor ID is random, kept on this Mac, and only counts contributors.",
+                ),
             )
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
@@ -245,9 +274,9 @@ struct CameraBenchView: View {
             }
             .overlayScrollers()
             HStack {
-                Button("Reset Contributor ID") { model.resetContributor() }
+                Button(String(localized: "Reset Contributor ID")) { model.resetContributor() }
                 Spacer()
-                Button("Done") { model.showsReport = false }.keyboardShortcut(.defaultAction)
+                Button(String(localized: "Done")) { model.showsReport = false }.keyboardShortcut(.defaultAction)
             }
         }
         .padding(20)
@@ -256,19 +285,19 @@ struct CameraBenchView: View {
 
     static func title(_ id: String) -> String {
         switch id {
-        case "decode.opens": "Opens"
-        case "decode.black": "Black level"
-        case "decode.white": "White level"
-        case "decode.colour": "Colour matrix"
-        case "decode.edges": "Edges"
-        case "render.default": "Default rendering"
-        case "preview.orientation": "Orientation"
-        case "preview.framing": "Framing"
-        case "preview.structure": "Detail"
-        case "preview.exposure": "Exposure"
-        case "preview.cast": "Neutrals"
-        case "preview.highlights": "Highlights"
-        case "preview.colour": "Colours"
+        case "decode.opens": String(localized: "Opens")
+        case "decode.black": String(localized: "Black level")
+        case "decode.white": String(localized: "White level")
+        case "decode.colour": String(localized: "Colour matrix")
+        case "decode.edges": String(localized: "Edges")
+        case "render.default": String(localized: "Default rendering")
+        case "preview.orientation": String(localized: "Orientation")
+        case "preview.framing": String(localized: "Framing")
+        case "preview.structure": String(localized: "Detail")
+        case "preview.exposure": String(localized: "Exposure")
+        case "preview.cast": String(localized: "Neutrals")
+        case "preview.highlights": String(localized: "Highlights")
+        case "preview.colour": String(localized: "Colours")
         default: id
         }
     }
@@ -279,11 +308,14 @@ private struct VerdictIcon: View {
 
     var body: some View {
         switch verdict {
-        case .pass: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityLabel("Passed")
+        case .pass: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            .accessibilityLabel(String(localized: "Passed"))
         case .warn: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
-            .accessibilityLabel("Warning")
-        case .fail: Image(systemName: "xmark.octagon.fill").foregroundStyle(.red).accessibilityLabel("Failed")
-        case .skipped: Image(systemName: "minus.circle").foregroundStyle(.secondary).accessibilityLabel("Skipped")
+            .accessibilityLabel(String(localized: "Warning"))
+        case .fail: Image(systemName: "xmark.octagon.fill").foregroundStyle(.red)
+            .accessibilityLabel(String(localized: "Failed"))
+        case .skipped: Image(systemName: "minus.circle").foregroundStyle(.secondary)
+            .accessibilityLabel(String(localized: "Skipped"))
         }
     }
 }

@@ -21,10 +21,10 @@ public struct BorderColor: Equatable, Sendable {
     public static let plastic = BorderColor(red: 58, green: 58, blue: 62)
 
     public static let swatches: [(String, BorderColor)] = [
-        ("White", .white),
-        ("Paper", .paper),
-        ("Grey", .grey),
-        ("Black", .black),
+        (String(localized: "White"), .white),
+        (String(localized: "Paper"), .paper),
+        (String(localized: "Grey"), .grey),
+        (String(localized: "Black"), .black),
     ]
 }
 
@@ -53,21 +53,25 @@ public extension EditorModel {
             Self.write(.plastic, keyline: false, into: &next)
         }
         next.setPanel(.border, on: true)
-        commit(next, .adjustment(.borderStyle), "Border: \(style.name)")
+        commit(next, .adjustment(.borderStyle), String(localized: "Border: \(String(describing: style.name))"))
     }
 
     func setBorderShape(_ shape: BorderShape) {
         var next = recipe
         next[.borderShape] = Double(shape.rawValue)
         next.setPanel(.border, on: true)
-        commit(next, .adjustment(.borderShape), "Border Shape: \(shape.name)")
+        commit(next, .adjustment(.borderShape), String(localized: "Border Shape: \(String(describing: shape.name))"))
     }
 
     func setBorderOrientation(_ orientation: BorderOrientation) {
         var next = recipe
         next[.borderOrientation] = Double(orientation.rawValue)
         next.setPanel(.border, on: true)
-        commit(next, .adjustment(.borderOrientation), "Border Orientation: \(orientation.name)")
+        commit(
+            next,
+            .adjustment(.borderOrientation),
+            String(localized: "Border Orientation: \(String(describing: orientation.name))"),
+        )
     }
 
     /// Sets the border's colour, or its keyline's, as one step.
@@ -76,7 +80,7 @@ public extension EditorModel {
         Self.write(color, keyline: keyline, into: &next)
         next.setPanel(.border, on: true)
         let (red, _, _) = Self.borderColorParameters(keyline: keyline)
-        commit(next, .adjustment(red), keyline ? "Keyline Color" : "Border Color")
+        commit(next, .adjustment(red), keyline ? String(localized: "Keyline Color") : String(localized: "Border Color"))
     }
 
     private static func write(_ color: BorderColor, keyline: Bool, into edit: inout EditRecipe) {
@@ -134,6 +138,6 @@ public extension EditorModel {
             break
         }
         next.setPanel(.border, on: true)
-        commit(next, .adjustment(.borderStyle), "Move Frame to Border")
+        commit(next, .adjustment(.borderStyle), String(localized: "Move Frame to Border"))
     }
 }

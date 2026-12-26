@@ -243,11 +243,17 @@ public extension EditorModel {
             let title: String
             if ids.allSatisfy(inside.contains) {
                 change = .remove(ids, from: target)
-                title = "Remove \(LibrarySources.count(ids.count)) from \(name)"
+                title =
+                    String(
+                        localized: "Remove \(String(describing: LibrarySources.count(ids.count))) from \(String(describing: name))",
+                    )
             } else {
                 let adding = ids.filter { !inside.contains($0) }
                 change = .add(adding, to: target)
-                title = "Add \(LibrarySources.count(adding.count)) to \(name)"
+                title =
+                    String(
+                        localized: "Add \(String(describing: LibrarySources.count(adding.count))) to \(String(describing: name))",
+                    )
             }
             guard panels.make([.collections(change)], title: title, onSelection: false, photos: (urls, ids)) else {
                 return
@@ -613,7 +619,9 @@ public extension EditorModel {
             })
         })
         await finish(
-            written, of: step, title: redoing ? "Redo \(step.title)" : step.title, undoing: false, sequence: sequence,
+            written, of: step,
+            title: redoing ? String(localized: "Redo \(String(describing: step.title))") : step.title,
+            undoing: false, sequence: sequence,
         )
     }
 
@@ -637,7 +645,13 @@ public extension EditorModel {
                 }
             })
         })
-        await finish(written, of: step, title: "Undo \(step.title)", undoing: true, sequence: sequence)
+        await finish(
+            written,
+            of: step,
+            title: String(localized: "Undo \(String(describing: step.title))"),
+            undoing: true,
+            sequence: sequence,
+        )
     }
 
     /// The places in `step` of the photos its own saves write, and of the photo Develop has open: a save of
@@ -723,8 +737,10 @@ public extension EditorModel {
         let named = photos.prefix(3).map { activity.alias(for: $0.url) }
         let who = switch photos.count {
         case 1: named[0]
-        case 2, 3: named.dropLast().joined(separator: ", ") + " and " + (named.last ?? "")
-        default: "\(photos.count) photos (\(named.joined(separator: ", ")) and \(photos.count - named.count) more)"
+        case 2, 3: named.dropLast().joined(separator: ", ") + String(localized: " and ") + (named.last ?? "")
+        default: String(
+                localized: "\(String(describing: photos.count)) photos (\(String(describing: named.joined(separator: ", "))) and \(String(describing: photos.count - named.count)) more)",
+            )
         }
         let why = Set(reasons.values).sorted().joined(separator: "; ")
         activity.record(
@@ -1005,7 +1021,10 @@ public extension EditorModel {
             guard !ids.isEmpty else { return }
             panels.make(
                 [.metadata(.set([.namedLabel(name), .customLabelColor(color)], on: ids))],
-                title: "Color of “\(name)”", onSelection: false, photos: ([], ids),
+                title: String(localized: "Color of “\(String(describing: name))”"), onSelection: false, photos: (
+                    [],
+                    ids,
+                ),
             )
         }
     }
@@ -1059,11 +1078,11 @@ public enum AutoAdvancePlace: String, CaseIterable, Sendable {
     /// The view as the Photo menu's item names it: "Auto Advance in the Grid".
     public var title: String {
         switch self {
-        case .grid: "the Grid"
-        case .loupe: "the Loupe"
-        case .compare: "Compare"
-        case .survey: "Survey"
-        case .develop: "Develop"
+        case .grid: String(localized: "the Grid")
+        case .loupe: String(localized: "the Loupe")
+        case .compare: String(localized: "Compare")
+        case .survey: String(localized: "Survey")
+        case .develop: String(localized: "Develop")
         }
     }
 }

@@ -19,8 +19,8 @@ final class ApplePhotosImportModel {
 
         var title: String {
             switch self {
-            case .keep: "Keep in Photos"
-            case .copy: "Copy into a Folder"
+            case .keep: String(localized: "Keep in Photos")
+            case .copy: String(localized: "Copy into a Folder")
             }
         }
     }
@@ -153,7 +153,10 @@ final class ApplePhotosImportModel {
         let photos = photos
         Task {
             let given = await photos.requestAccess()
-            editor?.activity.record(.action, "Photos access asked for: \(Self.words(for: given))")
+            editor?.activity.record(
+                .action,
+                String(localized: "Photos access asked for: \(String(describing: Self.words(for: given)))"),
+            )
             phase = .checking
             checkAccess()
         }
@@ -161,11 +164,11 @@ final class ApplePhotosImportModel {
 
     static func words(for access: ApplePhotosAccess) -> String {
         switch access {
-        case .notDetermined: "not asked yet"
-        case .denied: "not allowed"
-        case .restricted: "restricted on this Mac"
-        case .limited: "limited to some photos"
-        case .authorized: "allowed"
+        case .notDetermined: String(localized: "not asked yet")
+        case .denied: String(localized: "not allowed")
+        case .restricted: String(localized: "restricted on this Mac")
+        case .limited: String(localized: "limited to some photos")
+        case .authorized: String(localized: "allowed")
         }
     }
 
@@ -211,7 +214,7 @@ final class ApplePhotosImportModel {
                 self.access = access
                 phase = .access
             } else {
-                problem = "Photos' albums couldn't be read: \(error)"
+                problem = String(localized: "Photos' albums couldn't be read: \(String(describing: error))")
                 phase = .choosing
             }
         }
@@ -323,19 +326,25 @@ final class ApplePhotosImportModel {
         let ids = keeping
         guard phase == .choosing, !ids.isEmpty, let first = chosenAlbums.first, let editor else { return false }
         guard let service = editor.library.service, service.applePhotosIndexer != nil else {
-            problem = "Albums can be added once the library has opened."
+            problem = String(localized: "Albums can be added once the library has opened.")
             changed()
             return false
         }
         let titles = chosenAlbums.map { "“\($0.title)”" }.joined(separator: ", ")
-        editor.activity.record(.action, "Add Albums from Apple Photos: \(titles), kept in Photos")
+        editor.activity.record(
+            .action,
+            String(localized: "Add Albums from Apple Photos: \(String(describing: titles)), kept in Photos"),
+        )
         Task {
             do {
                 try await service.keepApplePhotos(ids)
                 editor.applePhotosFollower.recount()
             } catch {
                 editor.activity.record(
-                    .error, "\(titles) weren't added from Apple Photos: \(LibraryService.describe(error))",
+                    .error,
+                    String(
+                        localized: "\(String(describing: titles)) weren't added from Apple Photos: \(String(describing: LibraryService.describe(error)))",
+                    ),
                 )
             }
         }
@@ -373,7 +382,7 @@ final class ApplePhotosImportModel {
             counted = settings
             phase = .reviewing
         case let .failure(error):
-            problem = "The albums couldn't be counted: \(error)"
+            problem = String(localized: "The albums couldn't be counted: \(String(describing: error))")
             phase = .choosing
         }
         destination.updateExample()
@@ -434,8 +443,10 @@ final class ApplePhotosImportModel {
         let albums = settings.collections?.compactMap { tree?[$0]?.title ?? census?.tree[$0]?.title } ?? []
         editor.activity.record(
             .action,
-            "Import from Apple Photos: \(Self.count(total, "photo")) from "
-                + (albums.isEmpty ? "the albums followed" : albums.map { "“\($0)”" }.joined(separator: ", ")),
+            String(localized: "Import from Apple Photos: \(String(describing: Self.count(total, "photo"))) from ")
+                +
+                (albums.isEmpty ? String(localized: "the albums followed") : albums.map { "“\($0)”" }
+                    .joined(separator: ", ")),
         )
         let importer = importer
         let destination = destination
@@ -502,17 +513,22 @@ final class ApplePhotosImportModel {
             self.outcome = outcome
             editor?.activity.record(
                 .action,
-                "Imported \(Self.count(outcome.imported, "photo")) from Apple Photos"
-                    + (outcome.state == .stopped ? ", stopped before the end" : ""),
+                String(
+                    localized: "Imported \(String(describing: Self.count(outcome.imported, "photo"))) from Apple Photos",
+                )
+                    + (outcome.state == .stopped ? String(localized: ", stopped before the end") : ""),
             )
             let unavailable = outcome.stagingFailures.count + (outcome.copy?.failures.count ?? 0)
             if unavailable > 0 {
                 editor?.activity.record(
-                    .error, "\(Self.count(unavailable, "photo")) from Apple Photos couldn't be imported",
+                    .error,
+                    String(
+                        localized: "\(String(describing: Self.count(unavailable, "photo"))) from Apple Photos couldn't be imported",
+                    ),
                 )
             }
         case let .failure(error):
-            problem = "The import stopped: \(error)"
+            problem = String(localized: "The import stopped: \(String(describing: error))")
             editor?.activity.record(.error, problem ?? "")
         }
         progress = nil
@@ -558,11 +574,14 @@ final class ApplePhotosImportModel {
             self.undone = undone
             let taken = Set(undone.rollbacks.flatMap(\.rolledBack)).count
             editor?.activity.record(
-                .action, "Took back the import from Apple Photos: \(Self.count(taken, "photo")) to the Trash",
+                .action,
+                String(
+                    localized: "Took back the import from Apple Photos: \(String(describing: Self.count(taken, "photo"))) to the Trash",
+                ),
             )
             phase = .undone
         case let .failure(error):
-            problem = "Undo Import stopped: \(error)"
+            problem = String(localized: "Undo Import stopped: \(String(describing: error))")
             editor?.activity.record(.error, problem ?? "")
             phase = .imported
         }

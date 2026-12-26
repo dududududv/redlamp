@@ -153,7 +153,7 @@ final class MasksPanelView: ColumnView {
             rows.header(mask.name, [], accessory: rows.native(HStack { MaskHeaderControls(mask: mask) })),
             rows.slider(.maskAmount),
             rows.gap(6),
-            rows.header("Components, applied top to bottom", []),
+            rows.header(String(localized: "Components, applied top to bottom"), []),
         ]
         views += mask.components.map { rows.native(ComponentRow(mask: mask, component: $0)) }
         views.append(rows.native(ComponentOperationButtons(mask: mask).padding(.top, 4)))
@@ -216,7 +216,7 @@ extension MasksPanelView {
     /// The mask's Point Color: its swatches, and once it has one, the selected swatch's sliders.
     private func pointColorRows(_ mask: MaskOutline, rows: PanelRows) -> [NSView] {
         var views: [NSView] = [
-            rows.header("Point Color", ParameterID.pointColorParameters),
+            rows.header(String(localized: "Point Color"), ParameterID.pointColorParameters),
             rows.native(PointColorSwatches(ownColor: true).padding(.bottom, 2)),
         ]
         guard mask.hasPointColor else { return views }

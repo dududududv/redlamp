@@ -95,7 +95,8 @@ public final class KeywordPainter {
     /// The pointer over the grid while it's out: a brush, its tip the point it paints.
     static let cursor: NSCursor = {
         let image = PixelSymbol.image(
-            "paintbrush.pointed.fill", pointSize: 16, palette: [.white], accessibilityDescription: "Painter",
+            "paintbrush.pointed.fill", pointSize: 16, palette: [.white],
+            accessibilityDescription: String(localized: "Painter"),
         )
         return NSCursor(image: image, hotSpot: CGPoint(x: 1, y: image.size.height - 1))
     }()

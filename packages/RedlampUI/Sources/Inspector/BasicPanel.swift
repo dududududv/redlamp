@@ -10,16 +10,16 @@ import SwiftUI
     public var body: some View {
         let supported = model.info?.supportsWhiteBalance ?? false
         PanelSection(panel: .basic) {
-            ControlRow(label: "Treatment") { TreatmentPicker() }
-            ControlRow(label: "Base Look") { BaseLookMenu() }
+            ControlRow(label: String(localized: "Treatment")) { TreatmentPicker() }
+            ControlRow(label: String(localized: "Base Look")) { BaseLookMenu() }
             BaseLookAmountRow()
             ReproductionStatusRow()
-            ControlRow(label: "White Balance") { WhiteBalanceControls() }
+            ControlRow(label: String(localized: "White Balance")) { WhiteBalanceControls() }
             ParameterSlider(parameter: .temperature, enabled: supported)
             ParameterSlider(parameter: .tint, enabled: supported)
 
             SubsectionHeader(
-                title: "Tone",
+                title: String(localized: "Tone"),
                 parameters: [.exposure, .contrast, .highlights, .shadows, .whites, .blacks],
             ) {
                 AutoToneButton()
@@ -32,7 +32,10 @@ import SwiftUI
             ParameterSlider(parameter: .whites)
             ParameterSlider(parameter: .blacks)
 
-            SubsectionHeader(title: "Presence", parameters: [.texture, .clarity, .dehaze, .vibrance, .saturation])
+            SubsectionHeader(
+                title: String(localized: "Presence"),
+                parameters: [.texture, .clarity, .dehaze, .vibrance, .saturation],
+            )
             ParameterSlider(parameter: .texture)
             ParameterSlider(parameter: .clarity)
             ParameterSlider(parameter: .dehaze)
@@ -50,7 +53,7 @@ struct TreatmentPicker: View {
     @Environment(EditorModel.self) private var model
 
     var body: some View {
-        ChoiceMenu("Treatment", selection: Binding(
+        ChoiceMenu(String(localized: "Treatment"), selection: Binding(
             get: { model.treatment },
             set: { model.setTreatment($0) },
         ))
@@ -76,7 +79,7 @@ struct BaseLookMenu: View {
         let sections = BaseLookGroups.shown(in: model.recipes, photoLook: current)
         Menu {
             if let embedded = Self.embeddedLook(in: model) {
-                Section("In This Photo") {
+                Section(String(localized: "In This Photo")) {
                     Button {
                         model.setBaseLook(embedded)
                     } label: {
@@ -86,12 +89,12 @@ struct BaseLookMenu: View {
                             Text(embedded.name)
                         }
                     }
-                    .help("The look of the camera profile embedded in this file")
+                    .help(String(localized: "The look of the camera profile embedded in this file"))
                 }
             }
             cameraProfiles(current: current)
             ForEach(sections, id: \.name) { section in
-                Section(section.name) {
+                Section(BaseLookGroups.displayName(section.name)) {
                     ForEach(section.looks, id: \.self) { look in
                         Button {
                             model.setBaseLook(look.reference)
@@ -108,9 +111,13 @@ struct BaseLookMenu: View {
                 }
             }
             Divider()
-            Button("Browse Base Looks…") { browsing = true }
-            Button("Choose Camera Profiles…") { CameraProfileChooser.choose(model: model) }
-                .help("Adobe .dcp and .xmp profiles, or folders of them, read where they are on this Mac")
+            Button(String(localized: "Browse Base Looks…")) { browsing = true }
+            Button(String(localized: "Choose Camera Profiles…")) { CameraProfileChooser.choose(model: model) }
+                .help(
+                    String(
+                        localized: "Adobe .dcp and .xmp profiles, or folders of them, read where they are on this Mac",
+                    ),
+                )
         } label: {
             Text(current.name).font(Theme.labelFont)
         }
@@ -118,15 +125,16 @@ struct BaseLookMenu: View {
         .controlSize(.small)
         .accessibilityIdentifier("baseLook.menu")
         .help(
-            "The look under every slider (Lightroom: Profile). Every look, film stock and LUT is in the Base Looks "
-                + "panel, with search.",
+            String(
+                localized: "The look under every slider (Lightroom: Profile). Every look, film stock and LUT is in the Base Looks panel, with search.",
+            ),
         )
         .popover(isPresented: $browsing, arrowEdge: .leading) {
             BaseLookBrowser()
                 .environment(model)
         }
         .alert(
-            "Some files can't be used as camera profiles",
+            String(localized: "Some files can't be used as camera profiles"),
             isPresented: Binding(
                 get: { !model.cameraProfileIssues.isEmpty },
                 set: {
@@ -136,7 +144,7 @@ struct BaseLookMenu: View {
                 },
             ),
         ) {
-            Button("OK") { model.cameraProfileIssues = [] }
+            Button(String(localized: "OK")) { model.cameraProfileIssues = [] }
         } message: {
             Text(model.cameraProfileIssues.joined(separator: "\n"))
         }
@@ -156,14 +164,14 @@ struct BaseLookMenu: View {
             }
         }
         ForEach(sections.filter { section in !creative.contains { $0.name == section.name } }, id: \.name) { section in
-            Section(section.name) {
+            Section(BaseLookGroups.displayName(section.name)) {
                 ForEach(section.looks) { look in profileButton(look, current: current) }
             }
         }
         if !creative.isEmpty {
-            Section("Creative") {
+            Section(String(localized: "Creative")) {
                 ForEach(creative, id: \.name) { section in
-                    Menu(section.name) {
+                    Menu(BaseLookGroups.displayName(section.name)) {
                         ForEach(section.looks) { look in profileButton(look, current: current) }
                     }
                 }
@@ -190,7 +198,8 @@ struct BaseLookMenu: View {
 struct BaseLookAmountRow: View {
     static let amountSpec = FieldSpec(range: BaseLookReference.amountRange)
     static let defaultAmount: Double = 100
-    static let help = "Base Look Amount: 0 turns the look off, 200 doubles it. Double-click to reset."
+    static let help =
+        String(localized: "Base Look Amount: 0 turns the look off, 200 doubles it. Double-click to reset.")
 
     @Environment(EditorModel.self) private var model
     @Environment(\.valueColumnWidth) private var column
@@ -204,7 +213,7 @@ struct BaseLookAmountRow: View {
     var body: some View {
         let amount = model.baseLook.amount
         HStack(spacing: 6) {
-            Text("Amount")
+            Text(String(localized: "Amount"))
                 .font(Theme.labelFont)
                 .foregroundStyle(isHovering ? Theme.labelHover : Theme.label)
                 .lineLimit(1)
@@ -216,14 +225,22 @@ struct BaseLookAmountRow: View {
                 value: amount,
                 onBegin: { model.beginEdit() },
                 onChange: { model.setBaseLookAmount($0) },
-                onEnd: { model.endEdit(.baseLook, "Base Look Amount", value: EditorModel.baseLookAmountText) },
+                onEnd: { model.endEdit(
+                    .baseLook,
+                    String(localized: "Base Look Amount"),
+                    value: EditorModel.baseLookAmountText,
+                ) },
                 onReset: { model.setBaseLookAmount(Self.defaultAmount) },
             )
             ValueFieldControl(
                 spec: Self.amountSpec, value: amount, identifier: "baseLook.amount.value",
                 onBegin: { model.beginEdit() },
                 onChange: { model.setBaseLookAmount($0) },
-                onEnd: { model.endEdit(.baseLook, "Base Look Amount", value: EditorModel.baseLookAmountText) },
+                onEnd: { model.endEdit(
+                    .baseLook,
+                    String(localized: "Base Look Amount"),
+                    value: EditorModel.baseLookAmountText,
+                ) },
             )
             .frame(width: amountFieldWidth, height: Metrics.rowHeight)
             .padding(.trailing, -ValueFieldView.wellPadding)
@@ -252,19 +269,25 @@ struct ReproductionStatusRow: View {
                     Text(message).foregroundStyle(Theme.label)
                 }
                 HStack(spacing: 6) {
-                    Button("Calibrate from Target…") { _ = model.perform(.calibrateFromTarget) }
+                    Button(String(localized: "Calibrate from Target…")) { _ = model.perform(.calibrateFromTarget) }
                         .disabled(!model.canCalibrateFromTarget)
                         .accessibilityIdentifier("reproduction.calibrate")
                         .help(
-                            "Click a target's grey patch to calibrate this camera's exposure, after white balancing on it",
+                            String(
+                                localized: "Click a target's grey patch to calibrate this camera's exposure, after white balancing on it",
+                            ),
                         )
                     if model.canUpdateCalibration {
-                        Button("Update Calibration") { model.updateCalibration() }
-                            .help("Give this photo the camera's calibration as it is now")
+                        Button(String(localized: "Update Calibration")) { model.updateCalibration() }
+                            .help(String(localized: "Give this photo the camera's calibration as it is now"))
                     }
                     if let entry = model.cameraCalibration {
-                        Button("Forget") { model.forgetCalibration() }
-                            .help("Forget the calibration for \(entry.camera); edits keep the exposure they have")
+                        Button(String(localized: "Forget")) { model.forgetCalibration() }
+                            .help(
+                                String(
+                                    localized: "Forget the calibration for \(String(describing: entry.camera)); edits keep the exposure they have",
+                                ),
+                            )
                     }
                 }
                 .controlSize(.small)
@@ -297,9 +320,9 @@ struct WhiteBalanceControls: View {
             }
             .buttonStyle(.plain)
             .disabled(!supported)
-            .help("White Balance Selector (W): click a neutral area of the photo")
+            .help(String(localized: "White Balance Selector (W): click a neutral area of the photo"))
 
-            Picker("White Balance", selection: Binding(
+            Picker(String(localized: "White Balance"), selection: Binding(
                 get: { model.whiteBalanceMode },
                 set: { model.setWhiteBalanceMode($0) },
             )) {
@@ -316,9 +339,9 @@ struct AutoToneButton: View {
     @Environment(EditorModel.self) private var model
 
     var body: some View {
-        Button("Auto") { model.autoTone() }
+        Button(String(localized: "Auto")) { model.autoTone() }
             .controlSize(.mini)
             .disabled(model.info == nil)
-            .help("Auto tone (⌘U)")
+            .help(String(localized: "Auto tone (⌘U)"))
     }
 }

@@ -22,10 +22,10 @@ enum AdobeTableEncoding {
 
         var description: String {
             switch self {
-            case .tooLarge: "the table is larger than a profile's"
-            case .invalidDigit: "the table has a character Adobe's encoding doesn't use"
-            case .truncated: "the table is cut short"
-            case .invalidStream: "the table's compressed data is damaged"
+            case .tooLarge: String(localized: "the table is larger than a profile's")
+            case .invalidDigit: String(localized: "the table has a character Adobe's encoding doesn't use")
+            case .truncated: String(localized: "the table is cut short")
+            case .invalidStream: String(localized: "the table's compressed data is damaged")
             }
         }
     }

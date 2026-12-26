@@ -48,7 +48,7 @@ public extension EditorModel {
             )
             hasClipboard = true
         case .sync:
-            sync(chooser.source, chosen, title: "Sync Settings")
+            sync(chooser.source, chosen, title: String(localized: "Sync Settings"))
         }
     }
 
@@ -70,14 +70,15 @@ public extension EditorModel {
         guard let clipboard else { return }
         if activeEditBeside != nil {
             settingsSync.run(
-                .paste(clipboard.source, clipboard.selection), on: selectionForAction(), title: "Paste Settings",
+                .paste(clipboard.source, clipboard.selection), on: selectionForAction(),
+                title: String(localized: "Paste Settings"),
                 done: written,
             )
             return
         }
-        let step = paste(clipboard.source, clipboard.selection, name: "Paste Settings")
+        let step = paste(clipboard.source, clipboard.selection, name: String(localized: "Paste Settings"))
         if isMultiSelecting {
-            sync(clipboard.source, clipboard.selection, title: "Paste Settings", step: step)
+            sync(clipboard.source, clipboard.selection, title: String(localized: "Paste Settings"), step: step)
         }
     }
 
@@ -98,9 +99,9 @@ public extension EditorModel {
             (try? store.loadThrowing(for: previous))?[edit: version]?.recipe
         }
         guard let source = read ?? nil, currentVisit == visit else { return }
-        let step = paste(source, copySelection, name: "Paste from Previous")
+        let step = paste(source, copySelection, name: String(localized: "Paste from Previous"))
         if isMultiSelecting {
-            sync(source, copySelection, title: "Paste from Previous", step: step)
+            sync(source, copySelection, title: String(localized: "Paste from Previous"), step: step)
         }
     }
 
@@ -167,7 +168,7 @@ public extension EditorModel {
         settingsSync.run(
             .paste(clipboard.source, clipboard.selection),
             on: [photo],
-            title: "Paste Settings",
+            title: String(localized: "Paste Settings"),
             done: written,
         )
         activity.record(.action, "Pasted settings onto \(activity.alias(for: photo.url))")

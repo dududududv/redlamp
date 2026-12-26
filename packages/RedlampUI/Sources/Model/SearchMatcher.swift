@@ -27,7 +27,9 @@ enum SearchMatcher {
         if termWords.contains(where: { $0.hasPrefix(word) }) {
             return 2
         }
-        return word.count >= 3 && term.contains(word) ? 1 : 0
+        // Two Chinese characters often form a whole control name, e.g. 降噪 in 明度降噪.
+        let minimum = word.unicodeScalars.contains { (0x4E00 ... 0x9FFF).contains($0.value) } ? 2 : 3
+        return word.count >= minimum && term.contains(word) ? 1 : 0
     }
 
     static func normalized(_ text: String) -> String {
@@ -36,6 +38,7 @@ enum SearchMatcher {
             .replacingOccurrences(of: "-", with: " ")
             .replacingOccurrences(of: "·", with: " ")
             .replacingOccurrences(of: ",", with: " ")
+            .replacingOccurrences(of: "，", with: " ")
             .replacingOccurrences(of: "/", with: " ")
             .trimmingCharacters(in: .whitespaces)
     }

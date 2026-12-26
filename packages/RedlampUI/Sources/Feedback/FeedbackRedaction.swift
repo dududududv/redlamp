@@ -45,7 +45,7 @@ public struct FeedbackRedactor: Sendable {
         var text = text
         for folder in folders {
             text = text.replacingOccurrences(of: folder + "/", with: "…/")
-            text = text.replacingOccurrences(of: folder, with: "a folder")
+            text = text.replacingOccurrences(of: folder, with: String(localized: "a folder"))
         }
         // After the folders: a photo kept in Photos has its key in the names of its folders.
         for identifier in identifiers {
@@ -90,7 +90,7 @@ public struct FeedbackRedactor: Sendable {
     /// Each album's title, which becomes "an album", and each of Photos' folders', "a folder", longest first: those
     /// of three characters or more, as file names' stems.
     private func albumReplacements() -> [(String, String)] {
-        (albums.map { ($0, "an album") } + albumFolders.map { ($0, "a folder") })
+        (albums.map { ($0, String(localized: "an album")) } + albumFolders.map { ($0, String(localized: "a folder")) })
             .filter { $0.0.count >= 3 }
             .sorted { $0.0.count > $1.0.count }
     }

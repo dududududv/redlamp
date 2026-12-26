@@ -46,7 +46,7 @@ public extension EditorModel {
         if let effect = maskEffect(of: id) {
             return effect.name
         }
-        return recipe.mask(id)?.isAdjusted == true ? "Custom" : "None"
+        return recipe.mask(id)?.isAdjusted == true ? String(localized: "Custom") : String(localized: "None")
     }
 
     /// Gives mask `id` the effect's sliders and Curves, as one step of its history.
@@ -54,7 +54,13 @@ public extension EditorModel {
         guard let index = recipe.masks.firstIndex(where: { $0.id == id }) else { return }
         var next = recipe
         next.masks[index].apply(effect)
-        commit(next, .mask(nil), "Apply \(effect.name) to \(next.masks[index].name)")
+        commit(
+            next,
+            .mask(nil),
+            String(
+                localized: "Apply \(String(describing: effect.name)) to \(String(describing: next.masks[index].name))",
+            ),
+        )
     }
 
     /// Keeps mask `id`'s sliders and Curves as an effect called `name`, or the mask's own name when

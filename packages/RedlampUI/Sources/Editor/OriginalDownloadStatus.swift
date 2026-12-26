@@ -24,15 +24,18 @@ struct OriginalDownloadStatus: View {
             Text(download.text)
                 .monospacedDigit()
             if download.isDownloading {
-                Button("Cancel", action: cancel)
+                Button(String(localized: "Cancel"), action: cancel)
                     .buttonStyle(.borderless)
                     .automationIdentifier("develop.download.cancel")
-                    .help("Stop downloading this photo's original: it stays on its preview")
+                    .help(String(localized: "Stop downloading this photo's original: it stays on its preview"))
             } else {
-                Button(download.state == .cancelled ? "Download Again" : "Try Again", action: again)
-                    .buttonStyle(.borderless)
-                    .automationIdentifier("develop.download.again")
-                    .help("Download this photo's original from iCloud to edit it")
+                Button(
+                    download.state == .cancelled ? String(localized: "Download Again") : String(localized: "Try Again"),
+                    action: again,
+                )
+                .buttonStyle(.borderless)
+                .automationIdentifier("develop.download.again")
+                .help(String(localized: "Download this photo's original from iCloud to edit it"))
             }
         }
         .font(.callout)

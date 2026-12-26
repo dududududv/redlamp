@@ -11,7 +11,9 @@ public final class FluxFiller: GenerativeFiller, @unchecked Sendable {
 
         public var description: String {
             switch self {
-            case let .missingPrompt(name): "The model has no prompt called \(name)."
+            case let .missingPrompt(name): String(
+                    localized: "The model has no prompt called \(String(describing: name)).",
+                )
             }
         }
     }

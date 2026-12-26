@@ -26,7 +26,7 @@ public extension EditorModel {
     /// when a photo kept in Apple Photos is among them (LIB-62).
     @discardableResult
     func renamePhotos() -> Bool {
-        if canRenamePhotos, refuseSelectionKeptInApplePhotos(can: "renamed", verb: "rename") {
+        if canRenamePhotos, refuseSelectionKeptInApplePhotos(can: String(localized: "renamed"), verb: "rename") {
             return true
         }
         guard let sheet = renameSheet() else { return false }
@@ -121,8 +121,9 @@ extension EditorModel {
     /// file steps asked for before it, with its progress in the sheet, until it's done or `stop` stops it.
     /// Returns why it didn't happen, or nil.
     func rename(_ sheet: RenameModel, stop: FileStop? = nil) async -> String? {
-        guard let service = library.service, service.isReady else { return "The library isn't open" }
-        guard let (renames, batch) = await sheet.renames() else { return "The template has an error" }
+        guard let service = library.service, service.isReady else { return String(localized: "The library isn't open") }
+        guard let (renames, batch) = await sheet.renames()
+        else { return String(localized: "The template has an error") }
         guard !renames.isEmpty else { return nil }
         let photos = renames.map { rename -> (id: Int64, from: String, to: String?) in
             (
@@ -188,7 +189,7 @@ extension EditorModel {
                 }
                 return
             }
-            let run = await showingProgress("Undo " + step.title) { relay, stop in
+            let run = await showingProgress(String(localized: "Undo ") + step.title) { relay, stop in
                 await self.perform(step, undoing: true) {
                     await service.undoFiles(batch, photos: ids, progress: { relay.send($0) }, stop: stop)
                 }
@@ -231,7 +232,7 @@ extension EditorModel {
             if step.isTrash, step.photos.isEmpty {
                 return
             }
-            let run = await showingProgress("Redo " + step.title) { relay, stop in
+            let run = await showingProgress(String(localized: "Redo ") + step.title) { relay, stop in
                 await self.perform(step, undoing: false) {
                     let progress: @Sendable (FileProgress) -> Void = { relay.send($0) }
                     return switch step.kind {
@@ -569,17 +570,25 @@ final class LibraryFileStep {
     /// As Undo and the activity log name it: "Rename 12 Photos", "Copy 3 Photos to Picked".
     var title: String {
         let count = Set(photos.map(\.id)).count
-        let photos = "\(count) Photo\(count == 1 ? "" : "s")"
+        let photos = String(localized: "\(String(describing: count)) Photo\(String(describing: count == 1 ? "" : "s"))")
         return switch kind {
-        case .rename: "Rename \(photos)"
-        case let .move(_, folder): "Move \(photos) to \(folder.lastPathComponent)"
-        case let .copy(_, folder): "Copy \(photos) to \(folder.lastPathComponent)"
-        case .trash where versions.isEmpty: "Move \(photos) to the Trash"
+        case .rename: String(localized: "Rename \(String(describing: photos))")
+        case let .move(
+            _,
+            folder,
+        ): String(localized: "Move \(String(describing: photos)) to \(String(describing: folder.lastPathComponent))")
+        case let .copy(
+            _,
+            folder,
+        ): String(localized: "Copy \(String(describing: photos)) to \(String(describing: folder.lastPathComponent))")
+        case .trash where versions.isEmpty: String(localized: "Move \(String(describing: photos)) to the Trash")
         case .trash:
             [
-                count == 0 ? nil : "Move \(photos) to the Trash",
-                "Remove \(versions.count) Version\(versions.count == 1 ? "" : "s")",
-            ].compactMap(\.self).joined(separator: " and ")
+                count == 0 ? nil : String(localized: "Move \(String(describing: photos)) to the Trash"),
+                String(
+                    localized: "Remove \(String(describing: versions.count)) Version\(String(describing: versions.count == 1 ? "" : "s"))",
+                ),
+            ].compactMap(\.self).joined(separator: String(localized: " and "))
         }
     }
 

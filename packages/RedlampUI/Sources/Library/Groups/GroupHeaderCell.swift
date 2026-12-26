@@ -142,9 +142,9 @@ enum GroupHeaderText {
 
     /// "42 photos · 3 picks", or "42 photos · no pick yet".
     static func detail(count: Int, picks: Int) -> String {
-        let photos = "\(count.formatted()) \(count == 1 ? "photo" : "photos")"
-        guard picks > 0 else { return photos + " · no pick yet" }
-        return photos + " · \(picks.formatted()) \(picks == 1 ? "pick" : "picks")"
+        let photos = ProgressText.count(count, "photo")
+        guard picks > 0 else { return photos + String(localized: " · no pick yet") }
+        return photos + " · " + ProgressText.count(picks, "pick")
     }
 
     /// Drawn in `space`, the window's, so Core Animation shows it as it is.

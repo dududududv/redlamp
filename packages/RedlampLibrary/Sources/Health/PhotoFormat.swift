@@ -126,15 +126,15 @@ public enum PhotoFormat: Int, Sendable, Hashable, CaseIterable, Codable {
     /// The format's name, as a reason gives it: "named .JPG, holds HEIC".
     public var title: String {
         switch self {
-        case .unknown: "an unknown format"
+        case .unknown: String(localized: "an unknown format")
         case .jpeg: "JPEG"
         case .heif: "HEIC"
         case .png: "PNG"
         case .tiff: "TIFF"
-        case .cr3: "a CR3 raw"
-        case .raf: "a RAF raw"
-        case .crw: "a CRW raw"
-        case .mrw: "an MRW raw"
+        case .cr3: String(localized: "a CR3 raw")
+        case .raf: String(localized: "a RAF raw")
+        case .crw: String(localized: "a CRW raw")
+        case .mrw: String(localized: "an MRW raw")
         case .avif: "AVIF"
         case .gif: "GIF"
         case .webp: "WebP"

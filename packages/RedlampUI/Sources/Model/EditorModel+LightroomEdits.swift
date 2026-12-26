@@ -39,7 +39,9 @@ struct LightroomConversionStep {
     var turn: Int
 
     var title: String {
-        "\(EditorModel.conversionTitle) of \(photos) photo\(photos == 1 ? "" : "s")"
+        String(
+            localized: "\(String(describing: EditorModel.conversionTitle)) of \(String(describing: photos)) photo\(String(describing: photos == 1 ? "" : "s"))",
+        )
     }
 }
 
@@ -54,19 +56,23 @@ public struct ProvenanceNotice: Equatable {
 
     init(_ provenance: EditProvenance) {
         let origin = switch provenance.source {
-        case .lightroomCatalog: "From Lightroom Classic"
-        case .xmpSidecar: "From Lightroom’s XMP sidecar"
-        case .embeddedXMP: "From Lightroom’s XMP in the photo"
-        default: "From another app"
+        case .lightroomCatalog: String(localized: "From Lightroom Classic")
+        case .xmpSidecar: String(localized: "From Lightroom’s XMP sidecar")
+        case .embeddedXMP: String(localized: "From Lightroom’s XMP in the photo")
+        default: String(localized: "From another app")
         }
         func settings(_ count: Int) -> String {
-            "\(count) setting\(count == 1 ? "" : "s")"
+            String(localized: "\(String(describing: count)) setting\(String(describing: count == 1 ? "" : "s"))")
         }
         let parts = [
-            provenance.leftOut.isEmpty ? nil : "\(settings(provenance.leftOut.count)) left out",
-            provenance.approximated.isEmpty ? nil : "\(settings(provenance.approximated.count)) approximated",
+            provenance.leftOut
+                .isEmpty ? nil :
+                String(localized: "\(String(describing: settings(provenance.leftOut.count))) left out"),
+            provenance.approximated
+                .isEmpty ? nil :
+                String(localized: "\(String(describing: settings(provenance.approximated.count))) approximated"),
         ].compactMap(\.self)
-        title = "\(origin): \(parts.isEmpty ? "every setting converted" : parts.joined(separator: ", "))"
+        title = "\(origin): \(parts.isEmpty ? String(localized: "every setting converted") : parts.joined(separator: ", "))"
         leftOut = provenance.leftOut
         approximated = provenance.approximated
         canConvertAgain = [.xmpSidecar, .embeddedXMP].contains(provenance.source)
@@ -98,11 +104,13 @@ public extension EditorModel {
         let subject: String
         if isMultiSelecting {
             photos = selectionForAction()
-            subject = "the \(photos.count) selected photos"
+            subject = String(localized: "the \(String(describing: photos.count)) selected photos")
         } else {
             photos = SelectedPhotos(library.items.allRows.map(\.address))
-            let place = folder.map { " in \($0.lastPathComponent)" } ?? ""
-            subject = photos.count == 1 ? "the photo\(place)" : "the \(photos.count) photos\(place)"
+            let place = folder.map { String(localized: " in \(String(describing: $0.lastPathComponent))") } ?? ""
+            subject = photos
+                .count == 1 ? String(localized: "the photo\(String(describing: place))") :
+                String(localized: "the \(String(describing: photos.count)) photos\(String(describing: place))")
         }
         saveNow()
         let conversion = LightroomConversion(subject: subject)
@@ -195,16 +203,20 @@ public extension EditorModel {
                 edit, photo: photo, info, slotLooks: recipes.library.filledSlots, adobeProfiles: profiles,
             )
             keepSnapshot(of: recipe, named: "Before Convert Again")
-            commit(withPhotoAnchor(Self.asShot(converted, info), of: info, changed: true), .recipe, "Convert Again")
+            commit(
+                withPhotoAnchor(Self.asShot(converted, info), of: info, changed: true),
+                .recipe,
+                String(localized: "Convert Again"),
+            )
             activity.record(.edit, "\(activity.alias(for: url)): its Lightroom edit converted again")
         }
     }
 }
 
 extension EditorModel {
-    static let conversionTitle = "Convert Lightroom Edits"
+    static let conversionTitle = String(localized: "Convert Lightroom Edits")
     /// The first step of a photo whose Lightroom edit was converted as it opened.
-    static let convertedStepTitle = "Converted from Lightroom"
+    static let convertedStepTitle = String(localized: "Converted from Lightroom")
 
     /// `edit` converted for the photo `opened` describes: its size as stored and its camera's orientation as
     /// ImageIO read them (`photo`), else as the engine decoded it, with what only the engine knows of the file. A
@@ -235,24 +247,28 @@ public extension LightroomXMPScan {
     /// What the report says of each reason settings are left out.
     static func title(of reason: LightroomImportReport.Reason) -> String {
         switch reason {
-        case .notYetChecked: "Not yet checked against Lightroom: masks, spots, Upright, panel switches, Point Color"
-        case .earlierProcess: "Process 2003 or 2010 tone, kept at Redlamp’s defaults until EDT-31"
-        case let .notInRedlamp(row): "Not in Redlamp yet" + (row.map { " (\($0))" } ?? "")
-        case .unreadable: "Values that can’t be read"
-        case .unknown: "Settings Redlamp doesn’t know"
+        case .notYetChecked: String(
+                localized: "Not yet checked against Lightroom: masks, spots, Upright, panel switches, Point Color",
+            )
+        case .earlierProcess: String(localized: "Process 2003 or 2010 tone, kept at Redlamp’s defaults until EDT-31")
+        case let .notInRedlamp(row): String(localized: "Not in Redlamp yet") + (row.map { " (\($0))" } ?? "")
+        case .unreadable: String(localized: "Values that can’t be read")
+        case .unknown: String(localized: "Settings Redlamp doesn’t know")
         }
     }
 
     /// The report's lines, as the sheet shows them.
     var lines: [String] {
         func number(_ count: Int) -> String {
-            "\(count) photo\(count == 1 ? "" : "s")"
+            String(localized: "\(String(describing: count)) photo\(String(describing: count == 1 ? "" : "s"))")
         }
         var lines = [
-            "\(number(found)) with a Lightroom edit; \(number(conversions.count)) to convert",
-            "Convert fully: \(number(photos(.full).count))",
-            "With approximations: \(number(photos(.approximated).count))",
-            "With settings left out: \(number(photos(.leftOut).count))",
+            String(
+                localized: "\(String(describing: number(found))) with a Lightroom edit; \(String(describing: number(conversions.count))) to convert",
+            ),
+            String(localized: "Convert fully: \(String(describing: number(photos(.full).count)))"),
+            String(localized: "With approximations: \(String(describing: number(photos(.approximated).count)))"),
+            String(localized: "With settings left out: \(String(describing: number(photos(.leftOut).count)))"),
         ]
         lines += reasons.map { "  \(Self.title(of: $0.reason)): \(number($0.photos.count))" }
         let profiles = conversions.compactMap(\.imported.report.profile)
@@ -264,22 +280,52 @@ public extension LightroomXMPScan {
             }
         }
         if profiles.count > standIns {
-            lines.append("With the Adobe profile Lightroom used, from this Mac: \(number(profiles.count - standIns))")
+            lines
+                .append(
+                    String(
+                        localized: "With the Adobe profile Lightroom used, from this Mac: \(String(describing: number(profiles.count - standIns)))",
+                    ),
+                )
         }
         if standIns > 0 {
-            lines.append("With Redlamp’s look for an Adobe profile not on this Mac: \(number(standIns))")
+            lines
+                .append(
+                    String(
+                        localized: "With Redlamp’s look for an Adobe profile not on this Mac: \(String(describing: number(standIns)))",
+                    ),
+                )
         }
         if !edited.isEmpty {
-            lines.append("Already edited in Redlamp, keeping their edit: \(number(edited.count))")
+            lines
+                .append(
+                    String(
+                        localized: "Already edited in Redlamp, keeping their edit: \(String(describing: number(edited.count)))",
+                    ),
+                )
         }
         if !converted.isEmpty {
-            lines.append("Converted before, not converted again: \(number(converted.count))")
+            lines
+                .append(
+                    String(
+                        localized: "Converted before, not converted again: \(String(describing: number(converted.count)))",
+                    ),
+                )
         }
         if !unsized.isEmpty {
-            lines.append("Converted when opened, as their size can’t be read before: \(number(unsized.count))")
+            lines
+                .append(
+                    String(
+                        localized: "Converted when opened, as their size can’t be read before: \(String(describing: number(unsized.count)))",
+                    ),
+                )
         }
         if !unreadable.isEmpty {
-            lines.append("Left alone, as their edit can’t be read: \(number(unreadable.count))")
+            lines
+                .append(
+                    String(
+                        localized: "Left alone, as their edit can’t be read: \(String(describing: number(unreadable.count)))",
+                    ),
+                )
         }
         return lines
     }

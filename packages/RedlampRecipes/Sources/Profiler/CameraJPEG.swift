@@ -10,8 +10,10 @@ public enum CameraJPEG {
 
         public var description: String {
             switch self {
-            case let .notSupported(name): "\(name) has no camera JPEG the profiler can read (Fujifilm RAF only)"
-            case .unreadable: "the embedded JPEG can't be decoded"
+            case let .notSupported(name): String(
+                    localized: "\(String(describing: name)) has no camera JPEG the profiler can read (Fujifilm RAF only)",
+                )
+            case .unreadable: String(localized: "the embedded JPEG can't be decoded")
             }
         }
     }

@@ -104,9 +104,9 @@ public struct ExportSheet: View {
                         .lineLimit(2)
                 }
                 Spacer()
-                Button("Cancel", role: .cancel, action: onCancel).keyboardShortcut(.cancelAction)
+                Button(String(localized: "Cancel"), role: .cancel, action: onCancel).keyboardShortcut(.cancelAction)
                     .automationIdentifier("export.cancel")
-                Button(count > 1 ? Self.title(count) : "Export", action: export)
+                Button(count > 1 ? Self.title(count) : String(localized: "Export"), action: export)
                     .keyboardShortcut(.defaultAction)
                     .disabled(problem != nil)
             }
@@ -122,25 +122,25 @@ public struct ExportSheet: View {
                 }
             },
         )) {
-            Button("Replace", role: .destructive) { answer(.overwrite) }
-            Button("Keep Both") { answer(.addNumber) }
+            Button(String(localized: "Replace"), role: .destructive) { answer(.overwrite) }
+            Button(String(localized: "Keep Both")) { answer(.addNumber) }
             if count > 1 {
-                Button("Skip") { answer(.skip) }
+                Button(String(localized: "Skip")) { answer(.skip) }
             }
-            Button("Cancel", role: .cancel) {}
+            Button(String(localized: "Cancel"), role: .cancel) {}
         } message: {
             Text(conflictMessage)
         }
-        .alert("Save Preset", isPresented: $isNamingPreset) {
-            TextField("Name", text: $presetName)
-            Button("Save") {
+        .alert(String(localized: "Save Preset"), isPresented: $isNamingPreset) {
+            TextField(String(localized: "Name"), text: $presetName)
+            Button(String(localized: "Save")) {
                 let name = presetName.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !name.isEmpty else { return }
                 presetID = store.savePreset(named: name, settings: settings).id
             }
-            Button("Cancel", role: .cancel) {}
+            Button(String(localized: "Cancel"), role: .cancel) {}
         } message: {
-            Text("Saving under the name of one of your presets replaces it.")
+            Text(String(localized: "Saving under the name of one of your presets replaces it."))
         }
     }
 
@@ -169,16 +169,16 @@ public struct ExportSheet: View {
                 sharpening: $settings.sharpening,
             )
             Section {
-                Picker("Metadata", selection: $settings.metadata) {
+                Picker(String(localized: "Metadata"), selection: $settings.metadata) {
                     ForEach(ExportMetadataPolicy.allCases, id: \.self) { Text($0.name).tag($0) }
                 }
-                Toggle("Show in Finder after export", isOn: $settings.revealInFinder)
+                Toggle(String(localized: "Show in Finder after export"), isOn: $settings.revealInFinder)
             } footer: {
-                Text("""
+                Text(String(localized: """
                 Camera, lens, exposure and capture date come from the original. Location is \
                 its GPS position and the city and country fields. All and All Except Location \
                 also embed the edit, so the file says how it was made.
-                """)
+                """))
                 .formFooter()
             }
         }
@@ -189,16 +189,18 @@ public struct ExportSheet: View {
     /// Why Export is unavailable, if it is.
     var problem: String? {
         if settings.naming.template.trimmingCharacters(in: .whitespaces).isEmpty {
-            return "Type a name for the file."
+            return String(localized: "Type a name for the file.")
         }
         if let problem = plan.problem {
             return problem
         }
         if !settings.sizing.isValid {
-            return "Enter a size above zero."
+            return String(localized: "Enter a size above zero.")
         }
         if let folder = settings.destinationFolder, !FileManager.default.fileExists(atPath: folder.path) {
-            return "The folder “\(folder.lastPathComponent)” isn't there any more."
+            return String(
+                localized: "The folder “\(String(describing: folder.lastPathComponent))” isn't there any more.",
+            )
         }
         return nil
     }
@@ -248,25 +250,34 @@ public struct ExportSheet: View {
 
     /// "Export 12 Photos".
     static func title(_ count: Int) -> String {
-        "Export \(count) Photos"
+        String(localized: "Export \(String(describing: count)) Photos")
     }
 
     static func conflictTitle(_ url: URL) -> String {
-        "“\(url.lastPathComponent)” already exists."
+        String(localized: "“\(String(describing: url.lastPathComponent))” already exists.")
     }
 
     static func conflictMessage(_ url: URL) -> String {
-        "It's in “\(url.deletingLastPathComponent().lastPathComponent)”. Replace it, or keep both and number the new file."
+        String(
+            localized: "It's in “\(String(describing: url.deletingLastPathComponent().lastPathComponent))”. Replace it, or keep both and number the new file.",
+        )
     }
 
     static func conflictTitle(_ asked: Int, of count: Int) -> String {
-        asked == 1 ? "1 of the \(count) files already exists." : "\(asked) of the \(count) files already exist."
+        asked == 1 ? String(localized: "1 of the \(String(describing: count)) files already exists.") :
+            String(localized: "\(String(describing: asked)) of the \(String(describing: count)) files already exist.")
     }
 
     static func conflictMessage(several asked: Int) -> String {
         asked == 1
-            ? "It's an earlier export. Replace it, keep both and number the new file, or skip its photo."
-            : "They're earlier exports. Replace them, keep both and number the new files, or skip their photos."
+            ?
+            String(
+                localized: "It's an earlier export. Replace it, keep both and number the new file, or skip its photo.",
+            )
+            :
+            String(
+                localized: "They're earlier exports. Replace them, keep both and number the new files, or skip their photos.",
+            )
     }
 }
 
@@ -278,7 +289,7 @@ private struct PresetMenu: View {
     let onSaveAs: () -> Void
 
     var body: some View {
-        LabeledContent("Preset") {
+        LabeledContent(String(localized: "Preset")) {
             Menu(title) {
                 Section {
                     ForEach(ExportPreset.builtIns) { item($0) }
@@ -289,11 +300,14 @@ private struct PresetMenu: View {
                     }
                 }
                 Divider()
-                Button("Save as Preset…", action: onSaveAs)
+                Button(String(localized: "Save as Preset…"), action: onSaveAs)
                 if let preset, !preset.isBuiltIn {
-                    Button("Update “\(preset.name)”") { store.updatePreset(preset.id, settings: settings) }
-                        .disabled(!isEdited)
-                    Button("Delete “\(preset.name)”") {
+                    Button(String(localized: "Update “\(String(describing: preset.name))”")) { store.updatePreset(
+                        preset.id,
+                        settings: settings,
+                    ) }
+                    .disabled(!isEdited)
+                    Button(String(localized: "Delete “\(String(describing: preset.name))”")) {
                         store.deletePreset(preset.id)
                         presetID = nil
                     }
@@ -313,8 +327,8 @@ private struct PresetMenu: View {
     }
 
     private var title: String {
-        guard let preset else { return "Custom" }
-        return isEdited ? "\(preset.name) (edited)" : preset.name
+        guard let preset else { return String(localized: "Custom") }
+        return isEdited ? String(localized: "\(String(describing: preset.name)) (edited)") : preset.name
     }
 
     private func item(_ preset: ExportPreset) -> some View {

@@ -10,8 +10,8 @@ public enum ObjectSelection: String, CaseIterable, Sendable {
 
     public var name: String {
         switch self {
-        case .rectangle: "Rectangle"
-        case .brush: "Brush"
+        case .rectangle: String(localized: "Rectangle")
+        case .brush: String(localized: "Brush")
         }
     }
 }
@@ -92,7 +92,8 @@ public extension EditorModel {
             let name: String
             if let existing {
                 next.masks[existing.location.mask].components[existing.location.component].shape = .ai(mask)
-                name = excluding ? "Remove from Object" : points.isEmpty ? "Box Around Object" : "Add to Object"
+                name = excluding ? String(localized: "Remove from Object") : points
+                    .isEmpty ? String(localized: "Box Around Object") : String(localized: "Add to Object")
             } else {
                 guard let added = addDrawnComponent(.ai(mask), kind: .objects, to: &next) else { return }
                 name = added

@@ -63,14 +63,23 @@ struct PanelSection<Content: View>: View {
                 }
             }
             .contextMenu {
-                Button("Reset \(panel.title)") { model.resetPanel(panel) }
+                Button(String(localized: "Reset \(String(describing: panel.title))")) { model.resetPanel(panel) }
                 if panel.switchable != nil {
-                    Button("Turn \(panel.title) \(on ? "Off" : "On")") { model.setPanel(panel, on: !on) }
+                    Button(
+                        String(
+                            localized: "Turn \(String(describing: panel.title)) \(String(describing: on ? String(localized: "Off") : String(localized: "On")))",
+                        ),
+                    ) {
+                        model.setPanel(
+                            panel,
+                            on: !on,
+                        )
+                    }
                 }
                 Divider()
-                Toggle("Solo Mode", isOn: Bindable(model).soloMode)
-                Button("Expand All Panels") { model.expandedPanels = Set(PanelID.allCases) }
-                Button("Collapse All Panels") { model.expandedPanels = [] }
+                Toggle(String(localized: "Solo Mode"), isOn: Bindable(model).soloMode)
+                Button(String(localized: "Expand All Panels")) { model.expandedPanels = Set(PanelID.allCases) }
+                Button(String(localized: "Collapse All Panels")) { model.expandedPanels = [] }
             }
 
             if expanded {
@@ -115,7 +124,11 @@ private struct PanelEye: View {
                 .contentShape(Rectangle())
                 .onHover { hovering = $0 }
                 .onTapGesture { model.setPanel(panel, on: !on) }
-                .help("Turn \(panel.title) \(on ? "off" : "on")")
+                .help(
+                    String(
+                        localized: "Turn \(String(describing: panel.title)) \(String(describing: on ? String(localized: "off") : String(localized: "on")))",
+                    ),
+                )
                 .accessibilityElement()
                 .accessibilityLabel(panel.title)
                 .accessibilityValue(on ? "1" : "0")
@@ -138,7 +151,7 @@ private struct EditedChip: View {
     var body: some View {
         let items = model.editedItems(panel).map(\.name)
         if !items.isEmpty {
-            Text("Edited\u{2009}·\u{2009}\(items.count)")
+            Text(String(localized: "Edited\u{2009}·\u{2009}\(String(describing: items.count))"))
                 .font(Typography.badge.font)
                 .foregroundStyle(Theme.editedChipText)
                 .padding(.horizontal, Theme.editedChipPadding)
@@ -147,7 +160,9 @@ private struct EditedChip: View {
                 .opacity(on ? 1 : Theme.switchedOffOpacity)
                 .help(items.joined(separator: ", "))
                 .accessibilityLabel(
-                    "\(panel.title) has \(items.count == 1 ? "1 edited setting" : "\(items.count) edited settings"): "
+                    String(
+                        localized: "\(String(describing: panel.title)) has \(String(describing: items.count == 1 ? String(localized: "1 edited setting") : "\(items.count) edited settings")): ",
+                    )
                         + items.joined(separator: ", "),
                 )
         }

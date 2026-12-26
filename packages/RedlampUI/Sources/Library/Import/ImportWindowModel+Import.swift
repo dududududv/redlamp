@@ -7,32 +7,36 @@ extension ImportWindowModel {
     var importBlocker: String? {
         if let entry = interrupted.first {
             return entry.state == .rollingBack
-                ? "A rollback that was interrupted has to be finished first: Resume finishes it."
-                : "An import that was interrupted has to be resumed or rolled back first."
+                ? String(localized: "A rollback that was interrupted has to be finished first: Resume finishes it.")
+                : String(localized: "An import that was interrupted has to be resumed or rolled back first.")
         }
         if phase == .planning || phase == .copying {
-            return "An import is running."
+            return String(localized: "An import is running.")
         }
         if phase == .rollingBack {
-            return "An import is being rolled back."
+            return String(localized: "An import is being rolled back.")
         }
         if let folderError {
-            return "The folder template has an error: \(folderError)"
+            return String(localized: "The folder template has an error: \(String(describing: folderError))")
         }
         if let namesError {
-            return "The name template has an error: \(namesError)"
+            return String(localized: "The name template has an error: \(String(describing: namesError))")
         }
         let destination = LibraryService.path(settings.destination)
         if hasDestination, let backup = settings.backup.map(LibraryService.path), backup == destination {
-            return "The backup has to be somewhere other than the destination."
+            return String(localized: "The backup has to be somewhere other than the destination.")
         }
         if hasDestination, let source = sources.first(where: { source in
             source.isIncluded && Self.isWithin(destination, LibraryService.path(source.source.url))
         }) {
-            return "The destination is on \(source.source.name), which is being imported from."
+            return String(
+                localized: "The destination is on \(String(describing: source.source.name)), which is being imported from.",
+            )
         }
         if chosen.photos == 0 {
-            return sources.isEmpty ? "Insert a card, or add a folder." : "No photos are chosen."
+            return sources
+                .isEmpty ? String(localized: "Insert a card, or add a folder.") :
+                String(localized: "No photos are chosen.")
         }
         return nil
     }
@@ -74,7 +78,10 @@ extension ImportWindowModel {
                 self.plan = plan
                 guard !plan.items.isEmpty else {
                     phase = .finished
-                    failure = "Nothing was copied: every photo chosen is in the library or at the destination already."
+                    failure =
+                        String(
+                            localized: "Nothing was copied: every photo chosen is in the library or at the destination already.",
+                        )
                     notify(.status)
                     return
                 }
@@ -98,8 +105,9 @@ extension ImportWindowModel {
             } catch {
                 guard let self else { return }
                 phase = .finished
-                failure = error is CancellationError ? "The import was cancelled before anything was copied."
-                    : "The import couldn't start: \(String(describing: error))"
+                failure = error is CancellationError ?
+                    String(localized: "The import was cancelled before anything was copied.")
+                    : String(localized: "The import couldn't start: \(String(describing: String(describing: error)))")
                 notify(.status)
             }
             self?.importing = nil
@@ -147,8 +155,11 @@ extension ImportWindowModel {
         }.value
         copied.formUnion(placed.map(\.0))
         failure = outcome.state == .stopped
-            ? "The import was cancelled: the photos copied so far are in place, the others are still where they were; "
-            + "Roll Back moves those copied to the Trash."
+            ?
+            String(
+                localized: "The import was cancelled: the photos copied so far are in place, the others are still where they were; ",
+            )
+            + String(localized: "Roll Back moves those copied to the Trash.")
             : nil
         notify(.status)
         notify(.sources)
@@ -208,12 +219,18 @@ extension ImportWindowModel {
                 let photos = outcomes.reduce(0) { $0 + $1.photos }
                 if !outcomes.contains(where: { $0.state == .stopped }) {
                     failure = verified == photos ? nil
-                        : "\(photos - verified) of the interrupted import's photos weren't copied: their card or "
-                        + "folder wasn't there, or changed."
+                        :
+                        String(
+                            localized: "\(String(describing: photos - verified)) of the interrupted import's photos weren't copied: their card or ",
+                        )
+                        + String(localized: "folder wasn't there, or changed.")
                 }
             } catch {
                 phase = .finished
-                failure = "The interrupted import couldn't be resumed: \(String(describing: error))"
+                failure =
+                    String(
+                        localized: "The interrupted import couldn't be resumed: \(String(describing: String(describing: error)))",
+                    )
             }
             notify(.status)
             importing = nil
@@ -264,7 +281,10 @@ extension ImportWindowModel {
             } catch {
                 interrupted = await (try? importer.unfinishedEntries()) ?? []
                 phase = .finished
-                failure = "The import couldn't be rolled back: \(String(describing: error))"
+                failure =
+                    String(
+                        localized: "The import couldn't be rolled back: \(String(describing: String(describing: error)))",
+                    )
             }
             notify(.status)
             notify(.sources)
@@ -305,7 +325,10 @@ extension ImportWindowModel {
                 sources[index].isIncluded = false
             }
         } catch {
-            failure = "\(card.name) couldn't be ejected: \(error.localizedDescription)"
+            failure =
+                String(
+                    localized: "\(String(describing: card.name)) couldn't be ejected: \(String(describing: error.localizedDescription))",
+                )
         }
         notify(.sources)
         notify(.status)
@@ -318,7 +341,12 @@ extension ImportWindowModel {
         let verified = progress?.done ?? outcome?.verified
         let total = progress?.photos ?? outcome?.photos
         guard let verified, let total, phase == .copying || phase == .finished, rollback == nil else { return [] }
-        return roots.map { "\($0.lastPathComponent): \(verified) of \(Self.count(total, "photo")) verified" }
+        return roots
+            .map {
+                String(
+                    localized: "\(String(describing: $0.lastPathComponent)): \(String(describing: verified)) of \(String(describing: Self.count(total, "photo"))) verified",
+                )
+            }
     }
 }
 

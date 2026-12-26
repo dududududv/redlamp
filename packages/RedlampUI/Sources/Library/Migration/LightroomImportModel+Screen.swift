@@ -149,15 +149,25 @@ struct LightroomImportTracking {
             readTime = readStarted.map { now.since($0) }
             if let report = new.report {
                 note(
-                    "Read “\(new.catalog)”: \(ProgressText.count(report.photos, "photo")) in "
-                        + "\(ProgressText.count(report.roots.count, "root folder")), in "
+                    String(
+                        localized: "Read “\(String(describing: new.catalog))”: \(String(describing: ProgressText.count(report.photos, "photo"))) in ",
+                    )
+                        +
+                        String(
+                            localized: "\(String(describing: ProgressText.count(report.roots.count, "root folder"))), in ",
+                        )
                         + ProgressText.duration(readTime ?? 0),
                     at: now,
                 )
             }
         case .choosing where old.phase == .reading:
             if let problem = new.problem {
-                note("Couldn't read “\(new.catalog)”: \(problem)", at: now)
+                note(
+                    String(
+                        localized: "Couldn't read “\(String(describing: new.catalog))”: \(String(describing: problem))",
+                    ),
+                    at: now,
+                )
             }
         case .adding where old.phase != .adding:
             begin(at: now)
@@ -166,7 +176,9 @@ struct LightroomImportTracking {
             indexed = LightroomImportScreen.Count(0, of: new.indexed?.total ?? new.report?.waiting ?? 0)
             indexMeter = RateMeter(start: now.uptime)
             note(
-                "Added \(ProgressText.count(adding.count, "folder")) to Folders: "
+                String(
+                    localized: "Added \(String(describing: ProgressText.count(adding.count, "folder"))) to Folders: ",
+                )
                     + adding.map { Self.name(of: $0.path ?? $0.lightroomPath) }.joined(separator: ", "),
                 at: now,
             )
@@ -183,18 +195,33 @@ struct LightroomImportTracking {
             part = (0, now)
             let parts = (total + Self.partSize - 1) / Self.partSize
             note(
-                "Writing Lightroom's fields to \(ProgressText.count(total, "photo"))"
-                    + (parts > 1 ? ", in \(parts) parts of \(ProgressText.count(Self.partSize))" : ""),
+                String(
+                    localized: "Writing Lightroom's fields to \(String(describing: ProgressText.count(total, "photo")))",
+                )
+                    +
+                    (parts > 1 ?
+                        String(
+                            localized: ", in \(String(describing: parts)) parts of \(String(describing: ProgressText.count(Self.partSize)))",
+                        ) :
+                        ""),
                 at: now,
             )
         case .stopping where old.phase == .importing:
             let parts = max(1, ((written?.total ?? 0) + Self.partSize - 1) / Self.partSize)
-            note("Stop pressed: the import stops after part \((part?.number ?? 0) + 1) of \(parts)", at: now)
+            note(
+                String(
+                    localized: "Stop pressed: the import stops after part \(String(describing: (part?.number ?? 0) + 1)) of \(String(describing: parts))",
+                ),
+                at: now,
+            )
         case .reported where old.phase == .adding:
             let count = indexed ?? LightroomImportScreen.Count(0, of: 0)
             note(
-                "Stopped while indexing: \(ProgressText.count(count.done)) of "
-                    + "\(ProgressText.count(count.total, "photo")) indexed; nothing was written",
+                String(localized: "Stopped while indexing: \(String(describing: ProgressText.count(count.done))) of ")
+                    +
+                    String(
+                        localized: "\(String(describing: ProgressText.count(count.total, "photo"))) indexed; nothing was written",
+                    ),
                 at: now,
             )
             started = nil
@@ -203,12 +230,22 @@ struct LightroomImportTracking {
         case .undoing where old.phase != .undoing:
             undoPhotos = new.undoPhotos
             undone = nil
-            note("Taking back the import of \(ProgressText.count(undoPhotos, "photo"))", at: now)
+            note(
+                String(
+                    localized: "Taking back the import of \(String(describing: ProgressText.count(undoPhotos, "photo")))",
+                ),
+                at: now,
+            )
         case .undone where old.phase == .undoing:
             if let problem = new.problem {
-                note("The import was taken back in part: \(problem)", at: now)
+                note(String(localized: "The import was taken back in part: \(String(describing: problem))"), at: now)
             } else {
-                note("Took back the import: \(ProgressText.count(undoPhotos, "photo")) as they were", at: now)
+                note(
+                    String(
+                        localized: "Took back the import: \(String(describing: ProgressText.count(undoPhotos, "photo"))) as they were",
+                    ),
+                    at: now,
+                )
             }
         default:
             break
@@ -251,7 +288,7 @@ struct LightroomImportTracking {
         }
         for path in stagePaths where missing.contains(path) && !gone.contains(path) {
             gone.append(path)
-            note("\(diskName(of: path)) was disconnected", at: now)
+            note(String(localized: "\(String(describing: diskName(of: path))) was disconnected"), at: now)
         }
     }
 
@@ -320,9 +357,11 @@ struct LightroomImportTracking {
         let time = indexTime ?? 0
         let names = Set(adding.compactMap { $0.path.flatMap { disks[$0]?.name } })
         note(
-            "Indexed \(ProgressText.count(count, "photo")) in \(ProgressText.duration(time))"
+            String(
+                localized: "Indexed \(String(describing: ProgressText.count(count, "photo"))) in \(String(describing: ProgressText.duration(time)))",
+            )
                 + (time > 0 && count > 0 ? ", \(ProgressText.rate(Double(count) / time))" : "")
-                + (names.count == 1 ? ", on \(names.first ?? "")" : ""),
+                + (names.count == 1 ? String(localized: ", on \(String(describing: names.first ?? ""))") : ""),
             at: now,
         )
         pausedBy = nil
@@ -337,9 +376,11 @@ struct LightroomImportTracking {
         while let current = part, current.number < finished {
             let count = min(Self.partSize, progress.total - current.number * Self.partSize)
             note(
-                "Part \(current.number + 1) of \(progress.parts) written: \(ProgressText.count(count, "photo")) in "
+                String(
+                    localized: "Part \(String(describing: current.number + 1)) of \(String(describing: progress.parts)) written: \(String(describing: ProgressText.count(count, "photo"))) in ",
+                )
                     + ProgressText.duration(now.since(current.began))
-                    + (current.number == 0 ? "; keyword list and collections defined" : ""),
+                    + (current.number == 0 ? String(localized: "; keyword list and collections defined") : ""),
                 at: now,
             )
             part = (current.number + 1, now)
@@ -358,17 +399,29 @@ struct LightroomImportTracking {
                 let kept = min((done + Self.partSize - 1) / Self.partSize * Self.partSize, total)
                 written = LightroomImportScreen.Count(kept, of: total)
                 note(
-                    "Stopped after part \(kept / Self.partSize) of \(parts): \(ProgressText.count(kept, "photo")) "
-                        + "written, \(ProgressText.count(total - kept)) not changed",
+                    String(
+                        localized: "Stopped after part \(String(describing: kept / Self.partSize)) of \(String(describing: parts)): \(String(describing: ProgressText.count(kept, "photo"))) ",
+                    )
+                        +
+                        String(
+                            localized: "written, \(String(describing: ProgressText.count(total - kept))) not changed",
+                        ),
                     at: now,
                 )
             } else {
                 written = LightroomImportScreen.Count(total, of: total)
-                note("Imported \(ProgressText.count(total, "photo")) in \(elapsed)", at: now)
+                note(
+                    String(
+                        localized: "Imported \(String(describing: ProgressText.count(total, "photo"))) in \(String(describing: elapsed))",
+                    ),
+                    at: now,
+                )
             }
             for unwritten in Self.unwritten(outcome.skipped) {
                 note(
-                    "\(ProgressText.count(unwritten.count, "sidecar")) couldn't be written: \(unwritten.reason)",
+                    String(
+                        localized: "\(String(describing: ProgressText.count(unwritten.count, "sidecar"))) couldn't be written: \(String(describing: unwritten.reason))",
+                    ),
                     at: now,
                 )
             }
@@ -384,13 +437,18 @@ struct LightroomImportTracking {
         } else if !facts.libraryOpen {
             failure = .libraryClosed
         } else {
-            failure = .other(reason ?? "something went wrong")
+            failure = .other(reason ?? String(localized: "something went wrong"))
         }
         note(
-            "The import stopped in part \(min(kept / Self.partSize + 1, parts)): \(failure?.text ?? ""); "
+            String(
+                localized: "The import stopped in part \(String(describing: min(kept / Self.partSize + 1, parts))): \(String(describing: failure?.text ?? "")); ",
+            )
                 +
-                (kept > 0 ? "the \(ProgressText.count(kept, "photo")) written before are kept" :
-                    "nothing was written"),
+                (kept > 0 ?
+                    String(
+                        localized: "the \(String(describing: ProgressText.count(kept, "photo"))) written before are kept",
+                    ) :
+                    String(localized: "nothing was written")),
             at: now,
         )
     }
@@ -401,19 +459,19 @@ struct LightroomImportTracking {
     }
 
     /// What the model says when an import fails, before the error's own words.
-    private static let stoppedPrefix = "The import stopped: "
+    private static let stoppedPrefix = String(localized: "The import stopped: ")
 
     private static func pausedLine(_ reason: PauseReason) -> String {
         switch reason {
-        case .lowPower: "Paused: Low Power Mode is on"
-        case .heat: "Paused while the Mac cools down"
+        case .lowPower: String(localized: "Paused: Low Power Mode is on")
+        case .heat: String(localized: "Paused while the Mac cools down")
         }
     }
 
     private static func carriedOnLine(_ reason: PauseReason) -> String {
         switch reason {
-        case .lowPower: "Carried on: Low Power Mode is off"
-        case .heat: "Carried on: the Mac has cooled down"
+        case .lowPower: String(localized: "Carried on: Low Power Mode is off")
+        case .heat: String(localized: "Carried on: the Mac has cooled down")
         }
     }
 

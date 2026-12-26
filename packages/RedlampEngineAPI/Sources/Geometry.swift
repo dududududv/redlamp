@@ -481,10 +481,10 @@ public enum UprightMode: String, CaseIterable, Sendable {
 
     public var name: String {
         switch self {
-        case .auto: "Auto"
-        case .level: "Level"
-        case .vertical: "Vertical"
-        case .full: "Full"
+        case .auto: String(localized: "Auto")
+        case .level: String(localized: "Level")
+        case .vertical: String(localized: "Vertical")
+        case .full: String(localized: "Full")
         }
     }
 }

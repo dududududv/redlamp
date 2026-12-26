@@ -75,7 +75,7 @@ public enum TIFFCompression: String, Codable, Sendable, Hashable, CaseIterable {
 
     public var name: String {
         switch self {
-        case .none: "None"
+        case .none: String(localized: "None")
         case .lzw: "LZW"
         case .zip: "ZIP"
         }
@@ -96,9 +96,9 @@ public enum ExportMetadataPolicy: String, Codable, Sendable, Hashable, CaseItera
 
     public var name: String {
         switch self {
-        case .all: "All"
-        case .allExceptLocation: "All Except Location"
-        case .none: "None"
+        case .all: String(localized: "All")
+        case .allExceptLocation: String(localized: "All Except Location")
+        case .none: String(localized: "None")
         }
     }
 }
@@ -108,10 +108,10 @@ public enum ExistingFilePolicy: String, Codable, Sendable, Hashable, CaseIterabl
 
     public var name: String {
         switch self {
-        case .ask: "Ask"
-        case .addNumber: "Add a Number"
-        case .overwrite: "Overwrite"
-        case .skip: "Skip"
+        case .ask: String(localized: "Ask")
+        case .addNumber: String(localized: "Add a Number")
+        case .overwrite: String(localized: "Overwrite")
+        case .skip: String(localized: "Skip")
         }
     }
 }

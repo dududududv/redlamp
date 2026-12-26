@@ -33,18 +33,18 @@ import SwiftUI
 
     public var body: some View {
         PanelSection(panel: .colorMixer) {
-            ControlRow(label: "Mixer") { MixerPicker(state: state) }
+            ControlRow(label: String(localized: "Mixer")) { MixerPicker(state: state) }
                 .padding(.bottom, 4)
 
             switch state.mixer {
             case .hsl:
-                ControlRow(label: "Adjust") { AttributePicker(state: state) }
+                ControlRow(label: String(localized: "Adjust")) { AttributePicker(state: state) }
                     .padding(.bottom, 4)
 
                 if state.attribute == .all {
                     ForEach([Attribute.hue, .saturation, .luminance], id: \.self) { group in
                         SubsectionHeader(
-                            title: group.rawValue,
+                            title: NSLocalizedString(group.rawValue, comment: ""),
                             parameters: ColorBand.allCases.map { group.parameter(for: $0) },
                         )
                         ForEach(ColorBand.allCases, id: \.self) { band in
@@ -60,9 +60,9 @@ import SwiftUI
             case .color:
                 BandSwatches(state: state)
                     .padding(.bottom, 6)
-                ParameterSlider(parameter: state.band.hueParameter, label: "Hue")
-                ParameterSlider(parameter: state.band.saturationParameter, label: "Saturation")
-                ParameterSlider(parameter: state.band.luminanceParameter, label: "Luminance")
+                ParameterSlider(parameter: state.band.hueParameter, label: String(localized: "Hue"))
+                ParameterSlider(parameter: state.band.saturationParameter, label: String(localized: "Saturation"))
+                ParameterSlider(parameter: state.band.luminanceParameter, label: String(localized: "Luminance"))
 
             case .pointColor:
                 let picked = model.selectedPointColorSwatch != nil
@@ -125,7 +125,7 @@ struct MixerPicker: View {
     @Bindable var state: ColorMixerState
 
     var body: some View {
-        ChoiceMenu("Mixer", selection: $state.mixer)
+        ChoiceMenu(String(localized: "Mixer"), selection: $state.mixer)
             .controlSize(.small)
     }
 }
@@ -134,7 +134,7 @@ struct AttributePicker: View {
     @Bindable var state: ColorMixerState
 
     var body: some View {
-        ChoiceMenu("Adjust", selection: $state.attribute)
+        ChoiceMenu(String(localized: "Adjust"), selection: $state.attribute)
             .controlSize(.small)
     }
 }
@@ -261,9 +261,9 @@ struct GradingViewPicker: View {
     @Bindable var state: ColorGradingState
 
     var body: some View {
-        Picker("Grading", selection: $state.view) {
+        Picker(String(localized: "Grading"), selection: $state.view) {
             ForEach(ColorGradingPanel.View3.allCases, id: \.self) { option in
-                Image(systemName: option.symbol).help(option.rawValue).tag(option)
+                Image(systemName: option.symbol).help(NSLocalizedString(option.rawValue, comment: "")).tag(option)
             }
         }
         .pickerStyle(.segmented)
@@ -288,7 +288,7 @@ struct ColorWheel: View {
     init(range: GradingRange, diameter: CGFloat) {
         self.init(
             hue: range.hueParameter, saturation: range.saturationParameter, label: range.name,
-            stepName: "\(range.name) Grading", diameter: diameter,
+            stepName: String(localized: "\(String(describing: range.name)) Grading"), diameter: diameter,
         )
     }
 
@@ -367,12 +367,19 @@ struct ColorWheel: View {
                 model.beginEdit()
                 model.resetSlider(hueParameter)
                 model.resetSlider(saturationParameter)
-                model.endEdit(.mask(nil), "Reset \(stepName)")
+                model.endEdit(.mask(nil), String(localized: "Reset \(String(describing: stepName))"))
             } else {
-                model.resetParameters([hueParameter, saturationParameter], name: "Reset \(stepName)")
+                model.resetParameters(
+                    [hueParameter, saturationParameter],
+                    name: String(localized: "Reset \(String(describing: stepName))"),
+                )
             }
         })
-        .help("\(label): hue \(Int(hue))°, saturation \(Int(saturation)). Double-click to reset.")
+        .help(
+            String(
+                localized: "\(String(describing: label)): hue \(String(describing: Int(hue)))°, saturation \(String(describing: Int(saturation))). Double-click to reset.",
+            ),
+        )
     }
 }
 
@@ -390,6 +397,6 @@ struct CompactLuminanceSlider: View {
             onEnd: { model.endEdit() },
             onReset: { model.reset(parameter) },
         )
-        .help("Luminance \(parameter.spec.formatted(model.value(parameter)))")
+        .help(String(localized: "Luminance \(String(describing: parameter.spec.formatted(model.value(parameter))))"))
     }
 }

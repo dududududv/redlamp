@@ -20,9 +20,13 @@
 
             var description: String {
                 switch self {
-                case let .format(what): "the firmware pack's \(what)"
-                case .outerSeal: "the firmware pack's outer seal didn't open: the hosted key is wrong or the file is damaged"
-                case .innerSeal: "the firmware pack's inner seal didn't open: this build can't derive its key"
+                case let .format(what): String(localized: "the firmware pack's \(String(describing: what))")
+                case .outerSeal: String(
+                        localized: "the firmware pack's outer seal didn't open: the hosted key is wrong or the file is damaged",
+                    )
+                case .innerSeal: String(
+                        localized: "the firmware pack's inner seal didn't open: this build can't derive its key",
+                    )
                 }
             }
         }

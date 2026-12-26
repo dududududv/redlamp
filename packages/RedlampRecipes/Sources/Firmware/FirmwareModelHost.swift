@@ -71,10 +71,12 @@
 
             public var description: String {
                 switch self {
-                case .withdrawn: "The model has been withdrawn."
-                case .unreachable: "Redlamp couldn't reach the model's files; turn this off and on to try again."
-                case .notThisBuild: "This build can't open the hosted model."
-                case .unopenable: "The model's file couldn't be opened."
+                case .withdrawn: String(localized: "The model has been withdrawn.")
+                case .unreachable: String(
+                        localized: "Redlamp couldn't reach the model's files; turn this off and on to try again.",
+                    )
+                case .notThisBuild: String(localized: "This build can't open the hosted model.")
+                case .unopenable: String(localized: "The model's file couldn't be opened.")
                 }
             }
         }

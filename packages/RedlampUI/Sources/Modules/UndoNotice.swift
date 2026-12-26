@@ -40,8 +40,8 @@ extension EditorModel {
 
     /// Says that Undo, or Redo when `redone`, reached `title`, a change of `module`'s.
     func sayUndone(_ title: String, redone: Bool, of module: AppModule) {
-        let place = module == self.module ? "" : " in \(module.title)"
-        undoNotice.say("\(redone ? "Redo" : "Undo") \(title)\(place)")
+        let place = module == self.module ? "" : String(localized: " in \(String(describing: module.title))")
+        undoNotice.say("\(redone ? String(localized: "Redo") : String(localized: "Undo")) \(title)\(place)")
     }
 }
 

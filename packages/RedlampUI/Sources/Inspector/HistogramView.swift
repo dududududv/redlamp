@@ -140,7 +140,7 @@ import SwiftUI
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(model.showClipping ? "Hide clipping (J)" : "Show clipping (J)")
+        .help(model.showClipping ? String(localized: "Hide clipping (J)") : String(localized: "Show clipping (J)"))
     }
 
     private func draw(_ histogram: Histogram, in context: GraphicsContext, size: CGSize) {
@@ -214,11 +214,11 @@ struct PlannedToolCard: View {
                 .foregroundStyle(Theme.label)
                 .fixedSize(horizontal: false, vertical: true)
             if let phase = tool.plannedPhase {
-                Text("Arrives in \(phase).")
+                Text(String(localized: "Arrives in \(String(describing: phase))."))
                     .font(Theme.captionFont)
                     .foregroundStyle(Theme.secondaryLabel)
             }
-            Button("Back to Edit") { model.activeTool = .edit }
+            Button(String(localized: "Back to Edit")) { model.activeTool = .edit }
                 .controlSize(.small)
         }
         .padding(Theme.panelPadding)

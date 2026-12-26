@@ -47,8 +47,10 @@ public enum BenchCapture {
 
         public var description: String {
             switch self {
-            case let .notALook(id): "\(id) isn't a look reference"
-            case let .noCharts(id): "\(id) has no chart or one-image kit export back yet"
+            case let .notALook(id): String(localized: "\(String(describing: id)) isn't a look reference")
+            case let .noCharts(id): String(
+                    localized: "\(String(describing: id)) has no chart or one-image kit export back yet",
+                )
             }
         }
     }

@@ -84,15 +84,25 @@ public struct DuplicateRemovalPlan: Sendable, Hashable, Codable {
         public var description: String {
             let file = isKept ? path + ", the copy kept," : path
             return switch reason {
-            case .gone: "\(file) isn't there any more"
-            case .changed: "\(file) has changed since the review"
-            case .offline: "\(file) can't be checked: its volume isn't connected, or doesn't answer"
-            case .unreadable: "\(file) couldn't be read"
-            case .notInLibrary: "\(file) isn't in the library there any more"
-            case .sidecarChanged: "\(path)'s sidecar has changed since the review"
-            case .keptRemoved: "\(path) is kept for another copy, so it can't be removed too"
-            case .notInPlan: "\(path) would go to the Trash, though the plan doesn't name it"
-            case .notInBatch: "\(path) wouldn't go to the Trash, though the plan names it"
+            case .gone: String(localized: "\(String(describing: file)) isn't there any more")
+            case .changed: String(localized: "\(String(describing: file)) has changed since the review")
+            case .offline: String(
+                    localized: "\(String(describing: file)) can't be checked: its volume isn't connected, or doesn't answer",
+                )
+            case .unreadable: String(localized: "\(String(describing: file)) couldn't be read")
+            case .notInLibrary: String(localized: "\(String(describing: file)) isn't in the library there any more")
+            case .sidecarChanged: String(
+                    localized: "\(String(describing: path))'s sidecar has changed since the review",
+                )
+            case .keptRemoved: String(
+                    localized: "\(String(describing: path)) is kept for another copy, so it can't be removed too",
+                )
+            case .notInPlan: String(
+                    localized: "\(String(describing: path)) would go to the Trash, though the plan doesn't name it",
+                )
+            case .notInBatch: String(
+                    localized: "\(String(describing: path)) wouldn't go to the Trash, though the plan names it",
+                )
             }
         }
     }

@@ -117,11 +117,11 @@ final class NamingTemplateField: NSObject, NSTextFieldDelegate {
             menu.addItem(Self.item(preset.title, tag: index))
         }
         menu.addItem(.separator())
-        menu.addItem(Self.item("Custom", tag: Self.custom))
+        menu.addItem(Self.item(String(localized: "Custom"), tag: Self.custom))
         if store != nil {
             menu.addItem(.separator())
-            menu.addItem(Self.item("Save as Preset…", tag: Self.saveItem))
-            menu.addItem(Self.item("Delete Preset", tag: Self.deleteItem))
+            menu.addItem(Self.item(String(localized: "Save as Preset…"), tag: Self.saveItem))
+            menu.addItem(Self.item(String(localized: "Delete Preset"), tag: Self.deleteItem))
         }
         presets.menu = menu
         presets.autoenablesItems = false
@@ -179,13 +179,13 @@ final class NamingTemplateField: NSObject, NSTextFieldDelegate {
             return askName(named)
         }
         let alert = NSAlert()
-        alert.messageText = "Save the Template as a Preset"
-        alert.informativeText = "The preset keeps the template and its options."
+        alert.messageText = String(localized: "Save the Template as a Preset")
+        alert.informativeText = String(localized: "The preset keeps the template and its options.")
         let name = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 24))
-        name.placeholderString = "Preset Name"
+        name.placeholderString = String(localized: "Preset Name")
         alert.accessoryView = name
-        alert.addButton(withTitle: "Save")
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: String(localized: "Save"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
         alert.window.initialFirstResponder = name
         let answer: @MainActor (NSApplication.ModalResponse) -> Void = { response in
             named(response == .alertFirstButtonReturn ? name.stringValue : nil)
@@ -208,20 +208,20 @@ final class NamingTemplateField: NSObject, NSTextFieldDelegate {
     /// Each token in its group, then the modifiers: the item puts the token's example in, which shows its values.
     private func tokenMenu() -> NSMenu {
         let menu = NSMenu()
-        menu.addItem(NSMenuItem(title: "Insert Token", action: nil, keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: String(localized: "Insert Token"), action: nil, keyEquivalent: ""))
         for category in NamingField.Category.allCases {
             let submenu = NSMenu(title: Self.title(of: category))
             for field in NamingField.allCases where field.category == category {
                 submenu.addItem(insertItem(Self.title(of: field), field.example))
                 if field == .text {
-                    submenu.addItem(insertItem("Shoot Name", "{text:shoot}"))
+                    submenu.addItem(insertItem(String(localized: "Shoot Name"), "{text:shoot}"))
                 }
             }
             let item = NSMenuItem(title: submenu.title, action: nil, keyEquivalent: "")
             item.submenu = submenu
             menu.addItem(item)
         }
-        let modifiers = NSMenu(title: "Modifiers")
+        let modifiers = NSMenu(title: String(localized: "Modifiers"))
         for (title, text) in Self.modifiers {
             modifiers.addItem(insertItem(title, text))
         }
@@ -290,20 +290,32 @@ final class NamingTemplateField: NSObject, NSTextFieldDelegate {
     // MARK: - Names
 
     static let modifiers: [(String, String)] = [
-        ("Capitals", "|upper"), ("Small Letters", "|lower"), ("Title Case", "|title"),
-        ("Characters 1 to 4", "|range:1..4"), ("The Last Four Characters", "|range:-4.."),
-        ("Replace Text", "|replace:IMG_:Photo-"), ("Regular Expression", "|regex:\"^IMG_(\\d+)$\":\"Photo $1\""),
-        ("When Empty", "|default:Untitled"), ("Text Before", "|before:\"(\""), ("Text After", "|after:\" - \""),
+        (String(localized: "Capitals"), "|upper"), (String(localized: "Small Letters"), "|lower"), (
+            String(localized: "Title Case"),
+            "|title",
+        ),
+        (String(localized: "Characters 1 to 4"), "|range:1..4"), (
+            String(localized: "The Last Four Characters"),
+            "|range:-4..",
+        ),
+        (String(localized: "Replace Text"), "|replace:IMG_:Photo-"), (
+            String(localized: "Regular Expression"),
+            "|regex:\"^IMG_(\\d+)$\":\"Photo $1\"",
+        ),
+        (String(localized: "When Empty"), "|default:Untitled"), (String(localized: "Text Before"), "|before:\"(\""), (
+            String(localized: "Text After"),
+            "|after:\" - \"",
+        ),
     ]
 
     static func title(of category: NamingField.Category) -> String {
         switch category {
-        case .dates: "Dates"
-        case .camera: "Camera"
-        case .metadata: "Metadata"
-        case .file: "File"
-        case .numbers: "Numbers"
-        case .text: "Text"
+        case .dates: String(localized: "Dates")
+        case .camera: String(localized: "Camera")
+        case .metadata: String(localized: "Metadata")
+        case .file: String(localized: "File")
+        case .numbers: String(localized: "Numbers")
+        case .text: String(localized: "Text")
         }
     }
 
@@ -321,54 +333,54 @@ final class NamingTemplateField: NSObject, NSTextFieldDelegate {
 
     private static func photoTitle(of field: NamingField) -> String {
         switch field {
-        case .date: "Date Taken"
-        case .modified: "Date Modified"
-        case .now: "Today"
-        case .camera: "Camera"
-        case .make: "Make"
-        case .model: "Model"
-        case .lens: "Lens"
+        case .date: String(localized: "Date Taken")
+        case .modified: String(localized: "Date Modified")
+        case .now: String(localized: "Today")
+        case .camera: String(localized: "Camera")
+        case .make: String(localized: "Make")
+        case .model: String(localized: "Model")
+        case .lens: String(localized: "Lens")
         case .iso: "ISO"
-        case .aperture: "Aperture"
-        case .shutter: "Shutter Speed"
-        case .focal: "Focal Length"
-        case .width: "Width"
-        case .height: "Height"
+        case .aperture: String(localized: "Aperture")
+        case .shutter: String(localized: "Shutter Speed")
+        case .focal: String(localized: "Focal Length")
+        case .width: String(localized: "Width")
+        case .height: String(localized: "Height")
         default: ""
         }
     }
 
     private static func metadataTitle(of field: NamingField) -> String {
         switch field {
-        case .title: "Title"
-        case .caption: "Caption"
-        case .creator: "Creator"
-        case .copyright: "Copyright"
-        case .city: "City"
-        case .state: "State / Province"
-        case .country: "Country"
-        case .sublocation: "Sublocation"
-        case .keywords: "Keywords"
-        case .rating: "Rating"
-        case .label: "Label"
-        case .flag: "Flag"
-        case .album: "Apple Photos Album"
+        case .title: String(localized: "Title")
+        case .caption: String(localized: "Caption")
+        case .creator: String(localized: "Creator")
+        case .copyright: String(localized: "Copyright")
+        case .city: String(localized: "City")
+        case .state: String(localized: "State / Province")
+        case .country: String(localized: "Country")
+        case .sublocation: String(localized: "Sublocation")
+        case .keywords: String(localized: "Keywords")
+        case .rating: String(localized: "Rating")
+        case .label: String(localized: "Label")
+        case .flag: String(localized: "Flag")
+        case .album: String(localized: "Apple Photos Album")
         default: ""
         }
     }
 
     private static func fileTitle(of field: NamingField) -> String {
         switch field {
-        case .name: "File Name"
-        case .original: "Original File Name"
-        case .number: "Original Number Suffix"
-        case .ext: "Extension"
-        case .folder: "Folder Name"
-        case .version: "Version Name"
-        case .sequence: "Sequence"
-        case .total: "Total"
-        case .counter: "Counter"
-        case .text: "Custom Text"
+        case .name: String(localized: "File Name")
+        case .original: String(localized: "Original File Name")
+        case .number: String(localized: "Original Number Suffix")
+        case .ext: String(localized: "Extension")
+        case .folder: String(localized: "Folder Name")
+        case .version: String(localized: "Version Name")
+        case .sequence: String(localized: "Sequence")
+        case .total: String(localized: "Total")
+        case .counter: String(localized: "Counter")
+        case .text: String(localized: "Custom Text")
         default: ""
         }
     }

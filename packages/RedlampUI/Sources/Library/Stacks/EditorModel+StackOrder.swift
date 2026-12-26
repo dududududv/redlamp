@@ -67,7 +67,9 @@ public extension EditorModel {
             staying.append(other)
         }
         return makeStackChange(
-            .remove(photos.ids), title: "Remove \(LibraryPanels.count(photos.ids.count)) from Stack", photos: photos,
+            .remove(photos.ids),
+            title: String(localized: "Remove \(String(describing: LibraryPanels.count(photos.ids.count))) from Stack"),
+            photos: photos,
             opening: staying,
         )
     }
@@ -82,7 +84,10 @@ public extension EditorModel {
         let members = stacked.stacks.allPhotos(of: open.stack)
         guard hasRead(members, then: { [weak self] in self?.splitStack() }) else { return true }
         return makeStackChange(
-            .split(before: id), title: "Split Stack", photos: stackPhotos(members), opening: [open.frames[0], own],
+            .split(before: id), title: String(localized: "Split Stack"), photos: stackPhotos(members), opening: [
+                open.frames[0],
+                own,
+            ],
         )
     }
 
@@ -97,9 +102,12 @@ public extension EditorModel {
         let members = stacked.stacks.allPhotos(of: open.stack)
         guard hasRead(members, then: { [weak self] in self?.moveInStack(by: offset) }) else { return true }
         let shown = Set(open.frames.compactMap(gridStacks.indexID(of:)))
-        let name = selection?.lastPathComponent ?? "a photo"
+        let name = selection?.lastPathComponent ?? String(localized: "a photo")
         return makeStackChange(
-            .move(id, by: offset, among: shown), title: "Move \(name) \(offset < 0 ? "Up" : "Down") in Stack",
+            .move(id, by: offset, among: shown),
+            title: String(
+                localized: "Move \(String(describing: name)) \(String(describing: offset < 0 ? String(localized: "Up") : String(localized: "Down"))) in Stack",
+            ),
             photos: stackPhotos(members), opening: [own],
         )
     }
@@ -117,7 +125,8 @@ public extension EditorModel {
         }
         let moving = stackPhotos(photos)
         return makeStackChange(
-            .place(moving.ids, at: id), title: "Move \(LibraryPanels.count(moving.ids.count)) in Stack",
+            .place(moving.ids, at: id),
+            title: String(localized: "Move \(String(describing: LibraryPanels.count(moving.ids.count))) in Stack"),
             photos: stackPhotos(members), opening: [target],
         )
     }

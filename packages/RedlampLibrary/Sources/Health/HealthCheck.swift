@@ -40,11 +40,11 @@ public enum HealthCheck: Sendable, Hashable {
     /// Its name, as Library Health lists it.
     public var title: String {
         switch self {
-        case .duplicates: "Exact duplicates"
-        case .pairs: "Raw and JPEG pairs"
-        case .damaged: "Damaged files"
-        case .missing: "Missing photos"
-        case .extensions: "Wrong extensions"
+        case .duplicates: String(localized: "Exact duplicates")
+        case .pairs: String(localized: "Raw and JPEG pairs")
+        case .damaged: String(localized: "Damaged files")
+        case .missing: String(localized: "Missing photos")
+        case .extensions: String(localized: "Wrong extensions")
         }
     }
 
@@ -114,9 +114,9 @@ public enum HealthProposal: Sendable, Hashable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case .trash: "move to the Trash"
+        case .trash: String(localized: "move to the Trash")
         case .keep: "keep"
-        case let .rename(name): "rename to \(name)"
+        case let .rename(name): String(localized: "rename to \(String(describing: name))")
         }
     }
 }
@@ -152,14 +152,22 @@ public enum HealthReason: Sendable, Hashable, CustomStringConvertible {
     public var description: String {
         switch self {
         case let .duplicate(path): "byte-identical to \(path)"
-        case let .keeper(keeper): "the copy kept: \(keeper)"
-        case let .pairHalf(kind, kept): "the \(Self.name(of: kind)) beside \(kept)"
+        case let .keeper(keeper): String(localized: "the copy kept: \(String(describing: keeper))")
+        case let .pairHalf(
+            kind,
+            kept,
+        ): String(localized: "the \(String(describing: Self.name(of: kind))) beside \(String(describing: kept))")
         case let .damage(damage): damage.description
         case let .missing(folder, since):
-            "gone from \(folder)" + (since.map { " since " + Self.time($0) } ?? "")
+            String(localized: "gone from \(String(describing: folder))") +
+                (since.map { String(localized: " since ") + Self.time($0) } ?? "")
         case let .notInPhotos(since):
-            "no longer in Apple Photos" + (since.map { " since " + Self.time($0) } ?? "")
-        case let .wrongExtension(ext, format): "named .\(ext), holds \(format.title)"
+            String(localized: "no longer in Apple Photos") +
+                (since.map { String(localized: " since ") + Self.time($0) } ?? "")
+        case let .wrongExtension(
+            ext,
+            format,
+        ): String(localized: "named .\(String(describing: ext)), holds \(String(describing: format.title))")
         }
     }
 
@@ -203,9 +211,9 @@ public enum HealthApart: Sendable, Hashable, CustomStringConvertible {
             let names = decisions.map(\.rawValue)
             let listed = names.count > 1
                 ? names.dropLast().joined(separator: ", ") + " and " + (names.last ?? "") : names.first ?? ""
-            return "has its own \(listed)"
+            return String(localized: "has its own \(String(describing: listed))")
         case .decided:
-            return "rated, flagged or labelled"
+            return String(localized: "rated, flagged or labelled")
         }
     }
 }

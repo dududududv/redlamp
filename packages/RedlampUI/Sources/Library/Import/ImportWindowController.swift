@@ -7,7 +7,7 @@ import RedlampLibrary
 /// or rolls back lets that carry on, and asking again shows it; closed otherwise, it lets its sources go.
 @MainActor
 public final class ImportWindowController: NSWindowController, NSWindowDelegate {
-    public nonisolated static let title = "Import Photos"
+    public nonisolated static let title = String(localized: "Import Photos")
     /// The window open now.
     @_spi(Harness) public private(set) static var current: ImportWindowController?
 
@@ -22,10 +22,10 @@ public final class ImportWindowController: NSWindowController, NSWindowDelegate 
     let grid: ImportGridViewController
     let destinationView: ImportDestinationViewController
     private let status = NSTextField(wrappingLabelWithString: "")
-    private let importButton = NSButton(title: "Import", target: nil, action: nil)
-    private let cancelButton = NSButton(title: "Cancel Import", target: nil, action: nil)
-    private let resumeButton = NSButton(title: "Resume", target: nil, action: nil)
-    private let rollBackButton = NSButton(title: "Roll Back", target: nil, action: nil)
+    private let importButton = NSButton(title: String(localized: "Import"), target: nil, action: nil)
+    private let cancelButton = NSButton(title: String(localized: "Cancel Import"), target: nil, action: nil)
+    private let resumeButton = NSButton(title: String(localized: "Resume"), target: nil, action: nil)
+    private let rollBackButton = NSButton(title: String(localized: "Roll Back"), target: nil, action: nil)
     private let progress = NSProgressIndicator()
 
     init(model: ImportWindowModel) {
@@ -94,8 +94,10 @@ public final class ImportWindowController: NSWindowController, NSWindowDelegate 
         rollBackButton.target = self
         rollBackButton.action = #selector(rollBack)
         rollBackButton.setAccessibilityIdentifier("import.roll-back")
-        rollBackButton.toolTip = "Moves the copies the import made to the Trash, takes its photos out of the library "
-            + "and removes the folders it made"
+        rollBackButton
+            .toolTip =
+            String(localized: "Moves the copies the import made to the Trash, takes its photos out of the library ")
+                + String(localized: "and removes the folders it made")
         for button in [rollBackButton, resumeButton, cancelButton, importButton] {
             button.widthAnchor.constraint(greaterThanOrEqualToConstant: PanelSheet.Layout.buttonWidth).isActive = true
         }
@@ -185,9 +187,10 @@ public final class ImportWindowController: NSWindowController, NSWindowDelegate 
         let blocker = model.importBlocker
         importButton.isEnabled = blocker == nil
         importButton.toolTip = blocker
-        importButton.title = model.phase == .finished ? "Import Again" : "Import"
+        importButton.title = model.phase == .finished ? String(localized: "Import Again") : String(localized: "Import")
         cancelButton.isHidden = !model.isBusy
-        cancelButton.title = model.phase == .rollingBack ? "Stop Rolling Back" : "Cancel Import"
+        cancelButton.title = model
+            .phase == .rollingBack ? String(localized: "Stop Rolling Back") : String(localized: "Cancel Import")
         resumeButton.isHidden = model.interrupted.isEmpty || model.isBusy
         rollBackButton.isHidden = model.rollBackTarget == nil || model.isBusy
         if model.phase == .copying, let progress = model.progress, progress.photos > 0 {
@@ -235,8 +238,8 @@ public final class ImportWindowController: NSWindowController, NSWindowDelegate 
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = true
-        panel.prompt = "Add"
-        panel.message = "Choose folders of photos to import from."
+        panel.prompt = String(localized: "Add")
+        panel.message = String(localized: "Choose folders of photos to import from.")
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let self else { return }
             for url in panel.urls {
@@ -252,8 +255,10 @@ public final class ImportWindowController: NSWindowController, NSWindowDelegate 
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
-        panel.prompt = "Choose"
-        panel.message = backup ? "Choose where the backup copies go." : "Choose where the photos are copied to."
+        panel.prompt = String(localized: "Choose")
+        panel
+            .message = backup ? String(localized: "Choose where the backup copies go.") :
+            String(localized: "Choose where the photos are copied to.")
         panel.directoryURL = backup ? model.settings.backup : model.settings.destination
         panel.beginSheetModal(for: window) { [weak self] response in
             guard let self else { return }

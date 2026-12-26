@@ -63,9 +63,9 @@ public enum FilmstripSize: CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .small: "Small Thumbnails"
-        case .medium: "Medium Thumbnails"
-        case .large: "Large Thumbnails"
+        case .small: String(localized: "Small Thumbnails")
+        case .medium: String(localized: "Medium Thumbnails")
+        case .large: String(localized: "Large Thumbnails")
         }
     }
 

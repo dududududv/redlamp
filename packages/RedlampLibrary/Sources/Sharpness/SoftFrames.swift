@@ -32,9 +32,9 @@ public struct SoftFrames: Sendable, Equatable {
 
         public var title: String {
             switch self {
-            case .onePerMoment: "One per Moment"
-            case .bestTwo: "Two per Moment"
-            case .runsOnly: "Bursts Only"
+            case .onePerMoment: String(localized: "One per Moment")
+            case .bestTwo: String(localized: "Two per Moment")
+            case .runsOnly: String(localized: "Bursts Only")
             }
         }
 

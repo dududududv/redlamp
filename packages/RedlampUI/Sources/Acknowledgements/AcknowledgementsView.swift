@@ -30,18 +30,20 @@ struct AcknowledgementsView: View {
     private var sidebar: some View {
         List(selection: $model.selection) {
             Section("Redlamp") {
-                Label("Licence and Source Code", systemImage: "doc.text").tag(AcknowledgementsModel.Entry.redlamp)
-                Label("Trademarks", systemImage: "c.circle").tag(AcknowledgementsModel.Entry.trademarks)
+                Label(String(localized: "Licence and Source Code"), systemImage: "doc.text")
+                    .tag(AcknowledgementsModel.Entry.redlamp)
+                Label(String(localized: "Trademarks"), systemImage: "c.circle")
+                    .tag(AcknowledgementsModel.Entry.trademarks)
             }
-            Section("Built In") {
+            Section(String(localized: "Built In")) {
                 ForEach(model.components) { component in
                     Text(component.name).tag(AcknowledgementsModel.Entry.component(component.name))
                 }
             }
-            Section("Downloadable Models") {
+            Section(String(localized: "Downloadable Models")) {
                 if let models = model.models {
                     if models.isEmpty {
-                        Text("None in this build").foregroundStyle(.secondary)
+                        Text(String(localized: "None in this build")).foregroundStyle(.secondary)
                     }
                     ForEach(models) { info in
                         Text(info.name).tag(AcknowledgementsModel.Entry.model(info.id))
@@ -76,16 +78,16 @@ struct AcknowledgementsView: View {
         VStack(alignment: .leading, spacing: 12) {
             heading("Redlamp", model.version)
             Text(Acknowledgements.redlampNotice)
-            Link("Redlamp's source code on GitHub", destination: model.source)
+            Link(String(localized: "Redlamp's source code on GitHub"), destination: model.source)
             texts([Acknowledgements.redlampLicence])
         }
     }
 
     private var trademarks: some View {
         VStack(alignment: .leading, spacing: 12) {
-            heading("Trademarks", nil)
+            heading(String(localized: "Trademarks"), nil)
             ForEach(TrademarkNotice.Kind.allCases, id: \.self) { kind in
-                Text(kind.rawValue).font(.headline).padding(.top, 4)
+                Text(NSLocalizedString(kind.rawValue, comment: "")).font(.headline).padding(.top, 4)
                 ForEach(TrademarkNotices.all.filter { $0.kind == kind }) { notice in
                     Text(notice.text)
                 }
@@ -104,7 +106,7 @@ struct AcknowledgementsView: View {
             if let note = component.note {
                 Text(note)
             }
-            Link("Its source code, as built", destination: component.source)
+            Link(String(localized: "Its source code, as built"), destination: component.source)
             texts(component.texts)
         }
     }
@@ -114,25 +116,26 @@ struct AcknowledgementsView: View {
             heading(info.name, ModelLicence.summary(info))
             Text(info.purpose)
             if !info.trainingData.isEmpty {
-                Text("Trained on \(info.trainingData.joined(separator: "; ")).").foregroundStyle(.secondary)
+                Text(String(localized: "Trained on \(String(describing: info.trainingData.joined(separator: "; ")))."))
+                    .foregroundStyle(.secondary)
             }
             switch ModelLicence(info) {
             case let .downloaded(file):
-                Text("Its licence, which came with its files:")
+                Text(String(localized: "Its licence, which came with its files:"))
                 licence((try? String(contentsOf: file, encoding: .utf8)) ?? "")
             case let .withDownload(url):
-                Text("Its licence comes with its files when it downloads.")
-                Link("Read its licence", destination: url)
+                Text(String(localized: "Its licence comes with its files when it downloads."))
+                Link(String(localized: "Read its licence"), destination: url)
             case let .byName(page, standard):
-                Text("""
+                Text(String(localized: """
                 Its files come without a licence file. Its publisher releases it under the \
                 \(info.licence.map { "\($0) licence" } ?? "licence its page names"), as the model's page says.
-                """)
+                """))
                 if let page {
-                    Link("The model's page", destination: page)
+                    Link(String(localized: "The model's page"), destination: page)
                 }
                 if let standard, let name = info.licence {
-                    Link("The \(name) licence", destination: standard)
+                    Link(String(localized: "The \(String(describing: name)) licence"), destination: standard)
                 }
             }
         }
@@ -151,7 +154,9 @@ struct AcknowledgementsView: View {
     private func texts(_ texts: [Acknowledgements.LicenceText]) -> some View {
         ForEach(texts) { text in
             Text(text.title).font(.headline).padding(.top, 8)
-            licence(text.contents(in: model.bundle) ?? "This build is missing \(text.file).")
+            licence(text
+                .contents(in: model.bundle) ??
+                String(localized: "This build is missing \(String(describing: text.file))."))
         }
     }
 

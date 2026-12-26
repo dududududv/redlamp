@@ -89,7 +89,7 @@ final class ImportGridViewController: NSViewController, NSCollectionViewDataSour
         groupBy.target = self
         groupBy.action = #selector(groupingChosen)
         groupBy.setAccessibilityIdentifier("import.group-by")
-        let groupByLabel = NSTextField(labelWithString: "Group By:")
+        let groupByLabel = NSTextField(labelWithString: String(localized: "Group By:"))
         let spacer = NSView()
         spacer.setContentHuggingPriority(.init(1), for: .horizontal)
         let bar = NSStackView(views: [sourceName, sourceDetail, spacer, groupByLabel, groupBy])
@@ -157,11 +157,11 @@ final class ImportGridViewController: NSViewController, NSCollectionViewDataSour
     /// The bar over the photos: the source shown, its count, and Group By as it groups them.
     private func showSource() {
         let source = model.shown.flatMap(model.source)
-        let name = source?.source.name ?? "No Source"
+        let name = source?.source.name ?? String(localized: "No Source")
         if sourceName.stringValue != name {
             sourceName.stringValue = name
         }
-        let detail = source.map { model.detail(of: $0) } ?? "Add a folder, or insert a card."
+        let detail = source.map { model.detail(of: $0) } ?? String(localized: "Add a folder, or insert a card.")
         if sourceDetail.stringValue != detail {
             sourceDetail.stringValue = detail
         }
@@ -659,7 +659,7 @@ final class ImportGridCell: NSView {
         badges.font = .systemFont(ofSize: 11)
         badges.textColor = .secondaryLabelColor
         badges.lineBreakMode = .byTruncatingTail
-        box.setAccessibilityLabel("Import this photo")
+        box.setAccessibilityLabel(String(localized: "Import this photo"))
         for view in [imageView, box, name, badges] {
             addSubview(view)
         }
@@ -711,25 +711,25 @@ final class ImportGridCell: NSView {
 
     static func badges(_ photo: ImportPhoto, leftOut: Bool, copied: Bool) -> String {
         if copied {
-            return "Imported"
+            return String(localized: "Imported")
         }
         if leftOut {
-            return "Already in the library"
+            return String(localized: "Already in the library")
         }
         if case .failed = photo.state {
-            return "Can't be read"
+            return String(localized: "Can't be read")
         }
         var parts: [String] = []
         if photo.choices.rating > 0 {
             parts.append(String(repeating: "★", count: photo.choices.rating))
         }
         switch photo.choices.flag {
-        case .pick: parts.append("Pick")
-        case .reject: parts.append("Rejected")
+        case .pick: parts.append(String(localized: "Pick"))
+        case .reject: parts.append(String(localized: "Rejected"))
         case nil: break
         }
         if let label = photo.choices.label {
-            parts.append(label.rawValue.capitalized)
+            parts.append(NSLocalizedString(label.rawValue.capitalized, comment: ""))
         }
         return parts.joined(separator: "  ")
     }

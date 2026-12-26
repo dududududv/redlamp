@@ -119,7 +119,7 @@ final class FilmstripStripView: NSView, NSCollectionViewDataSource, NSCollection
         collectionView.dataSource = self
         collectionView.delegate = self
         collectionView.prefetchDataSource = self
-        collectionView.setAccessibilityLabel("Filmstrip")
+        collectionView.setAccessibilityLabel(String(localized: "Filmstrip"))
         scrollView.frame = bounds
         collectionView.frame = bounds
         scrollView.documentView = collectionView

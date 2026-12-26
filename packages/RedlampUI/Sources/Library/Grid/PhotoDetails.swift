@@ -74,10 +74,10 @@ struct PhotoDetails: Sendable, Equatable {
             parts.append("ƒ/\(Self.number(aperture))")
         }
         if let iso, iso > 0 {
-            parts.append("ISO \(Int(iso.rounded()))")
+            parts.append(String(localized: "ISO \(String(describing: Int(iso.rounded())))"))
         }
         if let focal, focal > 0 {
-            parts.append("\(Int(focal.rounded())) mm")
+            parts.append(String(localized: "\(String(describing: Int(focal.rounded()))) mm"))
         }
         return parts.joined(separator: Self.separator)
     }

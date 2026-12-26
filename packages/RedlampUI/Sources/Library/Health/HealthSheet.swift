@@ -159,7 +159,8 @@ final class HealthSheetModel {
     var status: String {
         switch phase {
         case .planning: HealthWords.planning(check)
-        case .ready: plan?.batch.steps.isEmpty == true ? "Nothing to do: every photo the check found stays." : ""
+        case .ready: plan?.batch.steps
+            .isEmpty == true ? String(localized: "Nothing to do: every photo the check found stays.") : ""
         case let .running(done, total): HealthWords.progress(check, done: done, total: total)
         case let .failed(message): message
         }
@@ -204,7 +205,7 @@ final class HealthSheetController: NSViewController {
     private let choice = NSButton(checkboxWithTitle: "", target: nil, action: nil)
     private let status = NSTextField(wrappingLabelWithString: "")
     private let progress = NSProgressIndicator()
-    private let cancel = NSButton(title: "Cancel", target: nil, action: nil)
+    private let cancel = NSButton(title: String(localized: "Cancel"), target: nil, action: nil)
     private let accept = NSButton(title: "", target: nil, action: nil)
     /// When the sheet went up, for the regression suite.
     private(set) var shown: ContinuousClock.Instant?
@@ -235,7 +236,7 @@ final class HealthSheetController: NSViewController {
             contentRect: CGRect(x: 0, y: 0, width: width, height: 260), styleMask: [.titled], backing: .buffered,
             defer: false,
         )
-        sheet.title = "Library Health"
+        sheet.title = String(localized: "Library Health")
         sheet.contentViewController = controller
         editor.isModalDialogOpen = true
         current = controller

@@ -366,11 +366,22 @@ public enum ImportError: Error, Sendable, Hashable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case let .noSuchImport(id): "there's no import \(id.uuidString) in the journal"
-        case let .damagedJournal(id): "import \(id.uuidString) can't be read from the journal"
-        case let .newerJournal(id): "import \(id.uuidString) was written by a newer Redlamp"
-        case let .unfinished(id): "import \(id.uuidString) was interrupted and has to be finished first"
-        case let .missingTarget(_, path): "\(path) isn't there: connect it to roll the import back"
+        case let .noSuchImport(id): String(
+                localized: "there's no import \(String(describing: id.uuidString)) in the journal",
+            )
+        case let .damagedJournal(id): String(
+                localized: "import \(String(describing: id.uuidString)) can't be read from the journal",
+            )
+        case let .newerJournal(id): String(
+                localized: "import \(String(describing: id.uuidString)) was written by a newer Redlamp",
+            )
+        case let .unfinished(id): String(
+                localized: "import \(String(describing: id.uuidString)) was interrupted and has to be finished first",
+            )
+        case let .missingTarget(
+            _,
+            path,
+        ): String(localized: "\(String(describing: path)) isn't there: connect it to roll the import back")
         }
     }
 }

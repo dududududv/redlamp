@@ -226,13 +226,21 @@ public enum CollectionError: Error, Sendable, Hashable, CustomStringConvertible 
 
     public var description: String {
         switch self {
-        case let .newerDefinitions(url): "\(url.path) was written by a newer Redlamp: it's left as it is"
-        case .unreadableDefinitions: "the collection definitions can't be read"
-        case let .noSuchCollection(path): "there's no collection or set \(path.text)"
-        case let .taken(path): "\(path.text) is in the collection list already"
-        case let .insideItself(path): "\(path.text) can't go inside itself"
-        case let .notACollection(path): "\(path.text) isn't a collection: photos go only in collections"
-        case let .notASet(path): "\(path.text) isn't a set: only sets hold collections"
+        case let .newerDefinitions(url): String(
+                localized: "\(String(describing: url.path)) was written by a newer Redlamp: it's left as it is",
+            )
+        case .unreadableDefinitions: String(localized: "the collection definitions can't be read")
+        case let .noSuchCollection(path): String(
+                localized: "there's no collection or set \(String(describing: path.text))",
+            )
+        case let .taken(path): String(localized: "\(String(describing: path.text)) is in the collection list already")
+        case let .insideItself(path): String(localized: "\(String(describing: path.text)) can't go inside itself")
+        case let .notACollection(path): String(
+                localized: "\(String(describing: path.text)) isn't a collection: photos go only in collections",
+            )
+        case let .notASet(path): String(
+                localized: "\(String(describing: path.text)) isn't a set: only sets hold collections",
+            )
         }
     }
 }

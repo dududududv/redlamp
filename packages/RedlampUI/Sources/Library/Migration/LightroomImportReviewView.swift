@@ -9,7 +9,7 @@ struct LightroomImportReviewView: View {
 
     var body: some View {
         if let review = screen.review {
-            LightroomSection("At a glance") {
+            LightroomSection(String(localized: "At a glance")) {
                 HStack(alignment: .top, spacing: 10) {
                     ForEach(Array(review.headline.enumerated()), id: \.offset) { _, item in
                         LightroomFigure(figure: item.figure, label: item.label)
@@ -22,7 +22,7 @@ struct LightroomImportReviewView: View {
                 fields(review)
                 VStack(spacing: 10) {
                     if let edits = review.edits {
-                        LightroomSection("Edits") {
+                        LightroomSection(String(localized: "Edits")) {
                             EditsBar(edits: edits)
                         }
                         .fixedSize(horizontal: false, vertical: true)
@@ -38,7 +38,7 @@ struct LightroomImportReviewView: View {
     }
 
     private func roots(_ review: LightroomImportScreen.Review) -> some View {
-        LightroomSection("Root folders") {
+        LightroomSection(String(localized: "Root folders")) {
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 4) {
                 ForEach(Array(review.roots.enumerated()), id: \.element.id) { place, root in
                     GridRow {
@@ -79,9 +79,9 @@ struct LightroomImportReviewView: View {
     }
 
     private func fields(_ review: LightroomImportScreen.Review) -> some View {
-        LightroomSection("What comes across") {
+        LightroomSection(String(localized: "What comes across")) {
             if review.fields.isEmpty {
-                Text("No ratings, labels, keywords or collections for the photos the library has.")
+                Text(String(localized: "No ratings, labels, keywords or collections for the photos the library has."))
                     .font(Typography.label.font)
                     .foregroundStyle(Theme.secondaryLabel)
             }
@@ -103,9 +103,9 @@ struct LightroomImportReviewView: View {
     }
 
     private func left(_ review: LightroomImportScreen.Review) -> some View {
-        LightroomSection("Stays behind") {
+        LightroomSection(String(localized: "Stays behind")) {
             if review.left.isEmpty {
-                Text("Nothing: everything the catalog holds comes across.")
+                Text(String(localized: "Nothing: everything the catalog holds comes across."))
                     .font(Typography.label.font)
                     .foregroundStyle(Theme.secondaryLabel)
             } else {
@@ -117,8 +117,12 @@ struct LightroomImportReviewView: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .help(item.why)
                     }
-                    Text(review.left.count > 4 ? "And \(review.left.count - 4) more; why, for each, in Details"
-                        : "Why, for each, in Details")
+                    Text(review.left
+                        .count > 4 ?
+                        String(
+                            localized: "And \(String(describing: review.left.count - 4)) more; why, for each, in Details",
+                        )
+                        : String(localized: "Why, for each, in Details"))
                         .font(Typography.caption.font)
                         .foregroundStyle(Theme.secondaryLabel)
                 }
@@ -139,7 +143,7 @@ struct EditsBar: View {
                 ShareBar.Share(id: "left out", count: edits.leftOut, color: Theme.track),
             ])
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Edits")
+            .accessibilityLabel(String(localized: "Edits"))
             .accessibilityValue(edits.summary)
             Text(edits.summary)
                 .font(Typography.caption.font)

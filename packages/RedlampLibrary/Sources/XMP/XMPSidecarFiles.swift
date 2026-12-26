@@ -95,9 +95,16 @@ enum XMPSidecarWriter {
 
         var description: String {
             switch self {
-            case let .notXMP(url): "\(url.lastPathComponent) isn't an .xmp"
-            case let .changed(url): "\(url.lastPathComponent) changed while it was being written: left as it is"
-            case let .cannotWrite(url, code): "\(url.lastPathComponent) couldn't be written: \(String(cString: strerror(code)))"
+            case let .notXMP(url): String(localized: "\(String(describing: url.lastPathComponent)) isn't an .xmp")
+            case let .changed(url): String(
+                    localized: "\(String(describing: url.lastPathComponent)) changed while it was being written: left as it is",
+                )
+            case let .cannotWrite(
+                url,
+                code,
+            ): String(
+                    localized: "\(String(describing: url.lastPathComponent)) couldn't be written: \(String(describing: String(cString: strerror(code))))",
+                )
             }
         }
     }

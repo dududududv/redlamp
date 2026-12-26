@@ -46,7 +46,7 @@ public extension EditorModel {
 
 extension EditorModel {
     /// The reason, wherever an operation is refused for photos kept in Apple Photos.
-    static let keptInPhotosReason = "Redlamp doesn't move, rename or delete photos in Photos."
+    static let keptInPhotosReason = String(localized: "Redlamp doesn't move, rename or delete photos in Photos.")
 
     /// The photos of `ids` kept in Apple Photos, by ID, in order: their files' rows, not their versions, which are
     /// their sidecars'.
@@ -64,11 +64,20 @@ extension EditorModel {
         let kept = selectedPhotos.filter(originals.owns)
         guard let first = kept.first else { return false }
         let others = max(selectedCount - kept.count, 0)
-        let title = kept.count == 1 ? "“\(first.lastPathComponent)” can't be \(done)" : "\(kept.count) photos can't be \(done)"
-        let them = others == 1 ? "it" : "them"
+        let title = kept
+            .count == 1 ?
+            String(localized: "“\(String(describing: first.lastPathComponent))” can't be \(String(describing: done))") :
+            String(localized: "\(String(describing: kept.count)) photos can't be \(String(describing: done))")
+        let them = others == 1 ? String(localized: "it") : String(localized: "them")
         let rest = others == 0 ? nil
-            : "The other \(others == 1 ? "photo" : "\(others) photos") \(others == 1 ? "wasn't" : "weren't") \(done) "
-            + "either: select \(them) alone to \(verb) \(them)."
+            :
+            String(
+                localized: "The other \(String(describing: others == 1 ? String(localized: "one.photo", defaultValue: "photo") : String(localized: "\(String(describing: others)) photos"))) \(String(describing: others == 1 ? "wasn't" : "weren't")) \(String(describing: done)) ",
+            )
+            +
+            String(
+                localized: "either: select \(String(describing: them)) alone to \(String(describing: verb)) \(String(describing: them)).",
+            )
         refuse(title, Self.inPhotos(kept.count), rest)
         return true
     }
@@ -77,9 +86,14 @@ extension EditorModel {
     /// takes them out once it's chosen.
     func refuseTrash(keptInApplePhotos ids: [Int64]) async {
         let name = ids.count == 1 ? await library.service?.addresses(of: ids)[ids[0]]?.url.lastPathComponent : nil
-        let title = name.map { "“\($0)” can't be moved to the Trash" } ?? "\(ids.count) photos can't be moved to the Trash"
-        let offer = "Remove from Library takes \(ids.count == 1 ? "it" : "them") out of Redlamp's lists and leaves Photos "
-            + "as it is."
+        let title = name
+            .map { String(localized: "“\(String(describing: $0))” can't be moved to the Trash") } ??
+            String(localized: "\(String(describing: ids.count)) photos can't be moved to the Trash")
+        let offer =
+            String(
+                localized: "Remove from Library takes \(String(describing: ids.count == 1 ? String(localized: "it") : String(localized: "them"))) out of Redlamp's lists and leaves Photos ",
+            )
+            + String(localized: "as it is.")
         let text = [Self.inPhotos(ids.count), offer].joined(separator: " ")
         activity.record(.error, "\(title): \(text)")
         let removes: Bool
@@ -90,8 +104,9 @@ extension EditorModel {
             let alert = NSAlert()
             alert.messageText = title
             alert.informativeText = text
-            alert.addButton(withTitle: "OK")
-            alert.addButton(withTitle: "Remove from Library").setAccessibilityIdentifier("apple-photos.removePhotos")
+            alert.addButton(withTitle: String(localized: "OK"))
+            alert.addButton(withTitle: String(localized: "Remove from Library"))
+                .setAccessibilityIdentifier("apple-photos.removePhotos")
             isModalDialogOpen = true
             removes = await alert.beginSheetModal(for: window) == .alertSecondButtonReturn
             isModalDialogOpen = false
@@ -128,7 +143,9 @@ extension EditorModel {
 
     /// "This photo is in Apple Photos." and the reason, for `count` photos.
     private static func inPhotos(_ count: Int) -> String {
-        "\(count == 1 ? "This photo is" : "They're") in Apple Photos. \(keptInPhotosReason)"
+        String(
+            localized: "\(String(describing: count == 1 ? String(localized: "This photo is") : String(localized: "They're"))) in Apple Photos. \(String(describing: keptInPhotosReason))",
+        )
     }
 
     /// `title` and `text`, with `rest` after it, in the activity log and an alert on the editor window.
@@ -152,13 +169,26 @@ extension EditorModel {
         guard let window = EditorWindowController.frontWindow, window.attachedSheet == nil else { return false }
         let name = ids.count == 1 ? await library.service?.addresses(of: ids)[ids[0]]?.url.lastPathComponent : nil
         let alert = NSAlert()
-        alert.messageText = name.map { "Remove “\($0)” from the library?" } ?? "Remove \(ids.count) photos from the library?"
-        let (it, its) = ids.count == 1 ? ("It leaves", "its") : ("They leave", "their")
-        let holding = ids.count == 1 ? "it" : "them"
-        alert.informativeText = "\(it) Redlamp's lists, with \(its) edits kept on this Mac, until Add Albums from Apple "
-            + "Photos… chooses an album holding \(holding) again. Apple Photos isn't changed."
-        alert.addButton(withTitle: "Remove from Library").setAccessibilityIdentifier("apple-photos.remove")
-        alert.addButton(withTitle: "Cancel")
+        alert.messageText = name
+            .map { String(localized: "Remove “\(String(describing: $0))” from the library?") } ??
+            String(localized: "Remove \(String(describing: ids.count)) photos from the library?")
+        let (it, its) = ids.count == 1 ? (String(localized: "It leaves"), String(localized: "its")) : (
+            String(localized: "They leave"),
+            String(localized: "their"),
+        )
+        let holding = ids.count == 1 ? String(localized: "it") : String(localized: "them")
+        alert
+            .informativeText =
+            String(
+                localized: "\(String(describing: it)) Redlamp's lists, with \(String(describing: its)) edits kept on this Mac, until Add Albums from Apple ",
+            )
+            +
+            String(
+                localized: "Photos… chooses an album holding \(String(describing: holding)) again. Apple Photos isn't changed.",
+            )
+        alert.addButton(withTitle: String(localized: "Remove from Library"))
+            .setAccessibilityIdentifier("apple-photos.remove")
+        alert.addButton(withTitle: String(localized: "Cancel"))
         isModalDialogOpen = true
         defer { isModalDialogOpen = false }
         return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn

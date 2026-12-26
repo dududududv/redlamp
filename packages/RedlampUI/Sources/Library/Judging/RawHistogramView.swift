@@ -49,7 +49,7 @@ final class RawHistogramView: NSView {
         layer?.backgroundColor = NSColor(white: 0.08, alpha: 0.82).cgColor
         setAccessibilityElement(true)
         setAccessibilityRole(.staticText)
-        setAccessibilityLabel("Raw Histogram")
+        setAccessibilityLabel(String(localized: "Raw Histogram"))
         setAccessibilityValue(summary)
     }
 
@@ -70,9 +70,9 @@ final class RawHistogramView: NSView {
     /// VoiceOver and the regression suite read it.
     var summary: String {
         switch state {
-        case .reading: "Reading the raw"
-        case .notRaw: "No sensor data: not a raw file"
-        case .unreadable: "The raw couldn't be read"
+        case .reading: String(localized: "Reading the raw")
+        case .notRaw: String(localized: "No sensor data: not a raw file")
+        case .unreadable: String(localized: "The raw couldn't be read")
         case let .read(reading): Self.summary(of: reading)
         }
     }
@@ -82,9 +82,12 @@ final class RawHistogramView: NSView {
         for (index, name) in ["red", "green", "blue"].enumerated() {
             parts.append("\(name) \(percent(reading.clipped[index]))")
         }
-        parts.append("all three \(percent(reading.clippedInAll)) of the photo")
-        let photosites = reading.photosites.map { "\(percent($0)) of photosites; " } ?? ""
-        return "Clipped on the sensor: \(photosites)\(parts.joined(separator: ", "))"
+        parts.append(String(localized: "all three \(String(describing: percent(reading.clippedInAll))) of the photo"))
+        let photosites = reading.photosites
+            .map { String(localized: "\(String(describing: percent($0))) of photosites; ") } ?? ""
+        return String(
+            localized: "Clipped on the sensor: \(String(describing: photosites))\(String(describing: parts.joined(separator: ", ")))",
+        )
     }
 
     static func percent(_ share: Double) -> String {
@@ -116,13 +119,16 @@ final class RawHistogramView: NSView {
             .font: Typography.caption.nsFont, .foregroundColor: Palette.secondaryLabel.nsColor,
         ]
         let worst = reading.photosites ?? max(reading.clipped.max(), reading.clippedInAll)
-        ("Clipped on the sensor" as NSString).draw(at: CGPoint(x: 8, y: curve.maxY + 5), withAttributes: title)
+        (String(localized: "Clipped on the sensor") as NSString).draw(
+            at: CGPoint(x: 8, y: curve.maxY + 5),
+            withAttributes: title,
+        )
         let total = (Self.percent(worst) as NSString)
         let width = total.size(withAttributes: value).width
         total.draw(at: CGPoint(x: bounds.width - 8 - width, y: curve.maxY + 5), withAttributes: value)
         let rows: [(String, NSColor, Double)] = [
             ("R", .systemRed, reading.clipped.x), ("G", .systemGreen, reading.clipped.y),
-            ("B", .systemBlue, reading.clipped.z), ("All", .white, reading.clippedInAll),
+            ("B", .systemBlue, reading.clipped.z), (String(localized: "All"), .white, reading.clippedInAll),
         ]
         var x: CGFloat = 8
         let y = curve.maxY + 24

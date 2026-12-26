@@ -8,9 +8,12 @@ public enum BenchClientError: Error, CustomStringConvertible, Equatable {
 
     public var description: String {
         switch self {
-        case let .http(status, message): "the hub said \(status): \(message)"
-        case .badResponse: "the hub's answer wasn't understood"
-        case let .mismatch(path): "\(path) arrived damaged"
+        case let .http(
+            status,
+            message,
+        ): String(localized: "the hub said \(String(describing: status)): \(String(describing: message))")
+        case .badResponse: String(localized: "the hub's answer wasn't understood")
+        case let .mismatch(path): String(localized: "\(String(describing: path)) arrived damaged")
         }
     }
 }

@@ -65,7 +65,7 @@ public struct LuaTableError: Error, Sendable, Hashable, CustomStringConvertible 
     }
 
     public var description: String {
-        "\(message) at byte \(offset)"
+        String(localized: "\(String(describing: message)) at byte \(String(describing: offset))")
     }
 }
 

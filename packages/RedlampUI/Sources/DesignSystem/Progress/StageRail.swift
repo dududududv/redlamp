@@ -10,9 +10,9 @@ import SwiftUI
 
         var word: String {
             switch self {
-            case .done: "done"
-            case .now: "under way"
-            case .next: "to come"
+            case .done: String(localized: "done")
+            case .now: String(localized: "under way")
+            case .next: String(localized: "to come")
             case .stopped: "stopped"
             }
         }
@@ -65,7 +65,7 @@ struct StageRail: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Stages")
+        .accessibilityLabel(String(localized: "Stages"))
     }
 
     private func color(_ state: ProgressStage.State) -> Color {

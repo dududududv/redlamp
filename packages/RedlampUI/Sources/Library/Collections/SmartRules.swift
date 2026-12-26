@@ -20,9 +20,9 @@ public struct SmartRules: Sendable, Hashable {
 
         public var title: String {
             switch self {
-            case .contains: "contains"
-            case .doesNotContain: "doesn't contain"
-            case .is: "is"
+            case .contains: String(localized: "contains")
+            case .doesNotContain: String(localized: "doesn't contain")
+            case .is: String(localized: "is")
             case .isNot: "isn't"
             case .notEqual: "≠"
             case .less: "<"
@@ -219,11 +219,17 @@ extension SmartRules.Rule {
         let value = value.trimmingCharacters(in: .whitespaces)
         switch field {
         case .text:
-            guard !value.isEmpty else { throw SmartRulesError(path: [], message: "Type the text to look for.") }
+            guard !value.isEmpty else { throw SmartRulesError(
+                path: [],
+                message: String(localized: "Type the text to look for."),
+            ) }
             return .text(value, contains: comparison != .doesNotContain)
         case let .filter(field):
             let title = SmartRules.title(of: field)
-            guard !value.isEmpty else { throw SmartRulesError(path: [], message: "Give \(title) a value.") }
+            guard !value.isEmpty else { throw SmartRulesError(
+                path: [],
+                message: String(localized: "Give \(String(describing: title)) a value."),
+            ) }
             let written = field.rawValue + comparison.language.rawValue
             let quoted = "\"" + value.replacingOccurrences(of: "\\", with: "\\\\")
                 .replacingOccurrences(of: "\"", with: "\\\"") + "\""
@@ -239,7 +245,9 @@ extension SmartRules.Rule {
             }
             throw SmartRulesError(
                 path: [],
-                message: problem.map { "\(title): \($0)" } ?? "\(value) isn't a value of \(title).",
+                message: problem
+                    .map { "\(title): \($0)" } ??
+                    String(localized: "\(String(describing: value)) isn't a value of \(String(describing: title))."),
             )
         }
     }
@@ -250,44 +258,44 @@ public extension SmartRules {
     /// A field's name, as the editor's pop-up shows it: a case for each field, so a new one can't go without a name.
     static func title(of field: LibraryQuery.Field) -> String {
         switch field {
-        case .rating: "Rating"
-        case .flag: "Flag"
-        case .label: "Label"
-        case .marked: "Marked"
-        case .edited: "Edited"
-        case .version: "Version"
-        case .keyword: "Keyword"
-        case .camera: "Camera"
-        case .lens: "Lens"
+        case .rating: String(localized: "Rating")
+        case .flag: String(localized: "Flag")
+        case .label: String(localized: "Label")
+        case .marked: String(localized: "Marked")
+        case .edited: String(localized: "Edited")
+        case .version: String(localized: "Version")
+        case .keyword: String(localized: "Keyword")
+        case .camera: String(localized: "Camera")
+        case .lens: String(localized: "Lens")
         case .iso: "ISO"
-        case .aperture: "Aperture"
-        case .focal: "Focal Length"
-        case .focal35: "35 mm Focal Length"
-        case .widestAperture: "Widest Aperture"
-        case .shutter: "Shutter Speed"
-        case .date: "Capture Date"
-        case .folder: "Folder"
-        case .name: "File Name"
-        case .ext: "File Type"
-        case .collection: "Collection"
-        case .has: "Has"
-        case .title: "Title"
-        case .caption: "Caption"
-        case .missing: "Missing"
-        case .offline: "Offline"
-        case .unreadable: "Unreadable"
-        case .creator: "Creator"
-        case .copyright: "Copyright"
-        case .sublocation: "Sublocation"
-        case .city: "City"
-        case .state: "State or Province"
-        case .country: "Country"
-        case .countryCode: "Country Code"
-        case .megapixels: "Megapixels"
-        case .aspect: "Aspect Ratio"
-        case .orientation: "Orientation"
-        case .source: "Source"
-        case .trait: "Trait"
+        case .aperture: String(localized: "Aperture")
+        case .focal: String(localized: "Focal Length")
+        case .focal35: String(localized: "35 mm Focal Length")
+        case .widestAperture: String(localized: "Widest Aperture")
+        case .shutter: String(localized: "Shutter Speed")
+        case .date: String(localized: "Capture Date")
+        case .folder: String(localized: "Folder")
+        case .name: String(localized: "File Name")
+        case .ext: String(localized: "File Type")
+        case .collection: String(localized: "Collection")
+        case .has: String(localized: "Has")
+        case .title: String(localized: "Title")
+        case .caption: String(localized: "Caption")
+        case .missing: String(localized: "Missing")
+        case .offline: String(localized: "Offline")
+        case .unreadable: String(localized: "Unreadable")
+        case .creator: String(localized: "Creator")
+        case .copyright: String(localized: "Copyright")
+        case .sublocation: String(localized: "Sublocation")
+        case .city: String(localized: "City")
+        case .state: String(localized: "State or Province")
+        case .country: String(localized: "Country")
+        case .countryCode: String(localized: "Country Code")
+        case .megapixels: String(localized: "Megapixels")
+        case .aspect: String(localized: "Aspect Ratio")
+        case .orientation: String(localized: "Orientation")
+        case .source: String(localized: "Source")
+        case .trait: String(localized: "Trait")
         }
     }
 
@@ -299,7 +307,7 @@ public extension SmartRules {
 
     static func title(of field: Field) -> String {
         switch field {
-        case .text: "Any Text"
+        case .text: String(localized: "Any Text")
         case let .filter(field): title(of: field)
         }
     }

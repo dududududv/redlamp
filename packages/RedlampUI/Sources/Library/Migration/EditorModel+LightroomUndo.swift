@@ -65,7 +65,12 @@ extension EditorModel {
         }
         guard !isReadOnly, openVersion == nil, over.map({ recipe == $0 }) ?? recipe.isPristine else { return .left }
         let (before, had) = (recipe, snapshots)
-        commit(next, .paste, over == nil ? "Import from Lightroom Classic" : "Undo Import from Lightroom Classic")
+        commit(
+            next,
+            .paste,
+            over == nil ? String(localized: "Import from Lightroom Classic") :
+                String(localized: "Undo Import from Lightroom Classic"),
+        )
         changeSnapshots(adding: adding, removing: removing)
         return .changed(before, had, recipe)
     }
@@ -142,7 +147,7 @@ extension EditorModel {
             activity.record(.action, "Undo the import from Lightroom Classic of \(record.photos) photos")
             lightroomSteps.undo.removeAll { $0.record == record.id }
         case let .failure(error):
-            problem = "The import wasn't all taken back: \(error)"
+            problem = String(localized: "The import wasn't all taken back: \(String(describing: error))")
             activity.record(.error, problem ?? "")
         }
         libraryPanels.refreshKeywords()
@@ -173,6 +178,8 @@ final class LightroomStep {
     }
 
     var title: String {
-        "Import from Lightroom Classic of \(LightroomImportModel.count(photos, "photo"))"
+        String(
+            localized: "Import from Lightroom Classic of \(String(describing: LightroomImportModel.count(photos, "photo")))",
+        )
     }
 }

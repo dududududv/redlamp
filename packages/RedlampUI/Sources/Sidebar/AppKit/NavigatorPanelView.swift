@@ -74,7 +74,11 @@ private final class NavigatorZoomButtons: LayerDrawnView {
     private var zoom = CanvasController.Zoom.fit
     private var buttons: [(String, CanvasController.Zoom, CGRect)] = []
 
-    private static let choices: [(String, CanvasController.Zoom)] = [("Fit", .fit), ("Fill", .fill), ("1:1", .oneToOne)]
+    private static let choices: [(String, CanvasController.Zoom)] = [
+        (String(localized: "Fit"), .fit),
+        (String(localized: "Fill"), .fill),
+        ("1:1", .oneToOne),
+    ]
     private static let gap: CGFloat = 10
 
     init(model: EditorModel) {

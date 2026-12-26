@@ -123,25 +123,27 @@ public enum BuiltInBaseLook: String, CaseIterable, Sendable {
 
     public var name: String {
         switch self {
-        case .color: "Redlamp Color"
-        case .neutral: "Redlamp Neutral"
-        case .vivid: "Redlamp Vivid"
-        case .landscape: "Redlamp Landscape"
-        case .portrait: "Redlamp Portrait"
-        case .monochrome: "Redlamp Monochrome"
-        case .reproduction: "Redlamp Reproduction"
+        case .color: String(localized: "Redlamp Color")
+        case .neutral: String(localized: "Redlamp Neutral")
+        case .vivid: String(localized: "Redlamp Vivid")
+        case .landscape: String(localized: "Redlamp Landscape")
+        case .portrait: String(localized: "Redlamp Portrait")
+        case .monochrome: String(localized: "Redlamp Monochrome")
+        case .reproduction: String(localized: "Redlamp Reproduction")
         }
     }
 
     public var summary: String {
         switch self {
-        case .color: "Redlamp's default rendering: natural contrast and color."
-        case .neutral: "Low contrast and restrained color, a flat start for heavy editing."
-        case .vivid: "More contrast and saturation for punchy results."
-        case .landscape: "Richer greens and blues with a little extra contrast."
-        case .portrait: "Softer contrast and gentle, even skin tones."
-        case .monochrome: "A balanced black-and-white conversion."
-        case .reproduction: "No tone curve: every tone renders as measured, for copying artwork from a target. Anything brighter than white turns white."
+        case .color: String(localized: "Redlamp's default rendering: natural contrast and color.")
+        case .neutral: String(localized: "Low contrast and restrained color, a flat start for heavy editing.")
+        case .vivid: String(localized: "More contrast and saturation for punchy results.")
+        case .landscape: String(localized: "Richer greens and blues with a little extra contrast.")
+        case .portrait: String(localized: "Softer contrast and gentle, even skin tones.")
+        case .monochrome: String(localized: "A balanced black-and-white conversion.")
+        case .reproduction: String(
+                localized: "No tone curve: every tone renders as measured, for copying artwork from a target. Anything brighter than white turns white.",
+            )
         }
     }
 

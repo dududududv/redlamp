@@ -101,7 +101,10 @@ final class ColorWheelView: LayerDrawnView, HeightProviding {
             guard let self else { return }
             hue = model.value(range.hueParameter)
             saturation = model.value(range.saturationParameter)
-            toolTip = "\(range.name): hue \(Int(hue))°, saturation \(Int(saturation)). Double-click to reset."
+            toolTip =
+                String(
+                    localized: "\(String(describing: range.name)): hue \(String(describing: Int(hue)))°, saturation \(String(describing: Int(saturation))). Double-click to reset.",
+                )
             setNeedsContentDisplay()
         }
     }
@@ -153,7 +156,10 @@ final class ColorWheelView: LayerDrawnView, HeightProviding {
         let location = convert(event.locationInWindow, from: nil)
         guard hypot(location.x - diameter / 2, location.y - diameter / 2) <= diameter / 2 else { return }
         if event.clickCount >= 2 {
-            model.resetParameters([range.hueParameter, range.saturationParameter], name: "Reset \(range.name) Grading")
+            model.resetParameters(
+                [range.hueParameter, range.saturationParameter],
+                name: String(localized: "Reset \(String(describing: range.name)) Grading"),
+            )
             return
         }
         dragging = true
@@ -169,7 +175,7 @@ final class ColorWheelView: LayerDrawnView, HeightProviding {
     override func mouseUp(with _: NSEvent) {
         guard dragging else { return }
         dragging = false
-        model.endEdit(.adjustment(range.hueParameter), "\(range.name) Grading")
+        model.endEdit(.adjustment(range.hueParameter), String(localized: "\(String(describing: range.name)) Grading"))
     }
 
     private func set(_ location: CGPoint) {
@@ -297,7 +303,7 @@ final class WheelGroupView: NSView {
             let value = model.value(parameter)
             luminance.value = value
             luminanceValue.value = value
-            luminance.toolTip = "Luminance \(parameter.spec.formatted(value))"
+            luminance.toolTip = String(localized: "Luminance \(String(describing: parameter.spec.formatted(value)))")
             hueAndSaturation.fields[0].value = model.value(hue)
             hueAndSaturation.fields[1].value = model.value(saturation)
         }

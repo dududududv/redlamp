@@ -16,24 +16,24 @@ public struct IssueStatus: Codable, Sendable, Hashable {
     /// "Open", "Closed as completed", "Closed as a duplicate", "Removed".
     public var summary: String {
         switch (state, stateReason) {
-        case ("open", _): "Open"
-        case ("closed", "completed"): "Closed as completed"
-        case ("closed", "not_planned"): "Closed as not planned"
-        case ("closed", "duplicate"): "Closed as a duplicate"
-        case ("closed", _): "Closed"
-        default: "Removed"
+        case ("open", _): String(localized: "Open")
+        case ("closed", "completed"): String(localized: "Closed as completed")
+        case ("closed", "not_planned"): String(localized: "Closed as not planned")
+        case ("closed", "duplicate"): String(localized: "Closed as a duplicate")
+        case ("closed", _): String(localized: "Closed")
+        default: String(localized: "Removed")
         }
     }
 
     /// The label beside a report in Your Reports.
     public var badge: String {
         switch (state, stateReason) {
-        case ("open", _): "Open"
-        case ("closed", "completed"): "Completed"
-        case ("closed", "not_planned"): "Not planned"
-        case ("closed", "duplicate"): "Duplicate"
-        case ("closed", _): "Closed"
-        default: "Removed"
+        case ("open", _): String(localized: "Open")
+        case ("closed", "completed"): String(localized: "Completed")
+        case ("closed", "not_planned"): String(localized: "Not planned")
+        case ("closed", "duplicate"): String(localized: "Duplicate")
+        case ("closed", _): String(localized: "Closed")
+        default: String(localized: "Removed")
         }
     }
 

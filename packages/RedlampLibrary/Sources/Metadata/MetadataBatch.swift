@@ -353,14 +353,22 @@ public enum MetadataError: Error, Sendable, Hashable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case let .noSuchBatch(id): "no metadata change \(id) in the journal"
-        case let .damagedJournal(id): "the metadata change \(id) in the journal can't be read"
-        case let .newerJournal(id): "the metadata change \(id) was written by a newer Redlamp"
-        case let .unfinished(id): "a metadata change a forced quit interrupted (\(id)) is unfinished"
-        case .nothingToUndo: "no metadata change to undo"
-        case let .nothingToRedo(id): "the Undo \(id) can't be taken back from the journal"
-        case let .unreadableFile(name): "\(name) can't be read"
-        case let .noSuchPreset(name): "there's no metadata preset “\(name)”"
+        case let .noSuchBatch(id): String(localized: "no metadata change \(String(describing: id)) in the journal")
+        case let .damagedJournal(id): String(
+                localized: "the metadata change \(String(describing: id)) in the journal can't be read",
+            )
+        case let .newerJournal(id): String(
+                localized: "the metadata change \(String(describing: id)) was written by a newer Redlamp",
+            )
+        case let .unfinished(id): String(
+                localized: "a metadata change a forced quit interrupted (\(String(describing: id))) is unfinished",
+            )
+        case .nothingToUndo: String(localized: "no metadata change to undo")
+        case let .nothingToRedo(id): String(
+                localized: "the Undo \(String(describing: id)) can't be taken back from the journal",
+            )
+        case let .unreadableFile(name): String(localized: "\(String(describing: name)) can't be read")
+        case let .noSuchPreset(name): String(localized: "there's no metadata preset “\(String(describing: name))”")
         case let .collection(error): error.description
         }
     }

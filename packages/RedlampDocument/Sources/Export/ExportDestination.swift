@@ -87,16 +87,22 @@ public enum ExportError: Error, LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case let .cannotEncode(format):
-            "The photo couldn't be encoded as \(format.name)."
+            String(localized: "The photo couldn't be encoded as \(String(describing: format.name)).")
         case let .fileSizeLimitUnreachable(format, limitKB, smallestKB):
-            "At this size the smallest \(format.name) is \(smallestKB) KB, over the \(limitKB) KB limit. "
-                + "Export it smaller, or raise the limit."
+            String(
+                localized: "At this size the smallest \(String(describing: format.name)) is \(String(describing: smallestKB)) KB, over the \(String(describing: limitKB)) KB limit. ",
+            )
+                + String(localized: "Export it smaller, or raise the limit.")
         case let .folderMissing(folder):
-            "The folder “\(folder.lastPathComponent)” isn't there any more. Choose another in the Export dialog."
+            String(
+                localized: "The folder “\(String(describing: folder.lastPathComponent))” isn't there any more. Choose another in the Export dialog.",
+            )
         case let .writeFailed(url):
-            "“\(url.lastPathComponent)” couldn't be written."
+            String(localized: "“\(String(describing: url.lastPathComponent))” couldn't be written.")
         case let .wouldReplacePhoto(url):
-            "“\(url.lastPathComponent)” is a photo, so the export wasn't written over it. Choose another name."
+            String(
+                localized: "“\(String(describing: url.lastPathComponent))” is a photo, so the export wasn't written over it. Choose another name.",
+            )
         }
     }
 }

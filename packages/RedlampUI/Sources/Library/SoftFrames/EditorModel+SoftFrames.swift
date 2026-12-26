@@ -22,7 +22,10 @@ public extension EditorModel {
             softFrames.setMode(mode)
         }
         softFrames.setShows(mode != nil)
-        activity.record(.action, mode.map { "Proposals: \($0.title)" } ?? "Proposals Off")
+        activity.record(
+            .action,
+            mode.map { String(localized: "Proposals: \(String(describing: $0.title))") } ?? "Proposals Off",
+        )
     }
 
     /// Accepts the soft-frame check's proposals as one change with Undo, through culling: a pick for each frame

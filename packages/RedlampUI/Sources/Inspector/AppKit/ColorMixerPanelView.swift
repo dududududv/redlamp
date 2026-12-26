@@ -12,11 +12,11 @@ import SwiftUI
         let rows = PanelRows(model: model)
         let state = ColorMixerState(mixer: initial)
         let mixer = PaddingView(
-            ControlRowView(label: "Mixer", controls: [rows.native(MixerPicker(state: state))]),
+            ControlRowView(label: String(localized: "Mixer"), controls: [rows.native(MixerPicker(state: state))]),
             bottom: 4,
         )
         let attribute = PaddingView(
-            ControlRowView(label: "Adjust", controls: [rows.native(AttributePicker(state: state))]),
+            ControlRowView(label: String(localized: "Adjust"), controls: [rows.native(AttributePicker(state: state))]),
             bottom: 4,
         )
         let swatches = rows.native(BandSwatches(state: state).padding(.bottom, 6))
@@ -30,7 +30,8 @@ import SwiftUI
                 let attributeRows: [NSView] = if state.attribute == .all {
                     [ColorMixerPanel.Attribute.hue, .saturation, .luminance].flatMap { group in
                         let parameters = ColorBand.allCases.map { group.parameter(for: $0) }
-                        return [rows.header(group.rawValue, parameters)] + rows.sliders(parameters)
+                        return [rows.header(NSLocalizedString(group.rawValue, comment: ""), parameters)] + rows
+                            .sliders(parameters)
                     }
                 } else {
                     rows.sliders(ColorBand.allCases.map { state.attribute.parameter(for: $0) })
@@ -41,9 +42,9 @@ import SwiftUI
                 return [
                     mixer,
                     swatches,
-                    rows.slider(band.hueParameter, label: "Hue"),
-                    rows.slider(band.saturationParameter, label: "Saturation"),
-                    rows.slider(band.luminanceParameter, label: "Luminance"),
+                    rows.slider(band.hueParameter, label: String(localized: "Hue")),
+                    rows.slider(band.saturationParameter, label: String(localized: "Saturation")),
+                    rows.slider(band.luminanceParameter, label: String(localized: "Luminance")),
                 ]
             case .pointColor:
                 let groups = PointColorGroup.all.flatMap { group -> [NSView] in

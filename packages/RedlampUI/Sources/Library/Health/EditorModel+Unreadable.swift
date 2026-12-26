@@ -26,7 +26,9 @@ extension EditorModel {
         }
         trash.isEnabled = proposed > 0 && library.service?.isReady == true
         trash.setAccessibilityIdentifier("library.menu.trashUnreadable")
-        let show = NSMenuItem(title: "Show in Library Health") { [weak self] in self?.showInLibraryHealth(photo) }
+        let show = NSMenuItem(title: String(localized: "Show in Library Health")) { [weak self] in
+            self?.showInLibraryHealth(photo)
+        }
         show.isEnabled = librarySources.canShow(.health(.damaged))
         show.setAccessibilityIdentifier("library.menu.showInLibraryHealth")
         return [found, trash, show]

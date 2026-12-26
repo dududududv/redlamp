@@ -49,13 +49,19 @@ public struct AdobeLook: Sendable, Hashable {
 
         public var description: String {
             switch self {
-            case .notXMP: "isn't an XMP file"
-            case .notALook: "is a preset, not a profile"
-            case .needsPhotoTables: "needs the photo's own color tables, which only Camera Raw reads"
-            case let .missingTable(name): "names a \(name) that isn't in the file"
-            case let .unreadableTable(reason): "has a table Redlamp can't read: \(reason)"
-            case let .invalid(reason): "isn't a profile Redlamp can read: \(reason)"
-            case .nothingToRender: "has no table or curve Redlamp can render"
+            case .notXMP: String(localized: "isn't an XMP file")
+            case .notALook: String(localized: "is a preset, not a profile")
+            case .needsPhotoTables: String(localized: "needs the photo's own color tables, which only Camera Raw reads")
+            case let .missingTable(name): String(
+                    localized: "names a \(String(describing: name)) that isn't in the file",
+                )
+            case let .unreadableTable(reason): String(
+                    localized: "has a table Redlamp can't read: \(String(describing: reason))",
+                )
+            case let .invalid(reason): String(
+                    localized: "isn't a profile Redlamp can read: \(String(describing: reason))",
+                )
+            case .nothingToRender: String(localized: "has no table or curve Redlamp can render")
             }
         }
     }

@@ -8,12 +8,18 @@ extension SidebarCellView {
     static func applePhotosHelp(_ album: ApplePhotosCollection) -> String {
         switch album.kind {
         case .album:
-            "An album of Apple Photos kept in place: its photos stay in Photos, shown from Photos' own thumbnails, "
-                + "and Redlamp keeps its changes to them on this Mac"
-        case .smartAlbum: "A smart album of Apple Photos kept in place: its photos are those Photos puts in it"
+            String(
+                localized: "An album of Apple Photos kept in place: its photos stay in Photos, shown from Photos' own thumbnails, ",
+            )
+                + String(localized: "and Redlamp keeps its changes to them on this Mac")
+        case .smartAlbum: String(
+                localized: "A smart album of Apple Photos kept in place: its photos are those Photos puts in it",
+            )
         case .sharedAlbum:
-            "A shared album of Apple Photos kept in place: Photos keeps its photos as reduced copies, not the originals"
-        case .folder: "A folder of Apple Photos: a click shows the photos of every album kept in it"
+            String(
+                localized: "A shared album of Apple Photos kept in place: Photos keeps its photos as reduced copies, not the originals",
+            )
+        case .folder: String(localized: "A folder of Apple Photos: a click shows the photos of every album kept in it")
         }
     }
 
@@ -22,7 +28,7 @@ extension SidebarCellView {
         let sources = model.librarySources
         var items: [NSMenuItem] = [
             .separator(),
-            NSMenuItem(title: "Show in Photos") { ApplePhotosActions.showInPhotos() },
+            NSMenuItem(title: String(localized: "Show in Photos")) { ApplePhotosActions.showInPhotos() },
         ]
         items.append(NSMenuItem(title: ShortcutAction.downloadOriginals.title) {
             sources.downloadOriginals(ofApplePhotos: id)
@@ -31,7 +37,7 @@ extension SidebarCellView {
             items.append(afterMenu(ShortcutAction.copyToFolder.title) { model.copyApplePhotosAlbum(id) })
         }
         items.append(.separator())
-        items.append(afterMenu("Remove from Library…") { sources.removeApplePhotos(id) })
+        items.append(afterMenu(String(localized: "Remove from Library…")) { sources.removeApplePhotos(id) })
         return items
     }
 }
@@ -42,11 +48,18 @@ extension SidebarCellView {
     static func applePhotosDecoration(_ count: Int) -> FolderDecoration {
         let photos = ProgressText.count(count, "new photo")
         return FolderDecoration(
-            name: "From Apple Photos", nameTone: .primary,
-            help: "\(photos) in the Apple Photos albums your imports follow, not those kept in Photos. Import brings "
-                + "them with the last import’s settings; a click on the row opens Add Albums from Apple Photos with "
-                + "Copy into a Folder chosen.",
-            accessibilityLabel: "From Apple Photos, \(photos)", symbol: "photo.on.rectangle.angled", iconTone: .primary,
+            name: String(localized: "From Apple Photos"), nameTone: .primary,
+            help: String(
+                localized: "\(String(describing: photos)) in the Apple Photos albums your imports follow, not those kept in Photos. Import brings ",
+            )
+                +
+                String(
+                    localized: "them with the last import’s settings; a click on the row opens Add Albums from Apple Photos with ",
+                )
+                + String(localized: "Copy into a Folder chosen."),
+            accessibilityLabel: String(localized: "From Apple Photos, \(String(describing: photos))"),
+            symbol: "photo.on.rectangle.angled",
+            iconTone: .primary,
         )
     }
 
@@ -57,9 +70,14 @@ extension SidebarCellView {
 
     static func applePhotosMenu(_ count: Int, model: EditorModel) -> NSMenu {
         let menu = NSMenu()
-        menu.addItem(NSMenuItem(title: "Import \(ProgressText.count(count, "New Photo"))") {
-            ApplePhotosActions.importNew(model: model)
-        })
+        menu
+            .addItem(
+                NSMenuItem(
+                    title: String(localized: "Import \(String(describing: ProgressText.count(count, "New Photo")))"),
+                ) {
+                    ApplePhotosActions.importNew(model: model)
+                },
+            )
         menu.addItem(NSMenuItem(title: ShortcutAction.importFromApplePhotos.title) {
             ApplePhotosActions.open(model: model)
         })
@@ -77,11 +95,11 @@ final class ApplePhotosOfferAccessory: NSView {
         let label = NSTextField(labelWithString: ProgressText.count(count))
         label.font = .monospacedDigitSystemFont(ofSize: size, weight: .regular)
         label.textColor = Palette.secondaryLabel.nsColor
-        let button = ImportButton(title: "Import", action: action)
+        let button = ImportButton(title: String(localized: "Import"), action: action)
         button.controlSize = .mini
         button.bezelStyle = .push
         button.font = .systemFont(ofSize: NSFont.smallSystemFontSize - 1)
-        button.toolTip = "Imports the new photos with the last import’s settings"
+        button.toolTip = String(localized: "Imports the new photos with the last import’s settings")
         button.setAccessibilityIdentifier("sources.apple-photos.import")
         self.button = button
         stack = NSStackView(views: [label, button])

@@ -12,8 +12,8 @@ final class ImportSourcesViewController: NSViewController, NSTableViewDataSource
     /// Add Folder…: the window asks for the folder.
     var onAddFolder: (() -> Void)?
     let table = NSTableView()
-    private let addButton = ImportSourcesViewController.barButton("plus", "Add Folder…")
-    private let removeButton = ImportSourcesViewController.barButton("minus", "Remove")
+    private let addButton = ImportSourcesViewController.barButton("plus", String(localized: "Add Folder…"))
+    private let removeButton = ImportSourcesViewController.barButton("minus", String(localized: "Remove"))
     private var reloading = false
     /// What each row showed when the table was last loaded: it's loaded again only when that changes.
     private var shownRows: [String] = []
@@ -29,7 +29,7 @@ final class ImportSourcesViewController: NSViewController, NSTableViewDataSource
     }
 
     override func loadView() {
-        let title = NSTextField(labelWithString: "From")
+        let title = NSTextField(labelWithString: String(localized: "From"))
         title.font = .systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold)
         title.textColor = .secondaryLabelColor
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("source"))
@@ -152,14 +152,14 @@ final class ImportSourceRow: NSTableCellView {
         box.isEnabled = source.problem == nil && !source.isEjected
         box.target = self
         box.action = #selector(toggled)
-        box.setAccessibilityLabel("Import from \(source.source.name)")
+        box.setAccessibilityLabel(String(localized: "Import from \(String(describing: source.source.name))"))
         box.setAccessibilityIdentifier("import.source." + source.source.name)
         let symbol = NSImageView(image: PixelSymbol.image(
             source.isCard ? "sdcard" : "folder", pointSize: 13,
-            accessibilityDescription: source.isCard ? "Card" : "Folder",
+            accessibilityDescription: source.isCard ? String(localized: "Card") : String(localized: "Folder"),
         ))
         symbol.contentTintColor = .secondaryLabelColor
-        symbol.toolTip = source.isCard ? "Card" : source.source.url.path
+        symbol.toolTip = source.isCard ? String(localized: "Card") : source.source.url.path
         let name = NSTextField(labelWithString: source.source.name)
         name.font = .systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
         name.lineBreakMode = .byTruncatingMiddle
@@ -172,10 +172,14 @@ final class ImportSourceRow: NSTableCellView {
         text.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         var top: [NSView] = [box, symbol, name]
         if source.isCard, source.source.medium.isEjectable, !source.isEjected, source.progress == nil {
-            ejectButton.image = PixelSymbol.image("eject", pointSize: 13, accessibilityDescription: "Eject")
+            ejectButton.image = PixelSymbol.image(
+                "eject",
+                pointSize: 13,
+                accessibilityDescription: String(localized: "Eject"),
+            )
             ejectButton.isBordered = false
             ejectButton.contentTintColor = .secondaryLabelColor
-            ejectButton.toolTip = "Eject \(source.source.name)"
+            ejectButton.toolTip = String(localized: "Eject \(String(describing: source.source.name))")
             ejectButton.target = self
             ejectButton.action = #selector(eject)
             ejectButton.setAccessibilityIdentifier("import.eject." + source.source.name)

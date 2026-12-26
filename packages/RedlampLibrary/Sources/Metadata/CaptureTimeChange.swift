@@ -52,8 +52,10 @@ public enum CaptureTimeError: Error, Sendable, Hashable, CustomStringConvertible
 
     public var description: String {
         switch self {
-        case let .noCaptureTime(id): "photo \(id) has no capture time to set"
-        case let .zoneOutOfRange(seconds): "\(seconds) seconds from UTC isn't a zone: they run from −14:00 to +14:00"
+        case let .noCaptureTime(id): String(localized: "photo \(String(describing: id)) has no capture time to set")
+        case let .zoneOutOfRange(seconds): String(
+                localized: "\(String(describing: seconds)) seconds from UTC isn't a zone: they run from −14:00 to +14:00",
+            )
         }
     }
 }

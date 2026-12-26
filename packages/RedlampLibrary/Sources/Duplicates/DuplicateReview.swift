@@ -93,8 +93,8 @@ public struct DuplicateReview: Sendable, Hashable {
         public var description: String {
             let among = editedOrRated > 1 ? " of the \(editedOrRated) edited or rated copies" : ""
             return switch reason {
-            case .onlyEditedOrRated: "the only copy edited or rated"
-            case .oldest: "the oldest" + among
+            case .onlyEditedOrRated: String(localized: "the only copy edited or rated")
+            case .oldest: String(localized: "the oldest") + among
             case .shortestPath: "the shortest path of the oldest" + among
             }
         }

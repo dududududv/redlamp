@@ -26,17 +26,17 @@ struct CropToolPanel: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Theme.value)
                 Spacer()
-                Button("Reset") { model.resetCrop() }
+                Button(String(localized: "Reset")) { model.resetCrop() }
                     .controlSize(.small)
                     .disabled(model.recipe.crop.isFull && model.recipe.orientation.isIdentity
                         && model.recipe.isDefault(.cropAngle))
             }
 
             HStack(spacing: 6) {
-                Text("Aspect")
+                Text(String(localized: "Aspect"))
                     .font(Theme.labelFont)
                     .foregroundStyle(Theme.label)
-                Picker("Aspect", selection: aspectChoice(custom)) {
+                Picker(String(localized: "Aspect"), selection: aspectChoice(custom)) {
                     ForEach(CropAspect.builtIn, id: \.self) { aspect in
                         Text(aspect.title).tag(AspectChoice.aspect(aspect))
                     }
@@ -47,9 +47,9 @@ struct CropToolPanel: View {
                         }
                     }
                     Divider()
-                    Text("Enter Custom…").tag(AspectChoice.enterCustom)
+                    Text(String(localized: "Enter Custom…")).tag(AspectChoice.enterCustom)
                     if !custom.isEmpty {
-                        Text("Clear Custom Aspects").tag(AspectChoice.clearCustom)
+                        Text(String(localized: "Clear Custom Aspects")).tag(AspectChoice.clearCustom)
                     }
                 }
                 .labelsHidden()
@@ -65,7 +65,9 @@ struct CropToolPanel: View {
                     Image(systemName: model.cropAspectLocked ? "lock" : "lock.open")
                 }
                 .buttonStyle(.borderless)
-                .help(model.cropAspectLocked ? "Unlock the aspect (A)" : "Lock the aspect (A)")
+                .help(model
+                    .cropAspectLocked ? String(localized: "Unlock the aspect (A)") :
+                    String(localized: "Lock the aspect (A)"))
                 let aspect = model.pixelAspect(of: model.recipe.crop)
                 Button {
                     model.swapCropOrientation()
@@ -74,46 +76,52 @@ struct CropToolPanel: View {
                 }
                 .buttonStyle(.borderless)
                 .disabled(abs(aspect - 1) < 0.005)
-                .help("Swap the crop between portrait and landscape (X)")
+                .help(String(localized: "Swap the crop between portrait and landscape (X)"))
                 .automationIdentifier("crop.aspect.swap")
             }
 
             HStack(spacing: 6) {
-                Text("Overlay")
+                Text(String(localized: "Overlay"))
                     .font(Theme.labelFont)
                     .foregroundStyle(Theme.label)
-                Picker("Overlay", selection: $model.cropOverlay) {
+                Picker(String(localized: "Overlay"), selection: $model.cropOverlay) {
                     ForEach(CropOverlay.allCases, id: \.self) { overlay in
                         Text(overlay.title).tag(overlay)
                     }
                 }
                 .labelsHidden()
                 .controlSize(.small)
-                .help("O cycles the chosen overlays, ⇧O turns it")
+                .help(String(localized: "O cycles the chosen overlays, ⇧O turns it"))
                 Button {
                     choosingOverlays.toggle()
                 } label: {
                     Image(systemName: "checklist")
                 }
                 .buttonStyle(.borderless)
-                .help("Choose Overlays to Cycle and Aspect Ratios")
+                .help(String(localized: "Choose Overlays to Cycle and Aspect Ratios"))
                 .popover(isPresented: $choosingOverlays, arrowEdge: .leading) {
                     CropOverlayChooser()
                         .environment(model)
                 }
             }
 
-            Toggle("Constrain to Image", isOn: $model.constrainCropToImage)
+            Toggle(String(localized: "Constrain to Image"), isOn: $model.constrainCropToImage)
                 .toggleStyle(.checkbox)
                 .font(Theme.labelFont)
 
             HStack(spacing: 4) {
-                iconButton("rotate.left", "Rotate Left (⌘[)") { model.rotate(clockwise: false) }
-                iconButton("rotate.right", "Rotate Right (⌘])") { model.rotate(clockwise: true) }
-                iconButton("arrow.left.and.right.righttriangle.left.righttriangle.right", "Flip Horizontal") {
+                iconButton("rotate.left", String(localized: "Rotate Left (⌘[)")) { model.rotate(clockwise: false) }
+                iconButton("rotate.right", String(localized: "Rotate Right (⌘])")) { model.rotate(clockwise: true) }
+                iconButton(
+                    "arrow.left.and.right.righttriangle.left.righttriangle.right",
+                    String(localized: "Flip Horizontal"),
+                ) {
                     model.flip(horizontally: true)
                 }
-                iconButton("arrow.up.and.down.righttriangle.up.righttriangle.down", "Flip Vertical") {
+                iconButton(
+                    "arrow.up.and.down.righttriangle.up.righttriangle.down",
+                    String(localized: "Flip Vertical"),
+                ) {
                     model.flip(horizontally: false)
                 }
                 Button {
@@ -124,9 +132,9 @@ struct CropToolPanel: View {
                 }
                 .buttonStyle(.borderless)
                 .foregroundStyle(model.isStraightening ? Color.accentColor : Theme.label)
-                .help("Straighten: draw along a horizon or vertical (or ⌘-drag in the crop)")
+                .help(String(localized: "Straighten: draw along a horizon or vertical (or ⌘-drag in the crop)"))
                 Spacer()
-                Button("Done") { model.activeTool = .edit }
+                Button(String(localized: "Done")) { model.activeTool = .edit }
                     .controlSize(.small)
                     .keyboardShortcut(.return, modifiers: [])
             }
@@ -173,8 +181,8 @@ struct CropAspectEntry: View {
     var body: some View {
         let aspect = CustomCropAspect(text)
         VStack(alignment: .leading, spacing: 8) {
-            Text("Enter Custom Aspect").font(.headline)
-            TextField("21 × 9 or 1080 × 1350", text: $text)
+            Text(String(localized: "Enter Custom Aspect")).font(.headline)
+            TextField(String(localized: "21 × 9 or 1080 × 1350"), text: $text)
                 .focused($focused)
                 .onSubmit(enter)
                 .automationIdentifier("crop.aspect.custom")
@@ -183,9 +191,9 @@ struct CropAspectEntry: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
-                Button("Cancel") { dismiss() }
+                Button(String(localized: "Cancel")) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("Add", action: enter)
+                Button(String(localized: "Add"), action: enter)
                     .keyboardShortcut(.defaultAction)
                     .disabled(aspect == nil)
                     .automationIdentifier("crop.aspect.add")
@@ -203,15 +211,18 @@ struct CropAspectEntry: View {
     /// What the field holds: how to fill it, why it won't do, or which way the crop will be.
     private func caption(_ aspect: CustomCropAspect?) -> String {
         if let aspect {
-            return aspect.ratio > 1 ? "A landscape crop." : aspect.ratio < 1 ? "A portrait crop." : "A square crop."
+            return aspect.ratio > 1 ? String(localized: "A landscape crop.") : aspect
+                .ratio < 1 ? String(localized: "A portrait crop.") : String(localized: "A square crop.")
         }
         if text.trimmingCharacters(in: .whitespaces).isEmpty {
-            return "A ratio or a size in pixels. It crops as typed, and stays in the Aspect menu."
+            return String(localized: "A ratio or a size in pixels. It crops as typed, and stays in the Aspect menu.")
         }
         if let (width, height) = CustomCropAspect.numbers(in: text), width > 0, height > 0 {
-            return "One side can be at most \(Int(CustomCropAspect.longest)) times the other."
+            return String(
+                localized: "One side can be at most \(String(describing: Int(CustomCropAspect.longest))) times the other.",
+            )
         }
-        return "Two numbers, such as 21 × 9 or 1080 × 1350."
+        return String(localized: "Two numbers, such as 21 × 9 or 1080 × 1350.")
     }
 
     private func enter() {
@@ -231,14 +242,14 @@ struct CropOverlayChooser: View {
         let choices = model.cropOverlayChoices
         HStack(alignment: .top, spacing: 24) {
             VStack(alignment: .leading, spacing: 6) {
-                heading("Overlays to Cycle", "O steps through these")
+                heading(String(localized: "Overlays to Cycle"), String(localized: "O steps through these"))
                 ForEach(CropOverlay.allCases, id: \.self) { overlay in
                     Toggle(overlay.title, isOn: $model.cropOverlayChoices[overlay])
                         .disabled(choices.overlays == [overlay])
                 }
             }
             VStack(alignment: .leading, spacing: 6) {
-                heading("Aspect Ratios", "For the Aspect Ratios overlay")
+                heading(String(localized: "Aspect Ratios"), String(localized: "For the Aspect Ratios overlay"))
                 ForEach(CropOverlay.AspectRatio.allCases, id: \.self) { ratio in
                     Toggle(ratio.title, isOn: $model.cropOverlayChoices[ratio])
                         .disabled(choices.ratios == [ratio])

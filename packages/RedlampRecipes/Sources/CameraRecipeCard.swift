@@ -171,41 +171,43 @@ public enum FilmSlot: String, Codable, Sendable, Hashable, CaseIterable {
 
     public var name: String {
         switch self {
-        case .standard: "Standard"
-        case .vividSlide: "Vivid Slide"
-        case .softSlide: "Soft Slide"
-        case .chrome: "Chrome"
-        case .negativeHigh: "Negative High"
-        case .negativeStandard: "Negative Standard"
-        case .negativeClassic: "Classic Negative"
-        case .negativeNostalgic: "Nostalgic Negative"
-        case .cinema: "Cinema"
-        case .bleach: "Bleach"
-        case .monochrome: "Monochrome"
-        case .monochromeYellow: "Monochrome + Yellow"
-        case .monochromeRed: "Monochrome + Red"
-        case .monochromeGreen: "Monochrome + Green"
-        case .sepia: "Sepia"
+        case .standard: String(localized: "Standard")
+        case .vividSlide: String(localized: "Vivid Slide")
+        case .softSlide: String(localized: "Soft Slide")
+        case .chrome: String(localized: "Chrome")
+        case .negativeHigh: String(localized: "Negative High")
+        case .negativeStandard: String(localized: "Negative Standard")
+        case .negativeClassic: String(localized: "Classic Negative")
+        case .negativeNostalgic: String(localized: "Nostalgic Negative")
+        case .cinema: String(localized: "Cinema")
+        case .bleach: String(localized: "Bleach")
+        case .monochrome: String(localized: "Monochrome")
+        case .monochromeYellow: String(localized: "Monochrome + Yellow")
+        case .monochromeRed: String(localized: "Monochrome + Red")
+        case .monochromeGreen: String(localized: "Monochrome + Green")
+        case .sepia: String(localized: "Sepia")
         }
     }
 
     public var summary: String {
         switch self {
-        case .standard: "Balanced slide-film color, the everyday default."
-        case .vividSlide: "Saturated, contrasty slide film with deep blues and greens."
-        case .softSlide: "Soft slide film: gentle contrast and flattering skin."
-        case .chrome: "Muted, dense color with hard tone and cool, deep blues."
-        case .negativeHigh: "Portrait negative with a little extra contrast."
-        case .negativeStandard: "Soft portrait negative, low contrast and natural skin."
-        case .negativeClassic: "Snapshot negative: hard shadows, cyan-green cast, magenta reds."
-        case .negativeNostalgic: "Warm, amber-tinted highlights and softly faded color."
-        case .cinema: "Motion-picture look: flat, very muted, teal-leaning shadows."
-        case .bleach: "Bleach bypass: silvery, desaturated and contrasty."
-        case .monochrome: "Fine, neutral black and white."
-        case .monochromeYellow: "Black and white through a yellow filter: darker skies."
-        case .monochromeRed: "Black and white through a red filter: dramatic skies, pale skin."
-        case .monochromeGreen: "Black and white through a green filter: lighter foliage, fuller skin."
-        case .sepia: "Warm brown-toned monochrome."
+        case .standard: String(localized: "Balanced slide-film color, the everyday default.")
+        case .vividSlide: String(localized: "Saturated, contrasty slide film with deep blues and greens.")
+        case .softSlide: String(localized: "Soft slide film: gentle contrast and flattering skin.")
+        case .chrome: String(localized: "Muted, dense color with hard tone and cool, deep blues.")
+        case .negativeHigh: String(localized: "Portrait negative with a little extra contrast.")
+        case .negativeStandard: String(localized: "Soft portrait negative, low contrast and natural skin.")
+        case .negativeClassic: String(localized: "Snapshot negative: hard shadows, cyan-green cast, magenta reds.")
+        case .negativeNostalgic: String(localized: "Warm, amber-tinted highlights and softly faded color.")
+        case .cinema: String(localized: "Motion-picture look: flat, very muted, teal-leaning shadows.")
+        case .bleach: String(localized: "Bleach bypass: silvery, desaturated and contrasty.")
+        case .monochrome: String(localized: "Fine, neutral black and white.")
+        case .monochromeYellow: String(localized: "Black and white through a yellow filter: darker skies.")
+        case .monochromeRed: String(localized: "Black and white through a red filter: dramatic skies, pale skin.")
+        case .monochromeGreen: String(
+                localized: "Black and white through a green filter: lighter foliage, fuller skin.",
+            )
+        case .sepia: String(localized: "Warm brown-toned monochrome.")
         }
     }
 

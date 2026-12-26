@@ -69,7 +69,7 @@ public extension EditorModel {
     func setLensProfileChoice(_ choice: LensProfileChoice?) {
         var next = recipe
         next.lensProfileChoice = choice
-        commit(next, .adjustment(.lensProfile), "Lens Profile") { edit in
+        commit(next, .adjustment(.lensProfile), String(localized: "Lens Profile")) { edit in
             edit.lensProfileChoice.map { $0.name ?? $0.setup.name } ?? LensProfileChoice.Setup.defaults.name
         }
     }

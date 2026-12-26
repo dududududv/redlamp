@@ -455,17 +455,17 @@ public enum PersonPart: String, Codable, Sendable, Hashable, CaseIterable {
 
     public var name: String {
         switch self {
-        case .entirePerson: "Entire Person"
-        case .faceSkin: "Face Skin"
-        case .bodySkin: "Body Skin"
-        case .eyebrows: "Eyebrows"
-        case .eyeSclera: "Eye Sclera"
-        case .iris: "Iris and Pupil"
-        case .lips: "Lips"
-        case .teeth: "Teeth"
-        case .hair: "Hair"
-        case .facialHair: "Facial Hair"
-        case .clothes: "Clothes"
+        case .entirePerson: String(localized: "Entire Person")
+        case .faceSkin: String(localized: "Face Skin")
+        case .bodySkin: String(localized: "Body Skin")
+        case .eyebrows: String(localized: "Eyebrows")
+        case .eyeSclera: String(localized: "Eye Sclera")
+        case .iris: String(localized: "Iris and Pupil")
+        case .lips: String(localized: "Lips")
+        case .teeth: String(localized: "Teeth")
+        case .hair: String(localized: "Hair")
+        case .facialHair: String(localized: "Facial Hair")
+        case .clothes: String(localized: "Clothes")
         }
     }
 
@@ -483,13 +483,13 @@ public enum LandscapeClass: String, Codable, Sendable, Hashable, CaseIterable {
 
     public var name: String {
         switch self {
-        case .water: "Water"
-        case .vegetation: "Vegetation"
-        case .mountains: "Mountains"
-        case .architecture: "Architecture"
-        case .naturalGround: "Natural Ground"
-        case .artificialGround: "Artificial Ground"
-        case .snow: "Snow"
+        case .water: String(localized: "Water")
+        case .vegetation: String(localized: "Vegetation")
+        case .mountains: String(localized: "Mountains")
+        case .architecture: String(localized: "Architecture")
+        case .naturalGround: String(localized: "Natural Ground")
+        case .artificialGround: String(localized: "Artificial Ground")
+        case .snow: String(localized: "Snow")
         }
     }
 
@@ -608,13 +608,26 @@ public enum MaskComputationError: Error, Equatable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case let .unsupported(kind): "\(kind.name) masks aren't available on this device yet."
-        case .nothingFound(.people): "No people were found in this photo."
-        case .nothingFound(.objects): "Nothing was found to select there."
-        case let .nothingFound(kind): "No \(kind.name.lowercased()) was found in this photo."
-        case let .partNotFound(name, plural): "No \(name.lowercased()) \(plural ? "were" : "was") found in this photo."
-        case .needsHairMatte: "Hair masks need a photo with its own hair matte, such as an iPhone portrait."
-        case let .needsSAM3(part): "\(part.name) masks need the SAM 3 evaluation model."
+        case let .unsupported(kind): String(
+                localized: "\(String(describing: kind.name)) masks aren't available on this device yet.",
+            )
+        case .nothingFound(.people): String(localized: "No people were found in this photo.")
+        case .nothingFound(.objects): String(localized: "Nothing was found to select there.")
+        case let .nothingFound(kind): String(
+                localized: "No \(String(describing: kind.name.lowercased())) was found in this photo.",
+            )
+        case let .partNotFound(
+            name,
+            plural,
+        ): String(
+                localized: "No \(String(describing: name.lowercased())) \(String(describing: plural ? "were" : "was")) found in this photo.",
+            )
+        case .needsHairMatte: String(
+                localized: "Hair masks need a photo with its own hair matte, such as an iPhone portrait.",
+            )
+        case let .needsSAM3(part): String(
+                localized: "\(String(describing: part.name)) masks need the SAM 3 evaluation model.",
+            )
         }
     }
 }
@@ -756,19 +769,19 @@ public enum MaskKind: String, CaseIterable, Codable, Sendable, Hashable {
 
     public var name: String {
         switch self {
-        case .subject: "Subject"
-        case .sky: "Sky"
-        case .background: "Background"
-        case .objects: "Objects"
-        case .people: "People"
-        case .landscape: "Landscape"
-        case .brush: "Brush"
-        case .linear: "Linear Gradient"
-        case .radial: "Radial Gradient"
-        case .colorRange: "Color Range"
-        case .luminanceRange: "Luminance Range"
-        case .depthRange: "Depth Range"
-        case .existingMask: "Existing Mask"
+        case .subject: String(localized: "Subject")
+        case .sky: String(localized: "Sky")
+        case .background: String(localized: "Background")
+        case .objects: String(localized: "Objects")
+        case .people: String(localized: "People")
+        case .landscape: String(localized: "Landscape")
+        case .brush: String(localized: "Brush")
+        case .linear: String(localized: "Linear Gradient")
+        case .radial: String(localized: "Radial Gradient")
+        case .colorRange: String(localized: "Color Range")
+        case .luminanceRange: String(localized: "Luminance Range")
+        case .depthRange: String(localized: "Depth Range")
+        case .existingMask: String(localized: "Existing Mask")
         }
     }
 
@@ -809,9 +822,9 @@ public enum MaskOperation: String, Codable, Sendable, Hashable, CaseIterable {
 
     public var name: String {
         switch self {
-        case .add: "Add"
-        case .subtract: "Subtract"
-        case .intersect: "Intersect"
+        case .add: String(localized: "Add")
+        case .subtract: String(localized: "Subtract")
+        case .intersect: String(localized: "Intersect")
         }
     }
 

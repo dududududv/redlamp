@@ -18,9 +18,9 @@ public struct LensProfileChoice: Codable, Sendable, Hashable {
         /// The menu's name for it.
         public var name: String {
             switch self {
-            case .defaults: "Default"
-            case .auto: "Auto"
-            case .custom: "Custom"
+            case .defaults: String(localized: "Default")
+            case .auto: String(localized: "Auto")
+            case .custom: String(localized: "Custom")
             }
         }
 

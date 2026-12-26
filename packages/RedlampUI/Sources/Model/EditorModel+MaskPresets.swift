@@ -49,7 +49,8 @@ public extension EditorModel {
         if selection {
             saveNow()
             settingsSync.run(
-                .applyMaskPreset(preset), on: otherSelectedForAction, title: "Apply \(preset.name)", done: written,
+                .applyMaskPreset(preset), on: otherSelectedForAction,
+                title: String(localized: "Apply \(String(describing: preset.name))"), done: written,
             )
         }
         // The batch takes it to the rest of the selection: Auto Sync mustn't add it there again.
@@ -77,7 +78,12 @@ public extension EditorModel {
         next.masks.append(mask)
         selectedMaskID = mask.id
         selectedComponentID = mask.components.last?.id
-        commit(next, .mask(mask.components.first?.shape.kind), "Apply \(preset.name)", autoSyncs: autoSyncs)
+        commit(
+            next,
+            .mask(mask.components.first?.shape.kind),
+            String(localized: "Apply \(String(describing: preset.name))"),
+            autoSyncs: autoSyncs,
+        )
     }
 
     /// The preset's mask for the photo `engine` has open: its shapes as they are, its AI
@@ -136,10 +142,10 @@ public extension EditorModel {
                   case var .ai(mask) = recipe.mask(maskID)?.components.first(where: { $0.id == componentID })?.shape
             else { return }
             mask.bitmap = refined
-            updateComponent(componentID, in: maskID, shape: .ai(mask), name: "Refine Edges")
+            updateComponent(componentID, in: maskID, shape: .ai(mask), name: String(localized: "Refine Edges"))
         } catch {
             guard currentVisit == visit else { return }
-            maskMessage = "The edges couldn't be refined: \(error)"
+            maskMessage = String(localized: "The edges couldn't be refined: \(String(describing: error))")
         }
     }
 }

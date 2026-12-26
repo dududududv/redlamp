@@ -294,7 +294,7 @@ struct CropOverlayView: View {
                     return
                 }
                 dragStart = nil
-                model.endEdit(.crop, "Crop")
+                model.endEdit(.crop, String(localized: "Crop"))
             }
     }
 

@@ -13,23 +13,32 @@ enum CollectionSheets {
     static func create(_ kind: CollectionKind, inside set: CollectionPath? = nil, model: EditorModel) -> Bool {
         let sources = model.librarySources
         guard model.library.service?.isReady == true else { return false }
-        let sheet = PanelSheet(title: kind == .set ? "New Collection Set" : "New Collection", model: model)
+        let sheet = PanelSheet(
+            title: kind == .set ? String(localized: "New Collection Set") : String(localized: "New Collection"),
+            model: model,
+        )
         let name = nameField("")
         let inside = setPopUp(sources, selecting: set)
-        sheet.add("Name:", name)
-        sheet.add("Inside:", inside.button)
+        sheet.add(String(localized: "Name:"), name)
+        sheet.add(String(localized: "Inside:"), inside.button)
         var include: NSButton?
         var target: NSButton?
         if kind == .collection {
             let photos = model.selectedCount
             let includes = NSButton(
-                checkboxWithTitle: photos > 1 ? "Include the \(photos) selected photos" : "Include the selected photo",
+                checkboxWithTitle: photos > 1 ?
+                    String(localized: "Include the \(String(describing: photos)) selected photos") :
+                    String(localized: "Include the selected photo"),
                 target: nil, action: nil,
             )
             includes.state = sources.canAdd ? .on : .off
             includes.isEnabled = sources.canAdd
             includes.setAccessibilityIdentifier("collections.include")
-            let targets = NSButton(checkboxWithTitle: "Set as target collection", target: nil, action: nil)
+            let targets = NSButton(
+                checkboxWithTitle: String(localized: "Set as target collection"),
+                target: nil,
+                action: nil,
+            )
             targets.setAccessibilityIdentifier("collections.target")
             sheet.add(nil, includes)
             sheet.add(nil, targets)
@@ -38,7 +47,7 @@ enum CollectionSheets {
         }
         let problem = problemLabel()
         sheet.add(nil, problem)
-        return sheet.begin(button: "Create", first: name) {
+        return sheet.begin(button: String(localized: "Create"), first: name) {
             let set = inside.chosen()
             if let why = sources.problem(naming: name.stringValue, inside: set) {
                 problem.stringValue = why
@@ -54,12 +63,12 @@ enum CollectionSheets {
     @discardableResult
     static func rename(_ path: CollectionPath, model: EditorModel) -> Bool {
         let sources = model.librarySources
-        let sheet = PanelSheet(title: "Rename “\(path.name)”", model: model)
+        let sheet = PanelSheet(title: String(localized: "Rename “\(String(describing: path.name))”"), model: model)
         let name = nameField(path.name)
-        sheet.add("Name:", name)
+        sheet.add(String(localized: "Name:"), name)
         let problem = problemLabel()
         sheet.add(nil, problem)
-        return sheet.begin(button: "Rename", first: name) {
+        return sheet.begin(button: String(localized: "Rename"), first: name) {
             if let why = sources.problem(naming: name.stringValue, inside: path.parent, renaming: path) {
                 problem.stringValue = why
                 return false
@@ -80,13 +89,16 @@ enum CollectionSheets {
         }
         let photos = model.selectedCount
         let sheet = PanelSheet(
-            title: "Add \(photos == 1 ? "1 Photo" : "\(photos.formatted()) Photos") to a Collection", model: model,
+            title: String(
+                localized: "Add \(String(describing: photos == 1 ? String(localized: "1 Photo") : "\(photos.formatted()) Photos")) to a Collection",
+            ),
+            model: model,
         )
         let popUp = NSPopUpButton()
         popUp.addItems(withTitles: choices.map(\.displayName))
         popUp.setAccessibilityIdentifier("collections.choice")
-        sheet.add("Collection:", popUp)
-        return sheet.begin(button: "Add", first: popUp) {
+        sheet.add(String(localized: "Collection:"), popUp)
+        return sheet.begin(button: String(localized: "Add"), first: popUp) {
             let index = popUp.indexOfSelectedItem
             guard choices.indices.contains(index) else { return false }
             return sources.add(to: choices[index])
@@ -97,7 +109,7 @@ enum CollectionSheets {
 
     static func nameField(_ name: String) -> NSTextField {
         let field = NSTextField(string: name)
-        field.placeholderString = "Name"
+        field.placeholderString = String(localized: "Name")
         field.setAccessibilityIdentifier("collections.name")
         field.widthAnchor.constraint(equalToConstant: 240).isActive = true
         return field
@@ -116,7 +128,7 @@ enum CollectionSheets {
     ) -> (button: NSPopUpButton, chosen: @MainActor () -> CollectionPath?) {
         let sets = sources.sets
         let button = NSPopUpButton()
-        button.addItems(withTitles: ["Top Level"] + sets.map(\.displayName))
+        button.addItems(withTitles: [String(localized: "Top Level")] + sets.map(\.displayName))
         button.setAccessibilityIdentifier("collections.inside")
         if let set, let place = sets.firstIndex(of: set) {
             button.selectItem(at: place + 1)

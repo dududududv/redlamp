@@ -41,8 +41,9 @@ final class WhatsNewModel {
     /// "What's New in Redlamp 0.2.4" when every highlight is in that version.
     var title: String {
         let versions = Set(items.map(\.version))
-        guard versions.count == 1, let version = versions.first else { return "What's New in Redlamp" }
-        return "What's New in Redlamp \(version.short)"
+        guard versions.count == 1,
+              let version = versions.first else { return String(localized: "What's New in Redlamp") }
+        return String(localized: "What's New in Redlamp \(String(describing: version.short))")
     }
 
     func start() {

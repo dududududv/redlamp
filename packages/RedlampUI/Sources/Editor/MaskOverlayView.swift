@@ -189,8 +189,11 @@ private struct BrushCanvas: View {
                 fallback: CGPoint(x: frame.rect.midX, y: frame.rect.midY),
                 watched: refining ? [model.edgeBrushSize] : [settings.size, settings.feather],
                 label: refining
-                    ? "Size \(Int(model.edgeBrushSize.rounded()))"
-                    : "Size \(Int(settings.size.rounded()))  ·  Feather \(Int(settings.feather.rounded()))",
+                    ? String(localized: "Size \(String(describing: Int(model.edgeBrushSize.rounded())))")
+                    :
+                    String(
+                        localized: "Size \(String(describing: Int(settings.size.rounded())))  ·  Feather \(String(describing: Int(settings.feather.rounded())))",
+                    ),
                 radius: radius,
             ) {
                 ZStack {
@@ -711,7 +714,7 @@ private struct ComponentHandles: View {
             Handle(size: 7)
                 .position(CGPoint(x: center.x - axisY.x * (ry + 18), y: center.y - axisY.y * (ry + 18)))
                 .gesture(rotationDrag(center: center))
-                .help("Drag to rotate")
+                .help(String(localized: "Drag to rotate"))
         }
         Pin(selected: isSelected)
             .position(center)
@@ -744,7 +747,7 @@ private struct ComponentHandles: View {
             }
             .onEnded { _ in
                 original = nil
-                model.endEdit(.mask(component.kind), "Edit \(mask.name)")
+                model.endEdit(.mask(component.kind), String(localized: "Edit \(String(describing: mask.name))"))
             }
     }
 
@@ -766,7 +769,7 @@ private struct ComponentHandles: View {
             }
             .onEnded { _ in
                 original = nil
-                model.endEdit(.mask(component.kind), "Edit \(mask.name)")
+                model.endEdit(.mask(component.kind), String(localized: "Edit \(String(describing: mask.name))"))
             }
     }
 
@@ -785,7 +788,7 @@ private struct ComponentHandles: View {
             }
             .onEnded { _ in
                 original = nil
-                model.endEdit(.mask(component.kind), "Rotate \(mask.name)")
+                model.endEdit(.mask(component.kind), String(localized: "Rotate \(String(describing: mask.name))"))
             }
     }
 }

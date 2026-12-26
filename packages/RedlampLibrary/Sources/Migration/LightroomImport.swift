@@ -92,8 +92,10 @@ public enum LightroomImportError: Error, Sendable, Hashable, CustomStringConvert
 
     public var description: String {
         switch self {
-        case .nothingToUndo: "there's no import from Lightroom Classic to undo"
-        case let .partlyUndone(titles): "these weren't taken back: \(titles.joined(separator: "; "))"
+        case .nothingToUndo: String(localized: "there's no import from Lightroom Classic to undo")
+        case let .partlyUndone(titles): String(
+                localized: "these weren't taken back: \(String(describing: titles.joined(separator: "; ")))",
+            )
         }
     }
 }

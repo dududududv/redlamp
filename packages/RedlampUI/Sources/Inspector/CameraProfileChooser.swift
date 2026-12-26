@@ -9,10 +9,14 @@ enum CameraProfileChooser {
         model: EditorModel, over window: NSWindow? = nil, then chosen: (@MainActor () -> Void)? = nil,
     ) {
         let panel = NSOpenPanel()
-        panel.title = "Choose Camera Profiles"
-        panel.message = "Choose Adobe camera profiles (.dcp) and profiles (.xmp), or folders of them. Redlamp reads "
-            + "them where they are, on this Mac only."
-        panel.prompt = "Choose"
+        panel.title = String(localized: "Choose Camera Profiles")
+        panel
+            .message =
+            String(
+                localized: "Choose Adobe camera profiles (.dcp) and profiles (.xmp), or folders of them. Redlamp reads ",
+            )
+            + String(localized: "them where they are, on this Mac only.")
+        panel.prompt = String(localized: "Choose")
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = true
         panel.allowedContentTypes = [

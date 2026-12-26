@@ -86,6 +86,17 @@ public struct Recipe: Sendable, Hashable, Identifiable {
         String(id.split(separator: "/", maxSplits: 1).first ?? "")
     }
 
+    /// Localize bundled copy only. Keep the published name and summary intact in exported recipes.
+    public var displayName: String {
+        guard isBundled else { return name }
+        return Bundle.main.localizedString(forKey: "recipe.\(id).name", value: name, table: nil)
+    }
+
+    public var displaySummary: String? {
+        guard isBundled, let summary else { return summary }
+        return Bundle.main.localizedString(forKey: "recipe.\(id).summary", value: summary, table: nil)
+    }
+
     public var isBundled: Bool {
         namespace == RecipeNamespace.bundled
     }
@@ -194,18 +205,18 @@ public enum RecipeSettingGroup: String, Codable, Sendable, Hashable, CaseIterabl
 
     public var name: String {
         switch self {
-        case .treatment: "Treatment"
-        case .baseLook: "Base Look"
-        case .whiteBalance: "White Balance"
-        case .tone: "Tone"
-        case .presence: "Presence"
-        case .toneCurve: "Tone Curve"
-        case .colorMixer: "Color Mixer"
-        case .colorGrading: "Color Grading"
-        case .colorChrome: "Color Chrome"
-        case .effects: "Effects"
-        case .border: "Border"
-        case .detail: "Detail"
+        case .treatment: String(localized: "Treatment")
+        case .baseLook: String(localized: "Base Look")
+        case .whiteBalance: String(localized: "White Balance")
+        case .tone: String(localized: "Tone")
+        case .presence: String(localized: "Presence")
+        case .toneCurve: String(localized: "Tone Curve")
+        case .colorMixer: String(localized: "Color Mixer")
+        case .colorGrading: String(localized: "Color Grading")
+        case .colorChrome: String(localized: "Color Chrome")
+        case .effects: String(localized: "Effects")
+        case .border: String(localized: "Border")
+        case .detail: String(localized: "Detail")
         }
     }
 
@@ -533,9 +544,11 @@ public struct LookTableFile: Codable, Sendable, Hashable {
 
         public var description: String {
             switch self {
-            case let .unsupportedSpace(space): "the look table uses \(space), which needs a newer Redlamp"
-            case .badData: "the look table data is not valid base64"
-            case .hashMismatch: "the look table does not match its checksum"
+            case let .unsupportedSpace(space): String(
+                    localized: "the look table uses \(String(describing: space)), which needs a newer Redlamp",
+                )
+            case .badData: String(localized: "the look table data is not valid base64")
+            case .hashMismatch: String(localized: "the look table does not match its checksum")
             }
         }
     }

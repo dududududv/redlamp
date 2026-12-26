@@ -8,8 +8,8 @@ import Foundation
     /// What the progress line says in place of the time left.
     public var short: String {
         switch self {
-        case .lowPower: "Low Power Mode is on"
-        case .heat: "The Mac is cooling down"
+        case .lowPower: String(localized: "Low Power Mode is on")
+        case .heat: String(localized: "The Mac is cooling down")
         }
     }
 }
@@ -28,9 +28,12 @@ import Foundation
     public var parts: [String] {
         switch self {
         case .measuring: []
-        case let .steady(rate, left): [ProgressText.rate(rate), "\(ProgressText.timeLeft(left)) left"]
-        case .idle: ["Nothing done in the last minute"]
-        case let .paused(reason): ["Paused", reason.short]
+        case let .steady(rate, left): [
+                ProgressText.rate(rate),
+                String(localized: "\(String(describing: ProgressText.timeLeft(left))) left"),
+            ]
+        case .idle: [String(localized: "Nothing done in the last minute")]
+        case let .paused(reason): [String(localized: "Paused"), reason.short]
         }
     }
 }
@@ -168,31 +171,38 @@ import Foundation
 
     /// `1 photo`, `48,212 photos`.
     public static func count(_ value: Int, _ noun: String, plural: String? = nil) -> String {
-        "\(count(value)) \(value == 1 ? noun : plural ?? noun + "s")"
+        let fallback = value == 1 ? noun : plural ?? noun + "s"
+        let unit = Bundle.main.localizedString(forKey: "count.\(noun)", value: fallback, table: nil)
+        return "\(count(value)) \(unit)"
     }
 
     /// "42 a second", "4.2 a second".
     public static func rate(_ perSecond: Double) -> String {
         if perSecond >= 9.5 {
-            return "\(count(Int(perSecond.rounded()))) a second"
+            return String(localized: "\(String(describing: count(Int(perSecond.rounded())))) a second")
         }
         let tenths = (perSecond * 10).rounded() / 10
-        return tenths < 0.1 ? "less than 1 a second" : "\(tenths.formatted(.number.locale(Locale(identifier: "en_US")))) a second"
+        return tenths < 0.1 ? String(localized: "less than 1 a second") :
+            String(
+                localized: "\(String(describing: tenths.formatted(.number.locale(Locale(identifier: "en_US"))))) a second",
+            )
     }
 
     /// The time left, rounded so it doesn't flicker: "less than a minute", "about 12 minutes", then hours and
     /// minutes to the nearest five, "about 1 h 45 min".
     public static func timeLeft(_ seconds: TimeInterval) -> String {
         if seconds < 60 {
-            return "less than a minute"
+            return String(localized: "less than a minute")
         }
         let minutes = Int((seconds / 60).rounded())
         if minutes < 60 {
-            return minutes == 1 ? "about a minute" : "about \(minutes) minutes"
+            return minutes == 1 ? String(localized: "about a minute") :
+                String(localized: "about \(String(describing: minutes)) minutes")
         }
         let rounded = Int((Double(minutes) / 5).rounded()) * 5
         let hours = rounded / 60, rest = rounded % 60
-        return rest == 0 ? "about \(hours) h" : "about \(hours) h \(rest) min"
+        return rest == 0 ? String(localized: "about \(String(describing: hours)) h") :
+            String(localized: "about \(String(describing: hours)) h \(String(describing: rest)) min")
     }
 
     /// A measured time, as the log writes it: "2.4 s", "12 s", "7 min 12 s", "1 h 12 min".
@@ -206,10 +216,12 @@ import Foundation
             return "\(whole) s"
         }
         if whole < 3600 {
-            return whole % 60 == 0 ? "\(whole / 60) min" : "\(whole / 60) min \(whole % 60) s"
+            return whole % 60 == 0 ? String(localized: "\(String(describing: whole / 60)) min") :
+                String(localized: "\(String(describing: whole / 60)) min \(String(describing: whole % 60)) s")
         }
         let minutes = (whole + 30) / 60
-        return minutes % 60 == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(minutes % 60) min"
+        return minutes % 60 == 0 ? "\(minutes / 60) h" :
+            String(localized: "\(String(describing: minutes / 60)) h \(String(describing: minutes % 60)) min")
     }
 
     /// A time said in a sentence: "12 seconds", "41 minutes", "1 h 25 min".
@@ -222,6 +234,7 @@ import Foundation
         if minutes < 60 {
             return count(minutes, "minute")
         }
-        return minutes % 60 == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(minutes % 60) min"
+        return minutes % 60 == 0 ? "\(minutes / 60) h" :
+            String(localized: "\(String(describing: minutes / 60)) h \(String(describing: minutes % 60)) min")
     }
 }

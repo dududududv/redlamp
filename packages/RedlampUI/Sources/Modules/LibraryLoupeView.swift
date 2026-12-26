@@ -168,7 +168,11 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
                 guard let self else { return }
                 let on = model.autoAdvance(in: .loupe)
                 autoAdvance.isOn = on
-                autoAdvance.toolTip = "Auto Advance in the Loupe: \(on ? "on" : "off")"
+                autoAdvance
+                    .toolTip =
+                    String(
+                        localized: "Auto Advance in the Loupe: \(String(describing: on ? String(localized: "on") : String(localized: "off")))",
+                    )
             },
             Tracker { [weak self] in
                 guard let self else { return }
@@ -306,7 +310,7 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
 
     private func updateMark() {
         let marked = showsUneditedPreview
-        let value = ((marked ? ["Unedited preview"] : []) + judging.spoken).joined(separator: ", ")
+        let value = ((marked ? [String(localized: "Unedited preview")] : []) + judging.spoken).joined(separator: ", ")
         setAccessibilityValue(value.isEmpty ? nil : value)
         let size = GridBadges.Kind.uneditedPreview.size
         let visible = photo.frame.intersection(bounds)
@@ -577,10 +581,14 @@ final class LoupeBadgesView: NSView, ThemeFollowing {
     /// `3 stars, Pick, Red, Marked`, as VoiceOver and the regression suite read it.
     var summary: String {
         guard let metadata else { return "" }
-        let flag = metadata.flag.map { $0 == .pick ? "Pick" : "Rejected" }
-        let label = metadata.label.map(\.rawValue.capitalized) ?? metadata.customLabel
+        let flag = metadata.flag.map { $0 == .pick ? String(localized: "Pick") : String(localized: "Rejected") }
+        let label = metadata.label.map { NSLocalizedString($0.rawValue.capitalized, comment: "") } ?? metadata
+            .customLabel
         return [
-            metadata.rating == 1 ? "1 star" : "\(metadata.rating) stars", flag, label, metadata.mark ? "Marked" : nil,
+            metadata
+                .rating == 1 ? String(localized: "1 star") :
+                String(localized: "\(String(describing: metadata.rating)) stars"), flag, label,
+            metadata.mark ? String(localized: "Marked") : nil,
         ].compactMap(\.self).joined(separator: ", ")
     }
 

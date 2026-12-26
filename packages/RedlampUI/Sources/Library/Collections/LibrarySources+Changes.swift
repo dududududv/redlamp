@@ -15,9 +15,9 @@ public extension LibrarySources {
     /// Why `name` can't name a place inside `set`, in words; nil when it can. `renaming` is the place being
     /// renamed, which may keep its name.
     func problem(naming name: String, inside set: CollectionPath?, renaming: CollectionPath? = nil) -> String? {
-        guard let path = place(named: name, inside: set) else { return "Give it a name." }
+        guard let path = place(named: name, inside: set) else { return String(localized: "Give it a name.") }
         guard path != renaming, collections[path] != nil else { return nil }
-        return "“\(path.displayName)” is in the collection list already."
+        return String(localized: "“\(String(describing: path.displayName))” is in the collection list already.")
     }
 
     /// Makes a set, or a collection inside `set`; `adding` the selection's photos to a collection, and making it
@@ -34,7 +34,10 @@ public extension LibrarySources {
         if target, kind == .collection {
             changes.append(.collections(.target(path)))
         }
-        let title = "New \(kind == .set ? "collection set" : "collection") “\(path.displayName)”"
+        let title =
+            String(
+                localized: "New \(String(describing: kind == .set ? String(localized: "collection set") : "collection")) “\(String(describing: path.displayName))”",
+            )
         guard adding, kind == .collection, model.selectedCount > 0 else { return make(changes, title: title) }
         let photos = selectedPhotosNow()
         Task { [weak self] in
@@ -57,7 +60,9 @@ public extension LibrarySources {
             changes.append(.collections(.rename(editing, to: path)))
         }
         changes.append(.collections(.smart(path, query: query)))
-        let title = editing == nil ? "New smart collection “\(path.displayName)”" : "Edit “\(path.displayName)”"
+        let title = editing == nil ?
+            String(localized: "New smart collection “\(String(describing: path.displayName))”") :
+            String(localized: "Edit “\(String(describing: path.displayName))”")
         let reshow = editing.map { shown == .collection($0) && $0 != path } ?? false
         return make(changes, title: title) { [weak self] in
             if reshow {
@@ -73,7 +78,13 @@ public extension LibrarySources {
         guard problem(naming: name, inside: path.parent, renaming: path) == nil,
               let renamed = place(named: name, inside: path.parent), renamed != path
         else { return false }
-        return move(path, to: renamed, title: "Rename “\(path.displayName)” to “\(renamed.name)”")
+        return move(
+            path,
+            to: renamed,
+            title: String(
+                localized: "Rename “\(String(describing: path.displayName))” to “\(String(describing: renamed.name))”",
+            ),
+        )
     }
 
     /// Moves the place at `path` into `set`, or to the top of the list.
@@ -82,7 +93,13 @@ public extension LibrarySources {
         guard set != path.parent, !(set?.isWithin(path) ?? false), let moved = place(named: path.name, inside: set),
               collections[moved] == nil
         else { return false }
-        return move(path, to: moved, title: "Move “\(path.displayName)” to “\(set?.displayName ?? "Collections")”")
+        return move(
+            path,
+            to: moved,
+            title: String(
+                localized: "Move “\(String(describing: path.displayName))” to “\(String(describing: set?.displayName ?? String(localized: "Collections")))”",
+            ),
+        )
     }
 
     private func move(_ path: CollectionPath, to moved: CollectionPath, title: String) -> Bool {
@@ -108,7 +125,10 @@ public extension LibrarySources {
         } else {
             false
         }
-        return make([.collections(.delete([path]))], title: "Delete “\(path.displayName)”") { [weak self] in
+        return make(
+            [.collections(.delete([path]))],
+            title: String(localized: "Delete “\(String(describing: path.displayName))”"),
+        ) { [weak self] in
             if shownWithin {
                 self?.show(.allPhotographs)
             }
@@ -122,7 +142,9 @@ public extension LibrarySources {
         guard path != target else { return false }
         return make(
             [.collections(.target(path))],
-            title: path.map { "Make “\($0.displayName)” the target" } ?? "Make Marked the target",
+            title: path
+                .map { String(localized: "Make “\(String(describing: $0.displayName))” the target") } ??
+                String(localized: "Make Marked the target"),
         )
     }
 
@@ -155,7 +177,10 @@ public extension LibrarySources {
             let ids = await photos()
             guard !ids.isEmpty else { return }
             make(
-                [.collections(.add(ids, to: path))], title: "Add \(Self.count(ids.count)) to “\(path.displayName)”",
+                [.collections(.add(ids, to: path))],
+                title: String(
+                    localized: "Add \(String(describing: Self.count(ids.count))) to “\(String(describing: path.displayName))”",
+                ),
                 onSelection: true,
             )
         }
@@ -196,7 +221,10 @@ public extension LibrarySources {
             guard !ids.isEmpty else { return }
             make(
                 [.collections(.remove(ids, from: path))],
-                title: "Remove \(Self.count(ids.count)) from “\(path.displayName)”", onSelection: true,
+                title: String(
+                    localized: "Remove \(String(describing: Self.count(ids.count))) from “\(String(describing: path.displayName))”",
+                ),
+                onSelection: true,
             )
         }
         return true

@@ -31,11 +31,14 @@ extension EditorModel {
     /// The status line for a photo whose edits aren't saved as usual.
     public var notice: String? {
         switch readOnlyReason {
-        case .writtenByNewerVersion: "Edited in a newer version of Redlamp  ·  Changes won't be saved"
-        case .damaged: "This photo's edit file is damaged  ·  Changes won't be saved"
-        case .unreadable: "This photo's edit file can't be read  ·  Changes won't be saved"
-        case .lossy: "This edit has settings this version doesn't know  ·  Changes won't be saved"
-        case nil: hasUnmergedEdits ? "Edits from another Mac couldn't be merged here  ·  They're kept as they are" : nil
+        case .writtenByNewerVersion: String(
+                localized: "Edited in a newer version of Redlamp  ·  Changes won't be saved",
+            )
+        case .damaged: String(localized: "This photo's edit file is damaged  ·  Changes won't be saved")
+        case .unreadable: String(localized: "This photo's edit file can't be read  ·  Changes won't be saved")
+        case .lossy: String(localized: "This edit has settings this version doesn't know  ·  Changes won't be saved")
+        case nil: hasUnmergedEdits ?
+            String(localized: "Edits from another Mac couldn't be merged here  ·  They're kept as they are") : nil
         }
     }
 
@@ -185,7 +188,9 @@ extension EditorModel {
             ?? Self.reason(error)
         let saveError = SaveError(
             url: url,
-            message: "Edits to \(name) can't be saved: \(reason)",
+            message: String(
+                localized: "Edits to \(String(describing: name)) can't be saved: \(String(describing: reason))",
+            ),
             canRetry: protection == nil,
         )
         self.saveError = saveError
@@ -243,20 +248,20 @@ extension EditorModel {
     /// Found on disk when saving, so after the photo opened.
     private static func reason(_ protection: SidecarProtection) -> String {
         switch protection {
-        case .writtenByNewerVersion: "a newer version of Redlamp changed it since it opened"
-        case .damaged: "its edit file changed and is damaged"
-        case .unreadable: "its edit file changed and can't be read"
-        case .lossy: "it now has settings this version doesn't know"
+        case .writtenByNewerVersion: String(localized: "a newer version of Redlamp changed it since it opened")
+        case .damaged: String(localized: "its edit file changed and is damaged")
+        case .unreadable: String(localized: "its edit file changed and can't be read")
+        case .lossy: String(localized: "it now has settings this version doesn't know")
         }
     }
 
     /// Found on disk by a rating made as the photo opened, once another one is open.
     private static func reason(beforeOpening protection: SidecarProtection) -> String {
         switch protection {
-        case .writtenByNewerVersion: "a newer version of Redlamp edited it"
-        case .damaged: "its edit file is damaged"
-        case .unreadable: "its edit can't be read"
-        case .lossy: "it has settings this version doesn't know"
+        case .writtenByNewerVersion: String(localized: "a newer version of Redlamp edited it")
+        case .damaged: String(localized: "its edit file is damaged")
+        case .unreadable: String(localized: "its edit can't be read")
+        case .lossy: String(localized: "it has settings this version doesn't know")
         }
     }
 
@@ -264,7 +269,13 @@ extension EditorModel {
     func startOverFailed(_ url: URL, _ error: any Error) {
         let name = url.deletingPathExtension().lastPathComponent
         activity.record(.photo, "Couldn't start over on \(activity.alias(for: url)): \(Self.reason(error))")
-        saveError = SaveError(url: url, message: "\(name) can't start over: \(Self.reason(error))", canRetry: false)
+        saveError = SaveError(
+            url: url,
+            message: String(
+                localized: "\(String(describing: name)) can't start over: \(String(describing: Self.reason(error)))",
+            ),
+            canRetry: false,
+        )
     }
 
     private static func reason(_ error: any Error) -> String {
@@ -278,20 +289,20 @@ extension EditorModel {
 
     private static func reason(posix code: Int32) -> String? {
         switch code {
-        case EACCES, EPERM: "permission denied"
-        case EROFS: "the disk is read-only"
-        case ENOSPC, EDQUOT, EFBIG: "the disk is full"
-        case ENOENT, ENOTDIR: "its folder can't be found"
+        case EACCES, EPERM: String(localized: "permission denied")
+        case EROFS: String(localized: "the disk is read-only")
+        case ENOSPC, EDQUOT, EFBIG: String(localized: "the disk is full")
+        case ENOENT, ENOTDIR: String(localized: "its folder can't be found")
         default: nil
         }
     }
 
     private static func reason(cocoa code: Int) -> String? {
         switch code {
-        case NSFileWriteNoPermissionError, NSFileReadNoPermissionError: "permission denied"
-        case NSFileWriteVolumeReadOnlyError: "the disk is read-only"
-        case NSFileWriteOutOfSpaceError: "the disk is full"
-        case NSFileNoSuchFileError, NSFileReadNoSuchFileError: "its folder can't be found"
+        case NSFileWriteNoPermissionError, NSFileReadNoPermissionError: String(localized: "permission denied")
+        case NSFileWriteVolumeReadOnlyError: String(localized: "the disk is read-only")
+        case NSFileWriteOutOfSpaceError: String(localized: "the disk is full")
+        case NSFileNoSuchFileError, NSFileReadNoSuchFileError: String(localized: "its folder can't be found")
         default: nil
         }
     }

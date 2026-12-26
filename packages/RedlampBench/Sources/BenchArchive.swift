@@ -33,12 +33,16 @@ public enum BenchArchive {
 
         public var description: String {
             switch self {
-            case .notAZip: "not a zip archive"
-            case let .unsupported(what): "unsupported zip: \(what)"
-            case let .unsafe (path): "\(path) would land outside the task's folder"
-            case let .tooLarge(bytes): "it expands to \(bytes >> 20) MB, more than \(BenchLimits.bytes >> 20) MB"
-            case .noTask: "it holds no \(BenchManifest.fileName)"
-            case let .failed(why): "couldn't unpack it: \(why)"
+            case .notAZip: String(localized: "not a zip archive")
+            case let .unsupported(what): String(localized: "unsupported zip: \(String(describing: what))")
+            case let .unsafe (path): String(
+                    localized: "\(String(describing: path)) would land outside the task's folder",
+                )
+            case let .tooLarge(bytes): String(
+                    localized: "it expands to \(String(describing: bytes >> 20)) MB, more than \(String(describing: BenchLimits.bytes >> 20)) MB",
+                )
+            case .noTask: String(localized: "it holds no \(String(describing: BenchManifest.fileName))")
+            case let .failed(why): String(localized: "couldn't unpack it: \(String(describing: why))")
             }
         }
     }

@@ -62,16 +62,28 @@ extension SidebarCellView {
     static func folderDecoration(_ row: FolderRow) -> FolderDecoration {
         let dimmed = row.isMissing || row.isEmpty
         let help = if row.isMissing {
-            "\(row.root.path)\nNot found: it may be on a disk that isn't connected"
+            String(
+                localized: "\(String(describing: row.root.path))\nNot found: it may be on a disk that isn't connected",
+            )
         } else if row.isEmpty {
             row.hasSubfolders && !row.includesSubfolders
-                ? "\(row.url.path)\nNo photos directly in this folder. Turn on Show Photos in Subfolders to see the ones below it."
-                : row.hasSubfolders ? "\(row.url.path)\nNo photos in this folder or the folders in it"
-                : "\(row.url.path)\nNo photos in this folder"
+                ?
+                String(
+                    localized: "\(String(describing: row.url.path))\nNo photos directly in this folder. Turn on Show Photos in Subfolders to see the ones below it.",
+                )
+                : row
+                .hasSubfolders ?
+                String(
+                    localized: "\(String(describing: row.url.path))\nNo photos in this folder or the folders in it",
+                )
+                : String(localized: "\(String(describing: row.url.path))\nNo photos in this folder")
         } else if row.hasSubfolders {
             row.includesSubfolders
-                ? "\(row.url.path)\nCounts the photos in this folder and the folders in it"
-                : "\(row.url.path)\nCounts the photos directly in this folder"
+                ?
+                String(
+                    localized: "\(String(describing: row.url.path))\nCounts the photos in this folder and the folders in it",
+                )
+                : String(localized: "\(String(describing: row.url.path))\nCounts the photos directly in this folder")
         } else {
             row.url.path
         }
@@ -79,8 +91,9 @@ extension SidebarCellView {
             name: row.name,
             nameTone: dimmed ? .dimmed : row.isOpen ? .emphasized : .primary,
             help: help,
-            accessibilityLabel: row.name + (row.isMissing ? ", missing" : row.isEmpty ? ", no photos"
-                : row.count.map { ", " + Self.photos($0) } ?? "") + (row.isOpen ? ", open" : ""),
+            accessibilityLabel: row
+                .name + (row.isMissing ? String(localized: ", missing") : row.isEmpty ? String(localized: ", no photos")
+                    : row.count.map { ", " + Self.photos($0) } ?? "") + (row.isOpen ? String(localized: ", open") : ""),
             symbol: row.isMissing ? "folder.badge.questionmark" : row.isOpen ? "folder.fill" : "folder",
             iconTone: dimmed ? .dimmed : .primary,
             count: row.isMissing ? nil : row.count?.formatted(), isMissing: row.isMissing,
@@ -89,7 +102,7 @@ extension SidebarCellView {
 
     /// "1 photo", "1,204 photos".
     static func photos(_ count: Int) -> String {
-        "\(count.formatted()) photo\(count == 1 ? "" : "s")"
+        String(localized: "\(String(describing: count.formatted())) photo\(String(describing: count == 1 ? "" : "s"))")
     }
 
     /// Show in Finder, Show Summary… (beside `anchor`, its row), Show Photos in Subfolders, and for a root, Move Edits
@@ -107,12 +120,12 @@ extension SidebarCellView {
 
     /// Show in Finder, Show Summary… with the library open, and Show Photos in Subfolders.
     private static func addFolderItems(_ row: FolderRow, model: EditorModel, anchor: NSView, to menu: NSMenu) {
-        menu.addItem(NSMenuItem(title: "Show in Finder") {
+        menu.addItem(NSMenuItem(title: String(localized: "Show in Finder")) {
             NSWorkspace.shared.activateFileViewerSelecting([row.url])
         })
         if let service = model.library.service, service.isReady {
             let source = PhotoSource.folder(row.url, includingSubfolders: model.library.includesSubfolders)
-            menu.addItem(afterMenu("Show Summary…") { [weak anchor] in
+            menu.addItem(afterMenu(String(localized: "Show Summary…")) { [weak anchor] in
                 guard let anchor else { return }
                 SourceSummaryPopover.show(
                     row.name, relativeTo: anchor, summary: { await service.summary(of: source) },
@@ -134,13 +147,18 @@ extension SidebarCellView {
     private static func addRootItems(_ row: FolderRow, model: EditorModel, to menu: NSMenu) {
         menu.addItem(.separator())
         if row.isMissing {
-            menu.addItem(NSMenuItem(title: "Locate…") { FolderActions.locate(row.root, model: model) })
+            menu
+                .addItem(NSMenuItem(title: String(localized: "Locate…")) { FolderActions.locate(row.root, model: model)
+                })
         } else if model.library.service?.isReady == true {
             menu.addItem(NSMenuItem(title: ShortcutAction.moveEditsAndMetadata.title) {
                 FolderActions.moveEdits(row.root, model: model)
             })
         }
-        menu.addItem(NSMenuItem(title: "Remove from Folders") { FolderActions.remove(row.root, model: model) })
+        menu.addItem(NSMenuItem(title: String(localized: "Remove from Folders")) { FolderActions.remove(
+            row.root,
+            model: model,
+        ) })
     }
 }
 
@@ -153,8 +171,10 @@ enum FolderActions {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = true
-        panel.prompt = "Add"
-        panel.message = "Choose folders of photos to add to Folders. Nothing in them is moved or changed."
+        panel.prompt = String(localized: "Add")
+        panel
+            .message =
+            String(localized: "Choose folders of photos to add to Folders. Nothing in them is moved or changed.")
         if panel.runModal() == .OK {
             model.open(panel.urls)
         }
@@ -178,8 +198,12 @@ enum FolderActions {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
-        panel.prompt = "Locate"
-        panel.message = "Where is “\(root.name)” now? It was at \(root.path)."
+        panel.prompt = String(localized: "Locate")
+        panel
+            .message =
+            String(
+                localized: "Where is “\(String(describing: root.name))” now? It was at \(String(describing: root.path)).",
+            )
         if panel.runModal() == .OK, let url = panel.url {
             model.library.locate(root, at: url)
         }

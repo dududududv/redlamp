@@ -94,7 +94,8 @@ enum BaseLookFolders {
         var folders: [LookFolder] = []
         if let embedded = BaseLookMenu.embeddedLook(in: model) {
             folders.append(LookFolder(name: inThisPhoto, entries: [entry(
-                embedded, summary: "The look of the camera profile embedded in this file", folder: inThisPhoto,
+                embedded, summary: String(localized: "The look of the camera profile embedded in this file"),
+                folder: inThisPhoto,
                 kinds: [.profile],
             )]))
         }
@@ -233,7 +234,7 @@ enum BaseLookFolders {
     /// are Fujifilm's; an imported LUT.
     private static func entry(_ recipe: Recipe, folder: String, kinds: Set<LookEntry.Kind>) -> LookEntry? {
         guard let look = recipe.baseLook else { return nil }
-        var parts: [String?] = [recipe.name, recipe.summary, folder]
+        var parts: [String?] = [recipe.displayName, recipe.name, recipe.displaySummary, recipe.summary, folder]
         if let film = FilmLookCatalog.look(forBaseLookID: look.id) {
             parts += [film.maker, film.format, kindWords(film)]
         } else if recipe.settings.treatment == .blackAndWhite {
@@ -243,7 +244,8 @@ enum BaseLookFolders {
             parts.append("fujifilm")
         }
         return LookEntry(
-            look: look, name: recipe.name, summary: recipe.summary, folder: folder, recipe: recipe, kinds: kinds,
+            look: look, name: recipe.displayName, summary: recipe.displaySummary, folder: folder, recipe: recipe,
+            kinds: kinds,
             text: words(parts),
         )
     }

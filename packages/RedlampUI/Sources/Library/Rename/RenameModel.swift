@@ -73,7 +73,11 @@ final class RenameModel {
             job = try await read()
             setPhase(.ready)
         } catch {
-            setPhase(.failed("The photos couldn't be read: \(String(describing: error))"))
+            setPhase(
+                .failed(
+                    String(localized: "The photos couldn't be read: \(String(describing: String(describing: error)))"),
+                ),
+            )
         }
     }
 
@@ -184,16 +188,29 @@ final class RenameModel {
     /// One line: how many photos, renamed, unchanged and numbered, and the tokens that came out empty.
     var summary: String {
         guard let batch, let job, let named else {
-            return phase == .reading ? "Reading \(Self.count(photos)) photo\(photos == 1 ? "" : "s")…" : ""
+            return phase == .reading ?
+                String(
+                    localized: "Reading \(String(describing: Self.count(photos))) photo\(String(describing: photos == 1 ? "" : "s"))…",
+                ) :
+                ""
         }
-        var line = "\(Self.count(job.ids.count)) photo\(job.ids.count == 1 ? "" : "s"): "
-            + "\(Self.count(renamed)) renamed, \(Self.count(batch.unchanged)) unchanged"
+        var line =
+            String(
+                localized: "\(String(describing: Self.count(job.ids.count))) photo\(String(describing: job.ids.count == 1 ? "" : "s")): ",
+            )
+            +
+            String(
+                localized: "\(String(describing: Self.count(renamed))) renamed, \(String(describing: Self.count(batch.unchanged))) unchanged",
+            )
         if batch.collisions > 0 {
-            line += ", \(Self.count(batch.collisions)) numbered to tell them apart"
+            line +=
+                String(localized: ", \(String(describing: Self.count(batch.collisions))) numbered to tell them apart")
         }
         let empty = zip(named.template.tokens, batch.emptyCounts).filter { $0.1 > 0 }
         if !empty.isEmpty {
-            line += "; empty: " + empty.map { "\($0.0) for \(Self.count($0.1))" }.joined(separator: ", ")
+            line += String(localized: "; empty: ") + empty
+                .map { String(localized: "\(String(describing: $0.0)) for \(String(describing: Self.count($0.1)))") }
+                .joined(separator: ", ")
         }
         return line
     }
@@ -205,24 +222,35 @@ final class RenameModel {
         let result = batch.results[row]
         var notes: [String] = []
         if result.isUnchanged {
-            notes.append("unchanged")
+            notes.append(String(localized: "unchanged"))
         }
         if let collision = result.collision {
             switch collision.holder {
             case let .photo(index):
-                notes.append("numbered: \((job.paths[index] as NSString).lastPathComponent) has the name")
+                notes
+                    .append(
+                        String(
+                            localized: "numbered: \(String(describing: (job.paths[index] as NSString).lastPathComponent)) has the name",
+                        ),
+                    )
             case let .file(name):
-                notes.append("numbered: \(name) is in the folder")
+                notes.append(String(localized: "numbered: \(String(describing: name)) is in the folder"))
             }
         }
         let tokens = named.template.tokens
         if !result.emptyTokens.isEmpty {
-            notes.append("empty: " + result.emptyTokens.filter(tokens.indices.contains)
+            notes.append(String(localized: "empty: ") + result.emptyTokens.filter(tokens.indices.contains)
                 .map { tokens[$0].description }.joined(separator: ", "))
         }
         let adjustments: [(NamingAdjustments, String)] = [
-            (.replaced, "characters replaced"), (.trimmed, "trimmed"), (.shortened, "shortened"),
-            (.reserved, "a device name, given an ending"), (.keptName, "nothing made, so it keeps its name"),
+            (.replaced, String(localized: "characters replaced")), (.trimmed, String(localized: "trimmed")), (
+                .shortened,
+                String(localized: "shortened"),
+            ),
+            (.reserved, String(localized: "a device name, given an ending")), (
+                .keptName,
+                String(localized: "nothing made, so it keeps its name"),
+            ),
         ]
         notes += adjustments.compactMap { result.adjustments.contains($0.0) ? $0.1 : nil }
         return (notes.joined(separator: "; "), !result.emptyTokens.isEmpty || result.collision != nil)

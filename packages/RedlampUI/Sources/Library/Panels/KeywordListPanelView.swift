@@ -16,7 +16,7 @@ final class KeywordListPanelView: PanelStackView, NSOutlineViewDataSource, NSOut
     private let filter = NSSearchField()
     private let outline = KeywordOutlineView()
     private let scroll = OverlayScrollView()
-    private let empty = PanelControls.note("No keywords yet")
+    private let empty = PanelControls.note(String(localized: "No keywords yet"))
     /// The bar's −: deletes the keyword of the row chosen.
     private var remove = NSButton()
     /// Each keyword's node, kept by path so the outline keeps its rows open across reloads.
@@ -37,30 +37,50 @@ final class KeywordListPanelView: PanelStackView, NSOutlineViewDataSource, NSOut
         self.panels = panels
         super.init(spacing: 8)
         setAccessibilityIdentifier("keywordList")
-        filter.placeholderString = "Filter Keywords"
+        filter.placeholderString = String(localized: "Filter Keywords")
         filter.controlSize = .regular
         filter.font = PanelControls.font
         filter.delegate = self
         filter.setAccessibilityIdentifier("keywordList.filter")
-        let create = PanelControls.symbolButton("plus", "Create Keyword…", identifier: "keywordList.create") {
+        let create = PanelControls.symbolButton(
+            "plus",
+            String(localized: "Create Keyword…"),
+            identifier: "keywordList.create",
+        ) {
             [weak self] in self?.createKeyword(inside: nil)
         }
-        remove = PanelControls.symbolButton("minus", "Delete Keyword", identifier: "keywordList.delete") {
+        remove = PanelControls.symbolButton(
+            "minus",
+            String(localized: "Delete Keyword"),
+            identifier: "keywordList.delete",
+        ) {
             [weak self] in self?.deleteSelected()
         }
         remove.isEnabled = false
         let more = NSPopUpButton(frame: .zero, pullsDown: true)
         more.isBordered = false
         more.setAccessibilityIdentifier("keywordList.more")
-        more.toolTip = "More"
+        more.toolTip = String(localized: "More")
         more.addItem(withTitle: "")
-        more.lastItem?.image = NSImage(systemSymbolName: "ellipsis.circle", accessibilityDescription: "More")
+        more.lastItem?.image = NSImage(
+            systemSymbolName: "ellipsis.circle",
+            accessibilityDescription: String(localized: "More"),
+        )
         for (title, action) in [
-            ("Edit Keyword…", #selector(editSelected)), ("Merge Into…", #selector(mergeSelected)),
-            ("Delete Keyword", #selector(deleteSelected)), ("Import Keywords…", #selector(importKeywords)),
-            ("Export Keywords…", #selector(exportKeywords)), ("Purge Unused Keywords", #selector(purge)),
+            (String(localized: "Edit Keyword…"), #selector(editSelected)), (
+                String(localized: "Merge Into…"),
+                #selector(mergeSelected),
+            ),
+            (String(localized: "Delete Keyword"), #selector(deleteSelected)), (
+                String(localized: "Import Keywords…"),
+                #selector(importKeywords),
+            ),
+            (String(localized: "Export Keywords…"), #selector(exportKeywords)), (
+                String(localized: "Purge Unused Keywords"),
+                #selector(purge),
+            ),
         ] {
-            if title == "Import Keywords…" {
+            if title == String(localized: "Import Keywords…") {
                 more.menu?.addItem(.separator())
             }
             more.menu?.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
@@ -128,7 +148,9 @@ final class KeywordListPanelView: PanelStackView, NSOutlineViewDataSource, NSOut
         let counts = list.map { $0.keywords.mapValues(\.count) }
         let wasEmpty = empty.isHidden
         empty.isHidden = list.map { !$0.keywords.isEmpty } ?? false
-        empty.stringValue = list == nil ? "Reading the keyword list…" : "No keywords yet"
+        empty
+            .stringValue = list == nil ? String(localized: "Reading the keyword list…") :
+            String(localized: "No keywords yet")
         if empty.isHidden != wasEmpty {
             rowsChanged()
         }
@@ -296,15 +318,25 @@ final class KeywordListPanelView: PanelStackView, NSOutlineViewDataSource, NSOut
         let selected = !panels.selection.ids.isEmpty
         let items: [(String, Bool, @MainActor () -> Void)] = [
             (
-                panels.selection.hasEverywhere(path) == true ? "Remove from Selected Photos" : "Add to Selected Photos",
+                panels.selection
+                    .hasEverywhere(path) == true ? String(localized: "Remove from Selected Photos") :
+                    String(localized: "Add to Selected Photos"),
                 selected,
                 { [weak self] in _ = self?.panels.toggle(path) },
             ),
-            ("Show Photos", true, { [weak self] in self?.panels.showPhotos(of: path) }),
-            ("Edit Keyword…", true, { [weak self] in self?.editKeyword(path) }),
-            ("Create Keyword Inside “\(path.name)”…", true, { [weak self] in self?.createKeyword(inside: path) }),
-            ("Merge Into…", true, { [weak self] in self?.mergeKeyword(path) }),
-            ("Delete “\(path.name)”", true, { [weak self] in _ = self?.panels.delete(path) }),
+            (String(localized: "Show Photos"), true, { [weak self] in self?.panels.showPhotos(of: path) }),
+            (String(localized: "Edit Keyword…"), true, { [weak self] in self?.editKeyword(path) }),
+            (
+                String(localized: "Create Keyword Inside “\(String(describing: path.name))”…"),
+                true,
+                { [weak self] in self?.createKeyword(inside: path) },
+            ),
+            (String(localized: "Merge Into…"), true, { [weak self] in self?.mergeKeyword(path) }),
+            (
+                String(localized: "Delete “\(String(describing: path.name))”"),
+                true,
+                { [weak self] in _ = self?.panels.delete(path) },
+            ),
         ]
         for (title, enabled, action) in items {
             // Run once the menu has closed, as AppKit sends a menu item's action: a sheet opened while it tracks
@@ -372,21 +404,21 @@ final class KeywordListPanelView: PanelStackView, NSOutlineViewDataSource, NSOut
 enum KeywordSheets {
     static func edit(_ path: KeywordPath, panels: LibraryPanels, model: EditorModel) {
         guard let keyword = panels.keywordList?[path] else { return }
-        let sheet = PanelSheet(title: "Edit Keyword", model: model)
+        let sheet = PanelSheet(title: String(localized: "Edit Keyword"), model: model)
         let name = NSTextField(string: path.name)
         name.setAccessibilityIdentifier("editKeyword.name")
         name.widthAnchor.constraint(equalToConstant: 260).isActive = true
         let synonyms = NSTextField(string: keyword.options.synonyms.joined(separator: ", "))
-        synonyms.placeholderString = "Other names, separated by commas"
+        synonyms.placeholderString = String(localized: "Other names, separated by commas")
         synonyms.setAccessibilityIdentifier("editKeyword.synonyms")
         let options = keyword.options
         let checks: [(String, String, Bool)] = [
-            ("Include on Export", "export", options.includeOnExport),
-            ("Export Containing Keywords", "containing", options.exportContainingKeywords),
-            ("Export Synonyms", "synonyms", options.exportSynonyms),
-            ("Person", "person", options.isPerson),
-            ("Private: never exported", "private", options.isPrivate),
-            ("Category: organises the list, never exported", "category", options.isCategory),
+            (String(localized: "Include on Export"), "export", options.includeOnExport),
+            (String(localized: "Export Containing Keywords"), "containing", options.exportContainingKeywords),
+            (String(localized: "Export Synonyms"), "synonyms", options.exportSynonyms),
+            (String(localized: "Person"), "person", options.isPerson),
+            (String(localized: "Private: never exported"), "private", options.isPrivate),
+            (String(localized: "Category: organises the list, never exported"), "category", options.isCategory),
         ]
         let boxes = checks.map { title, identifier, on in
             let box = NSButton(checkboxWithTitle: title, target: nil, action: nil)
@@ -394,12 +426,12 @@ enum KeywordSheets {
             box.setAccessibilityIdentifier("editKeyword.\(identifier)")
             return box
         }
-        sheet.add("Name:", name)
-        sheet.add("Synonyms:", synonyms)
+        sheet.add(String(localized: "Name:"), name)
+        sheet.add(String(localized: "Synonyms:"), synonyms)
         for box in boxes {
             sheet.add(nil, box)
         }
-        sheet.begin(button: "Save", first: name) { [weak panels] in
+        sheet.begin(button: String(localized: "Save"), first: name) { [weak panels] in
             var edited = options
             edited.synonyms = synonyms.stringValue.split(separator: ",").map {
                 $0.trimmingCharacters(in: .whitespaces)
@@ -418,13 +450,20 @@ enum KeywordSheets {
     }
 
     static func create(inside parent: KeywordPath?, panels: LibraryPanels, model: EditorModel) {
-        let sheet = PanelSheet(title: "Create Keyword", model: model)
+        let sheet = PanelSheet(title: String(localized: "Create Keyword"), model: model)
         let name = NSTextField(string: "")
-        name.placeholderString = parent == nil ? "Places > Portugal > Lisbon" : "Name"
+        name
+            .placeholderString = parent == nil ? String(localized: "Places > Portugal > Lisbon") :
+            String(localized: "Name")
         name.setAccessibilityIdentifier("createKeyword.name")
         name.widthAnchor.constraint(equalToConstant: 260).isActive = true
-        sheet.add(parent.map { "Inside “\($0.displayName)”:" } ?? "Name:", name)
-        sheet.begin(button: "Create", first: name) { [weak panels] in
+        sheet.add(
+            parent
+                .map { String(localized: "Inside “\(String(describing: $0.displayName))”:") } ??
+                String(localized: "Name:"),
+            name,
+        )
+        sheet.begin(button: String(localized: "Create"), first: name) { [weak panels] in
             let text = name.stringValue.trimmingCharacters(in: .whitespaces)
             guard !text.isEmpty else { return false }
             let entered = parent.map { $0.names.joined(separator: " > ") + " > " + text } ?? text
@@ -435,15 +474,15 @@ enum KeywordSheets {
 
     static func merge(_ path: KeywordPath, panels: LibraryPanels, model: EditorModel) {
         guard let list = panels.keywordList else { return }
-        let sheet = PanelSheet(title: "Merge Keyword", model: model)
+        let sheet = PanelSheet(title: String(localized: "Merge Keyword"), model: model)
         let targets = list.ordered.map(\.path).filter { !$0.isWithin(path) }
         let target = NSComboBox()
         target.addItems(withObjectValues: targets.map(\.displayName))
         target.numberOfVisibleItems = 12
         target.setAccessibilityIdentifier("mergeKeyword.target")
         target.widthAnchor.constraint(equalToConstant: 260).isActive = true
-        sheet.add("Merge “\(path.displayName)” into:", target)
-        sheet.begin(button: "Merge", first: target) { [weak panels] in
+        sheet.add(String(localized: "Merge “\(String(describing: path.displayName))” into:"), target)
+        sheet.begin(button: String(localized: "Merge"), first: target) { [weak panels] in
             let text = target.stringValue
             guard let into = targets.first(where: { $0.displayName == text })
                 ?? list.resolve(text.replacingOccurrences(of: " › ", with: "/"))
@@ -531,12 +570,16 @@ final class KeywordRowView: NSTableCellView {
         check.allowsMixedState = true
         check.target = self
         check.action = #selector(checked)
-        arrow.image = PixelSymbol.image("arrow.right.circle", pointSize: 13, accessibilityDescription: "Show Photos")
+        arrow.image = PixelSymbol.image(
+            "arrow.right.circle",
+            pointSize: 13,
+            accessibilityDescription: String(localized: "Show Photos"),
+        )
         arrow.isBordered = false
         arrow.contentTintColor = Palette.secondaryLabel.nsColor
         arrow.target = self
         arrow.action = #selector(showPhotos)
-        arrow.toolTip = "Show its photos"
+        arrow.toolTip = String(localized: "Show its photos")
         count.alignment = .right
         count.font = Self.countFont
         count.setContentCompressionResistancePriority(.required, for: .horizontal)

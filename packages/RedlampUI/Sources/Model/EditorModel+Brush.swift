@@ -45,7 +45,7 @@ public extension EditorModel {
             drawingComponentID = target
             selectedMaskID = next.masks[location.mask].id
             selectedComponentID = target
-            pendingDrawingName = choice == .erase ? "Erase Brush" : "Brush Stroke"
+            pendingDrawingName = choice == .erase ? String(localized: "Erase Brush") : String(localized: "Brush Stroke")
         } else {
             // Nothing to erase from yet.
             guard choice != .erase,
@@ -86,7 +86,7 @@ public extension EditorModel {
             return
         }
         guard editStart != nil else { return }
-        endEdit(.mask(.brush), pendingDrawingName ?? "Brush Stroke")
+        endEdit(.mask(.brush), pendingDrawingName ?? String(localized: "Brush Stroke"))
         pendingDrawingName = nil
     }
 

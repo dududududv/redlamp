@@ -9,7 +9,7 @@ public extension EditorModel {
         let recipe = recipes.resolved(recipe)
         previewingRecipe = nil
         if recipe.isBorderOnly {
-            commit(recipe.apply(to: self.recipe), .recipe, "Recipe") { _ in recipe.name }
+            commit(recipe.apply(to: self.recipe), .recipe, String(localized: "Recipe")) { _ in recipe.displayName }
             return
         }
         recipes.prepare(recipe)
@@ -22,9 +22,9 @@ public extension EditorModel {
             commit(
                 anchored(recipe.apply(to: base, amount: amount, whiteBalance: resolveWhiteBalance)),
                 .recipe,
-                "Recipe",
+                String(localized: "Recipe"),
             ) { _ in
-                recipe.name
+                recipe.displayName
             }
         }
         if needsAutoWhiteBalance(recipe), autoWhiteBalance == nil, let visit = currentVisit {
@@ -51,7 +51,7 @@ public extension EditorModel {
             recipes.keepFirmwareLook(definition)
         }
         let last = history.last?.id
-        commit(applying(choice, to: recipe), .baseLook, "Base Look") { $0.baseLook.name }
+        commit(applying(choice, to: recipe), .baseLook, String(localized: "Base Look")) { $0.baseLook.name }
         if inBaseLooks, let step = history.last?.id, step != last {
             baseLooksStep = step
         }
@@ -124,7 +124,7 @@ public extension EditorModel {
 
     var recipeAmountTitle: String? {
         guard recipeAmount != nil else { return nil }
-        return recipeApplication?.recipe.name
+        return recipeApplication?.recipe.displayName
     }
 
     /// Re-applies the last recipe at another strength. During a drag (between `beginEdit`
@@ -136,7 +136,7 @@ public extension EditorModel {
         ))
         guard next != recipe else { return }
         if editStart == nil {
-            commit(next, .recipe, "Recipe Amount", value: Self.recipeAmountText)
+            commit(next, .recipe, String(localized: "Recipe Amount"), value: Self.recipeAmountText)
         } else {
             applyLive(next)
         }
@@ -148,7 +148,7 @@ public extension EditorModel {
         next.baseLook = recipe.baseLook.withAmount(amount.rounded())
         guard next != recipe else { return }
         if editStart == nil {
-            commit(next, .baseLook, "Base Look Amount", value: Self.baseLookAmountText)
+            commit(next, .baseLook, String(localized: "Base Look Amount"), value: Self.baseLookAmountText)
         } else {
             applyLive(next)
         }
@@ -177,7 +177,11 @@ public extension EditorModel {
 
     /// Captures the current edit as a recipe in My Recipes.
     @discardableResult
-    func saveRecipe(name: String, group: String = "My Recipes", includes: Set<RecipeSettingGroup>) -> Recipe? {
+    func saveRecipe(
+        name: String,
+        group: String = "My Recipes",
+        includes: Set<RecipeSettingGroup>,
+    ) -> Recipe? {
         let looks = recipes.package(for: recipe.baseLook).map { [$0] } ?? []
         let captured = Recipe.capture(recipe, name: name, group: group, includes: includes, embedding: looks)
         return recipes.save(captured)

@@ -131,7 +131,10 @@ extension EditorModel {
     ) async {
         let stop = FileStop()
         let shown = moveProgress
-        let token = shown.begin("\(copying ? "Copying" : "Moving") to \(folder.lastPathComponent)", stop: stop)
+        let token = shown.begin(
+            "\(copying ? String(localized: "Copying") : String(localized: "Moving")) to \(folder.lastPathComponent)",
+            stop: stop,
+        )
         isModalDialogOpen = true
         let done: @MainActor () -> Void = { [weak self] in
             if shown.end(token) {
@@ -142,7 +145,11 @@ extension EditorModel {
         done()
         guard let error, let window = EditorWindowController.frontWindow else { return }
         let alert = NSAlert()
-        alert.messageText = "The photos weren't \(copying ? "copied" : "moved") to \(folder.lastPathComponent)"
+        alert
+            .messageText =
+            String(
+                localized: "The photos weren't \(String(describing: copying ? String(localized: "copied") : String(localized: "moved"))) to \(String(describing: folder.lastPathComponent))",
+            )
         alert.informativeText = error
         alert.beginSheetModal(for: window, completionHandler: nil)
     }
@@ -172,7 +179,7 @@ extension EditorModel {
         _ urls: [URL], in folder: URL, copying: Bool, progress: (@MainActor @Sendable (FileProgress) -> Void)?,
         done: (@MainActor () -> Void)?, stop: FileStop?,
     ) async -> String? {
-        guard let core = library.service?.core else { return "The library isn't open" }
+        guard let core = library.service?.core else { return String(localized: "The library isn't open") }
         let found = await LibraryService.indexIDs(of: urls, in: core.index)
         return await place(
             urls.compactMap { found[$0] }, in: folder, copying: copying, progress: progress, done: done, stop: stop,
@@ -187,12 +194,12 @@ extension EditorModel {
         done: (@MainActor () -> Void)?, stop: FileStop?,
     ) async -> String? {
         guard let service = library.service, let core = service.core, service.isReady else {
-            return "The library isn't open"
+            return String(localized: "The library isn't open")
         }
         guard MoveFolderPanel.isInLibrary(folder, roots: library.roots.map(\.url)) else {
-            return "\(folder.lastPathComponent) isn't in the library's folders"
+            return String(localized: "\(String(describing: folder.lastPathComponent)) isn't in the library's folders")
         }
-        guard !ids.isEmpty else { return "The library hasn't read these photos yet" }
+        guard !ids.isEmpty else { return String(localized: "The library hasn't read these photos yet") }
         let destination = LibraryService.path(folder)
         let indexed = await (try? core.index.read { reader in
             try LibraryService.folder(at: destination, in: reader)?.path
@@ -259,7 +266,10 @@ extension LibrarySources {
         let dropped = await photos.addresses()
         let ids = await indexIDs(of: dropped)
         guard !ids.isEmpty, let panels = model?.libraryPanels, panels.make(
-            [.collections(.add(ids, to: path))], title: "Add \(Self.count(ids.count)) to “\(path.displayName)”",
+            [.collections(.add(ids, to: path))],
+            title: String(
+                localized: "Add \(String(describing: Self.count(ids.count))) to “\(String(describing: path.displayName))”",
+            ),
             photos: (dropped.map(\.url), ids),
         ) else { return }
         await panels.written()

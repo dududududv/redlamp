@@ -14,8 +14,8 @@ public enum CropAspect: Hashable, Sendable {
 
     public var title: String {
         switch self {
-        case .free: "Custom"
-        case .original: "Original"
+        case .free: String(localized: "Custom")
+        case .original: String(localized: "Original")
         case .square: "1 × 1"
         case .fourByFive: "4 × 5 / 8 × 10"
         case .fiveBySeven: "5 × 7"
@@ -50,13 +50,13 @@ public enum CropOverlay: Hashable, Sendable, CaseIterable {
 
     public var title: String {
         switch self {
-        case .grid: "Grid"
-        case .thirds: "Thirds"
-        case .diagonal: "Diagonal"
-        case .goldenTriangle: "Golden Triangle"
-        case .goldenRatio: "Golden Ratio"
-        case .goldenSpiral: "Golden Spiral"
-        case .aspectRatios: "Aspect Ratios"
+        case .grid: String(localized: "Grid")
+        case .thirds: String(localized: "Thirds")
+        case .diagonal: String(localized: "Diagonal")
+        case .goldenTriangle: String(localized: "Golden Triangle")
+        case .goldenRatio: String(localized: "Golden Ratio")
+        case .goldenSpiral: String(localized: "Golden Spiral")
+        case .aspectRatios: String(localized: "Aspect Ratios")
         }
     }
 }
@@ -87,7 +87,7 @@ public extension EditorModel {
         )
         cropIntent = next.crop
         constrainCrop(&next)
-        commit(next, .crop, "Swap Crop Orientation")
+        commit(next, .crop, String(localized: "Swap Crop Orientation"))
     }
 
     /// The geometry of the frame on the canvas: the developed frame, or in the crop tool the
@@ -211,7 +211,7 @@ public extension EditorModel {
         next.crop = crop
         cropIntent = crop
         constrainCrop(&next)
-        commit(next, .crop, "Crop Aspect") { _ in aspect.title }
+        commit(next, .crop, String(localized: "Crop Aspect")) { _ in aspect.title }
     }
 
     /// Turns the photo a quarter, the crop with it.
@@ -223,7 +223,7 @@ public extension EditorModel {
             ? CropRect(left: 1 - crop.bottom, top: crop.left, right: 1 - crop.top, bottom: crop.right)
             : CropRect(left: crop.top, top: 1 - crop.right, right: crop.bottom, bottom: 1 - crop.left)
         cropIntent = next.crop
-        commit(next, .rotate, clockwise ? "Rotate Right" : "Rotate Left")
+        commit(next, .rotate, clockwise ? String(localized: "Rotate Right") : String(localized: "Rotate Left"))
     }
 
     /// Mirrors the photo as shown, keeping the same crop of it.
@@ -237,7 +237,7 @@ public extension EditorModel {
         // A mirrored photo turns the other way: the same angle would tilt it further.
         next[.cropAngle] = -next[.cropAngle]
         cropIntent = next.crop
-        commit(next, .flip, horizontally ? "Flip Horizontal" : "Flip Vertical")
+        commit(next, .flip, horizontally ? String(localized: "Flip Horizontal") : String(localized: "Flip Vertical"))
     }
 
     /// Levels the photo along a line drawn on the canvas (view points, y down): nearer horizontal
@@ -260,7 +260,9 @@ public extension EditorModel {
         var next = recipe
         next[.cropAngle] = angle
         constrainCrop(&next)
-        commit(next, .straighten, "Straighten") { "\(ParameterID.cropAngle.spec.formatted($0[.cropAngle]))°" }
+        commit(next, .straighten, String(localized: "Straighten")) {
+            "\(ParameterID.cropAngle.spec.formatted($0[.cropAngle]))°"
+        }
     }
 
     /// Adds a Guided Upright guide (up to four, the oldest giving way) and solves again.
@@ -283,7 +285,7 @@ public extension EditorModel {
         next[.transformHorizontal] = solved.horizontal
         next[.transformRotate] = solved.rotate
         constrainCrop(&next)
-        commit(next, .upright, "Guided Upright")
+        commit(next, .upright, String(localized: "Guided Upright"))
     }
 
     /// Automatic Upright from the photo's detected edges. Guides give way to it; with too few
@@ -318,7 +320,7 @@ public extension EditorModel {
         var next = recipe
         next.reset([.transformVertical, .transformHorizontal, .transformRotate])
         constrainCrop(&next)
-        commit(next, .upright, "Upright") { _ in "Off" }
+        commit(next, .upright, "Upright") { _ in String(localized: "Off") }
     }
 
     /// Removes the crop, angle and orientation.
@@ -328,7 +330,7 @@ public extension EditorModel {
         next.orientation = .identity
         next[.cropAngle] = 0
         cropIntent = .full
-        commit(next, .reset, "Reset Crop")
+        commit(next, .reset, String(localized: "Reset Crop"))
     }
 
     /// Fits the crop as last drawn inside the photo, when Constrain to Image is on.

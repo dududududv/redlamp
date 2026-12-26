@@ -15,15 +15,15 @@ import RedlampLibrary
 
     public var title: String {
         switch self {
-        case .whiteBalance: "White Balance"
-        case .treatment: "Treatment"
-        case .baseLook: "Base Look"
-        case .recipes: "Recipes"
-        case .compare: "Before / After"
-        case .snapshots: "Snapshots"
-        case .history: "History"
-        case .filterPresets: "Filter Presets"
-        case .actions: "Actions"
+        case .whiteBalance: String(localized: "White Balance")
+        case .treatment: String(localized: "Treatment")
+        case .baseLook: String(localized: "Base Look")
+        case .recipes: String(localized: "Recipes")
+        case .compare: String(localized: "Before / After")
+        case .snapshots: String(localized: "Snapshots")
+        case .history: String(localized: "History")
+        case .filterPresets: String(localized: "Filter Presets")
+        case .actions: String(localized: "Actions")
         }
     }
 
@@ -44,13 +44,13 @@ import RedlampLibrary
     var keywords: [String] {
         switch self {
         case .whiteBalance: ["wb", "temperature", "preset", "daylight", "tungsten"]
-        case .treatment: ["color", "black and white", "b&w", "monochrome"]
+        case .treatment: ["color", String(localized: "black and white"), "b&w", "monochrome"]
         case .baseLook: ["profile", "look", "film", "lut"]
         case .recipes: ["preset", "presets", "look", "film", "style"]
-        case .compare: ["compare", "before", "after", "split", "side by side"]
+        case .compare: ["compare", "before", "after", "split", String(localized: "side by side")]
         case .snapshots: ["snapshot", "saved"]
         case .history: ["undo", "steps", "revert"]
-        case .filterPresets: ["filter", "saved filter", "preset", "search", "library"]
+        case .filterPresets: ["filter", String(localized: "saved filter"), "preset", "search", "library"]
         case .actions: []
         }
     }
@@ -102,15 +102,15 @@ import RedlampLibrary
     var verb: String {
         switch self {
         case let .rowAction(action): action.verb
-        case .action: "Run"
-        case .slider: "Adjust"
-        case .page: "Open"
-        case .setValue: "Set"
-        case .historyStep, .snapshot: "Go"
-        case .libraryName(.folder, _), .photo: "Show"
-        case .libraryName, .photosNamed, .queryTerm: "Filter"
-        case .queryField: "Type"
-        default: "Apply"
+        case .action: String(localized: "Run")
+        case .slider: String(localized: "Adjust")
+        case .page: String(localized: "Open")
+        case .setValue: String(localized: "Set")
+        case .historyStep, .snapshot: String(localized: "Go")
+        case .libraryName(.folder, _), .photo: String(localized: "Show")
+        case .libraryName, .photosNamed, .queryTerm: String(localized: "Filter")
+        case .queryField: String(localized: "Type")
+        default: String(localized: "Apply")
         }
     }
 

@@ -128,7 +128,10 @@ public final class CameraBenchModel {
             bench = try self.bench ?? makeBench()
             self.bench = bench
         } catch {
-            sending = .failed("The bench couldn't start: \(error.localizedDescription)")
+            sending =
+                .failed(
+                    String(localized: "The bench couldn't start: \(String(describing: error.localizedDescription))"),
+                )
             phase = .start
             return
         }
@@ -276,13 +279,15 @@ public final class CameraBenchModel {
             "- \(CameraBenchView.title(check.id)) (\(check.verdict.rawValue)): \(check.summary)"
                 + (check.tracker.map { " (\($0))" } ?? "")
         }
-        let photos = mode.photos.count == 1 ? "1 photo" : "\(mode.photos.count) photos"
-        return """
+        let photos = mode.photos
+            .count == 1 ? String(localized: "1 photo") :
+            String(localized: "\(String(describing: mode.photos.count)) photos")
+        return String(localized: """
         The camera bench found this with \(photos) from my camera, \(mode.mode.camera), \(mode.mode.label):
         \(lines.joined(separator: "\n"))
         Redlamp \(environment.redlamp), \(environment.decoder), process \(environment.processVersion), \
         bench \(environment.bench).
-        """
+        """)
     }
 
     /// The feedback report for a mode's problems, in the Photos & Cameras feature they concern.

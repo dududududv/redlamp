@@ -18,16 +18,16 @@ public enum BorderStyle: Int, CaseIterable, Sendable {
 
     public var name: String {
         switch self {
-        case .none: "None"
-        case .plain: "Plain"
-        case .film35: "35 mm Film"
+        case .none: String(localized: "None")
+        case .plain: String(localized: "Plain")
+        case .film35: String(localized: "35 mm Film")
         case .mediumFormat: "Medium Format"
-        case .instantSquare: "Instant Square"
-        case .instantMini: "Instant Mini"
-        case .instantWide: "Instant Wide"
-        case .slideMount: "Slide Mount"
-        case .slideMountPlastic: "Slide Mount (Plastic)"
-        case .filedCarrier: "Filed Carrier"
+        case .instantSquare: String(localized: "Instant Square")
+        case .instantMini: String(localized: "Instant Mini")
+        case .instantWide: String(localized: "Instant Wide")
+        case .slideMount: String(localized: "Slide Mount")
+        case .slideMountPlastic: String(localized: "Slide Mount (Plastic)")
+        case .filedCarrier: String(localized: "Filed Carrier")
         }
     }
 
@@ -83,7 +83,7 @@ public enum BorderShape: Int, CaseIterable, Sendable {
 
     public var name: String {
         switch self {
-        case .even: "Even"
+        case .even: String(localized: "Even")
         case .square: "1:1"
         case .fourByFive: "4:5"
         case .threeByFour: "3:4"
@@ -91,8 +91,8 @@ public enum BorderShape: Int, CaseIterable, Sendable {
         case .nineBySixteen: "9:16"
         case .fiveBySeven: "5:7"
         case .elevenByFourteen: "11:14"
-        case .aPaper: "A Paper"
-        case .custom: "Custom"
+        case .aPaper: String(localized: "A Paper")
+        case .custom: String(localized: "Custom")
         }
     }
 
@@ -121,9 +121,9 @@ public enum BorderOrientation: Int, CaseIterable, Sendable {
 
     public var name: String {
         switch self {
-        case .matchPhoto: "Match Photo"
-        case .portrait: "Portrait"
-        case .landscape: "Landscape"
+        case .matchPhoto: String(localized: "Match Photo")
+        case .portrait: String(localized: "Portrait")
+        case .landscape: String(localized: "Landscape")
         }
     }
 }

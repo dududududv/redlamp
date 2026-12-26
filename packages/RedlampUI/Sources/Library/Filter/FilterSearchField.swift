@@ -17,13 +17,14 @@ final class FilterSearchField: NSTokenField {
     private static let lineHeight: CGFloat = 18
 
     let clearButton = FilterSearchField.button(
-        "xmark.circle.fill", identifier: "library.filter.clear", tip: "Clear the Filter",
+        "xmark.circle.fill", identifier: "library.filter.clear", tip: String(localized: "Clear the Filter"),
     )
     let attributeButton = FilterSearchField.button(
-        "line.3.horizontal.decrease.circle", identifier: "library.filter.attribute", tip: "Attribute Row",
+        "line.3.horizontal.decrease.circle", identifier: "library.filter.attribute",
+        tip: String(localized: "Attribute Row"),
     )
     let metadataButton = FilterSearchField.button(
-        "tablecells", identifier: "library.filter.metadata", tip: "Metadata Columns",
+        "tablecells", identifier: "library.filter.metadata", tip: String(localized: "Metadata Columns"),
     )
     private let glass = NSImageView()
 
@@ -53,7 +54,7 @@ final class FilterSearchField: NSTokenField {
             addSubview(button)
         }
         setAccessibilityIdentifier("library.filter.text")
-        setAccessibilityLabel("Filter")
+        setAccessibilityLabel(String(localized: "Filter"))
     }
 
     @available(*, unavailable)
@@ -100,7 +101,7 @@ final class FilterSearchField: NSTokenField {
             let tint: NSColor = open ? LibraryLook.nativeTint : .secondaryLabelColor
             if button.contentTintColor != tint {
                 button.contentTintColor = tint
-                button.setAccessibilityValue(open ? "on" : "off")
+                button.setAccessibilityValue(open ? String(localized: "on") : String(localized: "off"))
             }
         }
     }

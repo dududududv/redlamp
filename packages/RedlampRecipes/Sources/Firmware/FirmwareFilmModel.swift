@@ -24,9 +24,9 @@
 
             public var description: String {
                 switch self {
-                case let .missing(file): "the model folder has no \(file)"
-                case let .unsupported(what): "the port doesn't apply \(what)"
-                case let .invalid(what): "the model's \(what) can't be read"
+                case let .missing(file): String(localized: "the model folder has no \(String(describing: file))")
+                case let .unsupported(what): String(localized: "the port doesn't apply \(String(describing: what))")
+                case let .invalid(what): String(localized: "the model's \(String(describing: what)) can't be read")
                 }
             }
         }

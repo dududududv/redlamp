@@ -61,8 +61,8 @@ public final class ApplePhotosOriginals: Sendable {
         public var description: String {
             switch self {
             case .offline: "iCloud can't be reached: this photo's original isn't on this Mac"
-            case .notInPhotos: "Apple Photos no longer has this photo"
-            case .noAccess: "Redlamp isn't allowed to read Photos"
+            case .notInPhotos: String(localized: "Apple Photos no longer has this photo")
+            case .noAccess: String(localized: "Redlamp isn't allowed to read Photos")
             case let .failed(message): message
             }
         }

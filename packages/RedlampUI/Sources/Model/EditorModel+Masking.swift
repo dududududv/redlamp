@@ -76,12 +76,16 @@ public extension EditorModel {
             selectedMaskID = target
         } else {
             guard hasRoomForMask(next.masks) else { return }
-            let mask = MaskLayer(name: "Mask \(nextMaskNumber)", components: [component])
+            let mask = MaskLayer(
+                name: String(localized: "Mask \(String(describing: nextMaskNumber))"),
+                components: [component],
+            )
             next.masks.append(mask)
             selectedMaskID = mask.id
         }
         selectedComponentID = component.id
-        pendingDrawingName = drawingTarget == nil ? "New \(kind.name)" : "Add \(kind.name)"
+        pendingDrawingName = drawingTarget == nil ? String(localized: "New \(String(describing: kind.name))") :
+            String(localized: "Add \(String(describing: kind.name))")
         pendingDrawingKind = kind
         // Disarmed before applying, so its render overlays the new mask.
         drawingKind = nil
@@ -90,7 +94,7 @@ public extension EditorModel {
     }
 
     func finishDrawing() {
-        endEdit(.mask(pendingDrawingKind), pendingDrawingName ?? "New Mask")
+        endEdit(.mask(pendingDrawingKind), pendingDrawingName ?? String(localized: "New Mask"))
         pendingDrawingName = nil
         pendingDrawingKind = nil
     }
@@ -118,13 +122,16 @@ public extension EditorModel {
         if let target = drawingTarget, let index = next.masks.firstIndex(where: { $0.id == target }) {
             next.masks[index].components.append(component)
             selectedMaskID = target
-            name = "Add \(kind.name)"
+            name = String(localized: "Add \(String(describing: kind.name))")
         } else {
             guard hasRoomForMask(next.masks) else { return nil }
-            let mask = MaskLayer(name: "Mask \(nextMaskNumber)", components: [component])
+            let mask = MaskLayer(
+                name: String(localized: "Mask \(String(describing: nextMaskNumber))"),
+                components: [component],
+            )
             next.masks.append(mask)
             selectedMaskID = mask.id
-            name = "New \(kind.name)"
+            name = String(localized: "New \(String(describing: kind.name))")
         }
         selectedComponentID = component.id
         drawingComponentID = component.id
@@ -133,7 +140,10 @@ public extension EditorModel {
     }
 
     internal var nextMaskNumber: Int {
-        let numbers = recipe.masks.compactMap { Int($0.name.replacingOccurrences(of: "Mask ", with: "")) }
+        let numbers = recipe.masks.compactMap { Int($0.name.replacingOccurrences(
+            of: String(localized: "Mask "),
+            with: "",
+        )) }
         return (numbers.max() ?? 0) + 1
     }
 
@@ -152,7 +162,7 @@ public extension EditorModel {
     func setComponentInverted(_ componentID: UUID, in maskID: UUID, _ inverted: Bool) {
         mutateMask(
             maskID,
-            name: inverted ? "Invert Component" : "Uninvert Component",
+            name: inverted ? String(localized: "Invert Component") : String(localized: "Uninvert Component"),
             kind: kind(of: componentID),
         ) { mask in
             if let index = mask.components.firstIndex(where: { $0.id == componentID }) {
@@ -162,7 +172,11 @@ public extension EditorModel {
     }
 
     func setComponentOperation(_ componentID: UUID, in maskID: UUID, _ operation: MaskOperation) {
-        mutateMask(maskID, name: "\(operation.name) Component", kind: kind(of: componentID)) { mask in
+        mutateMask(
+            maskID,
+            name: String(localized: "\(String(describing: operation.name)) Component"),
+            kind: kind(of: componentID),
+        ) { mask in
             if let index = mask.components.firstIndex(where: { $0.id == componentID }) {
                 mask.components[index].operation = operation
             }
@@ -187,7 +201,7 @@ public extension EditorModel {
               let from = mask.components.firstIndex(where: { $0.id == componentID }),
               let to = mask.components.firstIndex(where: { $0.id == target })
         else { return }
-        mutateMask(maskID, name: "Reorder Components", kind: kind(of: componentID)) { mask in
+        mutateMask(maskID, name: String(localized: "Reorder Components"), kind: kind(of: componentID)) { mask in
             mask.components.insert(mask.components.remove(at: from), at: to)
         }
     }
@@ -198,7 +212,7 @@ public extension EditorModel {
             deleteMask(maskID)
             return
         }
-        mutateMask(maskID, name: "Delete Component", kind: kind(of: componentID)) { mask in
+        mutateMask(maskID, name: String(localized: "Delete Component"), kind: kind(of: componentID)) { mask in
             mask.components.removeAll { $0.id == componentID }
         }
         if selectedComponentID == componentID {
@@ -220,13 +234,16 @@ public extension EditorModel {
             selectedMaskID = next.masks.last?.id
             selectedComponentID = nil
         }
-        commit(next, .mask(nil), "Delete \(mask.name)")
+        commit(next, .mask(nil), String(localized: "Delete \(String(describing: mask.name))"))
     }
 
     /// Whether `masks` has room for another (`MaskLayer.maximumLayers`); when not, says so.
     func hasRoomForMask(_ masks: [MaskLayer]) -> Bool {
         guard masks.count >= MaskLayer.maximumLayers else { return true }
-        maskMessage = "A photo can have up to \(MaskLayer.maximumLayers) masks: delete one to make another."
+        maskMessage =
+            String(
+                localized: "A photo can have up to \(String(describing: MaskLayer.maximumLayers)) masks: delete one to make another.",
+            )
         return false
     }
 
@@ -236,7 +253,7 @@ public extension EditorModel {
         guard let original = recipe.mask(id), hasRoomForMask(recipe.masks) else { return }
         var copy = original
         copy.id = UUID()
-        copy.name = "\(original.name) Copy"
+        copy.name = String(localized: "\(String(describing: original.name)) Copy")
         if inverted {
             copy.inverted.toggle()
         }
@@ -253,7 +270,12 @@ public extension EditorModel {
         var next = recipe
         next.masks.append(copy)
         selectedMaskID = copy.id
-        commit(next, .mask(nil), inverted ? "Duplicate and Invert \(original.name)" : "Duplicate \(original.name)")
+        commit(
+            next,
+            .mask(nil),
+            inverted ? String(localized: "Duplicate and Invert \(String(describing: original.name))") :
+                String(localized: "Duplicate \(String(describing: original.name))"),
+        )
     }
 
     /// Moves mask `id` to `target`'s place, as dragging it onto `target` in the Masks panel does.
@@ -264,7 +286,7 @@ public extension EditorModel {
         else { return }
         var next = recipe
         next.masks.insert(next.masks.remove(at: from), at: to)
-        commit(next, .mask(nil), "Reorder Masks")
+        commit(next, .mask(nil), String(localized: "Reorder Masks"))
     }
 
     func renameMask(_ id: UUID, to name: String) {
@@ -272,18 +294,23 @@ public extension EditorModel {
         guard !trimmed.isEmpty, let index = recipe.masks.firstIndex(where: { $0.id == id }) else { return }
         var next = recipe
         next.masks[index].name = trimmed
-        commit(next, .mask(nil), "Rename Mask") { $0.mask(id)?.name ?? "" }
+        commit(next, .mask(nil), String(localized: "Rename Mask")) { $0.mask(id)?.name ?? "" }
     }
 
     func toggleMaskVisibility(_ id: UUID) {
         guard let mask = recipe.mask(id) else { return }
-        mutateMask(id, name: mask.isVisible ? "Hide \(mask.name)" : "Show \(mask.name)") { $0.isVisible.toggle() }
+        mutateMask(
+            id,
+            name: mask
+                .isVisible ? String(localized: "Hide \(String(describing: mask.name))") :
+                String(localized: "Show \(String(describing: mask.name))"),
+        ) { $0.isVisible.toggle() }
     }
 
     /// Inverts the whole mask, once its components have combined (Lightroom's Invert).
     func setMaskInverted(_ id: UUID, _ inverted: Bool) {
         guard let mask = recipe.mask(id), mask.inverted != inverted else { return }
-        mutateMask(id, name: "Invert \(mask.name)") { $0.inverted = inverted }
+        mutateMask(id, name: String(localized: "Invert \(String(describing: mask.name))")) { $0.inverted = inverted }
     }
 
     /// Option-click on a mask's eye: that mask alone, or every mask again when it already is
@@ -295,21 +322,26 @@ public extension EditorModel {
         for index in next.masks.indices {
             next.masks[index].isVisible = alone || next.masks[index].id == id
         }
-        commit(next, .mask(nil), alone ? "Show All Masks" : "Show Only \(mask.name)")
+        commit(
+            next,
+            .mask(nil),
+            alone ? String(localized: "Show All Masks") :
+                String(localized: "Show Only \(String(describing: mask.name))"),
+        )
     }
 
     func resetMaskAdjustments(_ id: UUID) {
         guard let mask = recipe.mask(id), let index = recipe.masks.firstIndex(where: { $0.id == id }) else { return }
         var next = recipe
         next.masks[index].resetAdjustments()
-        commit(next, .reset, "Reset \(mask.name)")
+        commit(next, .reset, String(localized: "Reset \(String(describing: mask.name))"))
     }
 
     func deleteAllMasks() {
         var next = recipe
         next.masks = []
         selectMask(nil)
-        commit(next, .mask(nil), "Delete All Masks")
+        commit(next, .mask(nil), String(localized: "Delete All Masks"))
     }
 
     // MARK: - Mask Curves
@@ -322,7 +354,7 @@ public extension EditorModel {
     /// Sets the selected mask's curve for `channel`: live during a drag, otherwise as a step.
     func setMaskCurve(_ channel: CurveChannel, _ points: [CurvePoint]) {
         guard let mask = selectedMask else { return }
-        mutateMask(mask.id, name: "\(mask.name) Curve") { layer in
+        mutateMask(mask.id, name: String(localized: "\(String(describing: mask.name)) Curve")) { layer in
             var curves = layer.curves ?? MaskCurves()
             curves[channel] = points
             layer.curves = curves
@@ -331,7 +363,8 @@ public extension EditorModel {
 
     func resetMaskCurves() {
         guard let mask = selectedMask, mask.curves != nil else { return }
-        mutateMask(mask.id, name: "Reset \(mask.name) Curves") { $0.curves = nil }
+        mutateMask(mask.id, name: String(localized: "Reset \(String(describing: mask.name)) Curves")) { $0.curves = nil
+        }
     }
 
     // MARK: - Mask sliders

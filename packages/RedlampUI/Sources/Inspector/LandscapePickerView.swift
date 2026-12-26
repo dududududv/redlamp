@@ -10,12 +10,13 @@ struct LandscapePickerView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(picker.mode.target == nil
-                ? "New Landscape Mask" : "Landscape · \(picker.mode.title(targetName: targetName))")
+                ? String(localized: "New Landscape Mask") :
+                String(localized: "Landscape · \(String(describing: picker.mode.title(targetName: targetName)))"))
                 .font(Theme.sectionFont)
                 .foregroundStyle(Theme.secondaryLabel)
             regions
             if picker.mode.target == nil, picker.chosen.count > 1 {
-                Toggle("Separate masks, one for each region", isOn: Binding(
+                Toggle(String(localized: "Separate masks, one for each region"), isOn: Binding(
                     get: { picker.separate },
                     set: { model.setLandscapeSeparate($0) },
                 ))
@@ -24,12 +25,12 @@ struct LandscapePickerView: View {
                 .automationIdentifier("masks.landscape.separate")
             }
             if picker.mode.operation == .intersect, picker.chosen.count > 1 {
-                Text("Intersect takes one region at a time.")
+                Text(String(localized: "Intersect takes one region at a time."))
                     .font(Theme.labelFont)
                     .foregroundStyle(Theme.secondaryLabel)
             }
             HStack {
-                Button("Cancel") { model.closeLandscapePicker() }
+                Button(String(localized: "Cancel")) { model.closeLandscapePicker() }
                     .keyboardShortcut(.cancelAction)
                     .automationIdentifier("masks.landscape.cancel")
                 Spacer()
@@ -47,7 +48,7 @@ struct LandscapePickerView: View {
     @ViewBuilder private var regions: some View {
         if let regions = picker.regions {
             if regions.isEmpty {
-                Text("No landscape regions were found in this photo.")
+                Text(String(localized: "No landscape regions were found in this photo."))
                     .font(Theme.labelFont)
                     .foregroundStyle(Theme.secondaryLabel)
             } else {
@@ -64,7 +65,7 @@ struct LandscapePickerView: View {
         } else {
             HStack(spacing: 6) {
                 ProgressView().controlSize(.small)
-                Text("Finding regions…")
+                Text(String(localized: "Finding regions…"))
                     .font(Theme.labelFont)
                     .foregroundStyle(Theme.secondaryLabel)
             }
@@ -88,7 +89,11 @@ struct LandscapePickerView: View {
         }
         .toggleStyle(.checkbox)
         .font(Theme.labelFont)
-        .help("\(region.landscape.name) covers \(Self.share(region.share)) of the photo")
+        .help(
+            String(
+                localized: "\(String(describing: region.landscape.name)) covers \(String(describing: Self.share(region.share))) of the photo",
+            ),
+        )
         .automationIdentifier("masks.landscape.region.\(region.landscape.rawValue)")
     }
 
@@ -101,7 +106,9 @@ struct LandscapePickerView: View {
         if picker.mode.target != nil {
             return picker.mode.operation.name
         }
-        return picker.separate && picker.chosen.count > 1 ? "Create \(picker.chosen.count) Masks" : "Create Mask"
+        return picker.separate && picker.chosen
+            .count > 1 ? String(localized: "Create \(String(describing: picker.chosen.count)) Masks") :
+            String(localized: "Create Mask")
     }
 
     private var targetName: String? {

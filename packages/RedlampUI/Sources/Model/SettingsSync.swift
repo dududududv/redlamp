@@ -333,7 +333,7 @@ public final class SettingsSync {
     ) {
         guard !step.carried.isEmpty, photos.count > 0 else { return }
         record(step)
-        let stepTitle = "Auto Sync: \(step.title)"
+        let stepTitle = String(localized: "Auto Sync: \(String(describing: step.title))")
         if progress != nil, let last = queue.last, last.isAutoSync, last.session == step.session,
            case let .paste(_, gathered) = last.change {
             queue[queue.count - 1].change = .paste(source, gathered.union(step.carried))
@@ -345,7 +345,8 @@ public final class SettingsSync {
             return
         }
         enqueue(Job(
-            change: .paste(source, step.carried), photos: photos, title: "Auto Sync", stepTitle: stepTitle,
+            change: .paste(source, step.carried), photos: photos, title: String(localized: "Auto Sync"),
+            stepTitle: stepTitle,
             isAutoSync: true, session: step.session, steps: [step.id], done: done,
         ))
     }
@@ -472,7 +473,7 @@ public final class SettingsSync {
     func undo(done: @escaping (PhotoAddress, EditRecipe) -> Void) {
         guard canUndo else { return }
         let (written, before, made) = (written, before, made)
-        let title = "Undo \(title)"
+        let title = String(localized: "Undo \(String(describing: title))")
         self.written = [:]
         self.before = [:]
         self.made = [:]
@@ -527,10 +528,12 @@ public final class SettingsSync {
                 }
             }
         }
-        let photos = "\(unread) photo\(unread == 1 ? "" : "s")"
+        let photos =
+            String(localized: "\(String(describing: unread)) photo\(String(describing: unread == 1 ? "" : "s"))")
         let parts = [
-            Task.isCancelled ? "Stopped before the end." : nil,
-            unread > 0 ? "\(photos) couldn't be put back: the edit can't be read." : nil,
+            Task.isCancelled ? String(localized: "Stopped before the end.") : nil,
+            unread > 0 ?
+                String(localized: "\(String(describing: photos)) couldn't be put back: the edit can't be read.") : nil,
         ].compactMap(\.self)
         report = parts.isEmpty ? nil : parts.joined(separator: " ")
         progress = nil
@@ -610,8 +613,14 @@ public final class SettingsSync {
             failedMasks: tally.failedMasks, preset: preset, cancelled: Task.isCancelled,
         )
         if tally.editedInRedlamp > 0 {
-            let photos = "\(tally.editedInRedlamp) photo\(tally.editedInRedlamp == 1 ? " was" : "s were")"
-            report = [report, "\(photos) left alone: edited in Redlamp since the report."].compactMap(\.self)
+            let photos =
+                String(
+                    localized: "\(String(describing: tally.editedInRedlamp)) photo\(String(describing: tally.editedInRedlamp == 1 ? String(localized: " was") : String(localized: "s were")))",
+                )
+            report = [
+                report,
+                String(localized: "\(String(describing: photos)) left alone: edited in Redlamp since the report."),
+            ].compactMap(\.self)
                 .joined(separator: " ")
         }
         progress = nil
@@ -785,7 +794,11 @@ public final class SettingsSync {
             return nil
         }
         var session = member?.session ?? HistorySession(
-            steps: [HistoryStep(action: .open, title: opened ? "Opened" : "Import", recipe: original)],
+            steps: [HistoryStep(
+                action: .open,
+                title: opened ? String(localized: "Opened") : String(localized: "Import"),
+                recipe: original,
+            )],
             versionID: photo.version,
         )
         session.steps.append(HistoryStep(action: change.action, title: job.stepTitle, recipe: next))
@@ -1004,7 +1017,7 @@ public final class SettingsSync {
         _ recipe: EditRecipe, from current: EditRecipe, of version: UUID?, title: String,
     ) -> HistorySession {
         HistorySession(steps: [
-            HistoryStep(action: .open, title: "Opened", recipe: current),
+            HistoryStep(action: .open, title: String(localized: "Opened"), recipe: current),
             HistoryStep(action: .paste, title: title, recipe: recipe),
         ], versionID: version)
     }
@@ -1015,32 +1028,70 @@ public final class SettingsSync {
     ) -> String? {
         var parts: [String] = []
         if cancelled {
-            parts.append("Stopped before the end.")
+            parts.append(String(localized: "Stopped before the end."))
         }
         if skipped > 0 {
-            let photos = "\(skipped) photo\(skipped == 1 ? " was" : "s were")"
-            parts.append("\(photos) left alone: edited by a newer Redlamp, or the edit can't be read.")
+            let photos =
+                String(
+                    localized: "\(String(describing: skipped)) photo\(String(describing: skipped == 1 ? String(localized: " was") : String(localized: "s were")))",
+                )
+            parts
+                .append(
+                    String(
+                        localized: "\(String(describing: photos)) left alone: edited by a newer Redlamp, or the edit can't be read.",
+                    ),
+                )
         }
         if editedSince > 0 {
-            let photos = "\(editedSince) photo\(editedSince == 1 ? " was" : "s were")"
-            parts.append("\(photos) left alone: edited since Auto Sync changed them.")
+            let photos =
+                String(
+                    localized: "\(String(describing: editedSince)) photo\(String(describing: editedSince == 1 ? String(localized: " was") : String(localized: "s were")))",
+                )
+            parts
+                .append(
+                    String(localized: "\(String(describing: photos)) left alone: edited since Auto Sync changed them."),
+                )
         }
         if changedMeanwhile > 0 {
-            let photos = "\(changedMeanwhile) photo\(changedMeanwhile == 1 ? " was" : "s were")"
-            parts.append("\(photos) left alone: edited while the batch ran.")
+            let photos =
+                String(
+                    localized: "\(String(describing: changedMeanwhile)) photo\(String(describing: changedMeanwhile == 1 ? String(localized: " was") : String(localized: "s were")))",
+                )
+            parts.append(String(localized: "\(String(describing: photos)) left alone: edited while the batch ran."))
         }
         if failedMasks > 0 {
-            parts.append("\(failedMasks) AI mask\(failedMasks == 1 ? "" : "s") couldn't be computed for its photo.")
+            parts
+                .append(
+                    String(
+                        localized: "\(String(describing: failedMasks)) AI mask\(String(describing: failedMasks == 1 ? "" : "s")) couldn't be computed for its photo.",
+                    ),
+                )
         }
         if let preset, preset.notMade > 0 {
-            let photos = "\(preset.notMade) photo\(preset.notMade == 1 ? " was" : "s were")"
-            let them = preset.notMade == 1 ? "it" : "them"
-            parts.append("\(photos) left alone: \(preset.name)'s masks couldn't be made for \(them).")
+            let photos =
+                String(
+                    localized: "\(String(describing: preset.notMade)) photo\(String(describing: preset.notMade == 1 ? String(localized: " was") : String(localized: "s were")))",
+                )
+            let them = preset.notMade == 1 ? String(localized: "it") : String(localized: "them")
+            parts
+                .append(
+                    String(
+                        localized: "\(String(describing: photos)) left alone: \(String(describing: preset.name))'s masks couldn't be made for \(String(describing: them)).",
+                    ),
+                )
         }
         if let preset, preset.full > 0 {
-            let photos = "\(preset.full) photo\(preset.full == 1 ? " was" : "s were")"
-            let have = preset.full == 1 ? "it has" : "they have"
-            parts.append("\(photos) left alone: \(have) \(MaskLayer.maximumLayers) masks already.")
+            let photos =
+                String(
+                    localized: "\(String(describing: preset.full)) photo\(String(describing: preset.full == 1 ? String(localized: " was") : String(localized: "s were")))",
+                )
+            let have = preset.full == 1 ? String(localized: "it has") : String(localized: "they have")
+            parts
+                .append(
+                    String(
+                        localized: "\(String(describing: photos)) left alone: \(String(describing: have)) \(String(describing: MaskLayer.maximumLayers)) masks already.",
+                    ),
+                )
         }
         return parts.isEmpty ? nil : parts.joined(separator: " ")
     }

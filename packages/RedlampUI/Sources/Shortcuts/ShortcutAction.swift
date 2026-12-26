@@ -252,199 +252,199 @@ public enum ShortcutAction: String, CaseIterable, Sendable, Identifiable {
 
     public var title: String {
         switch self {
-        case .libraryModule: "Library"
-        case .developModule: "Develop"
-        case .previousModule: "Previous Module"
-        case .gridView: "Grid"
-        case .loupeView: "Loupe"
-        case .compareView: "Compare"
-        case .surveyView: "Survey"
-        case .swapCompared: "Swap Select and Candidate"
-        case .makeSelect: "Make Select"
-        case .cycleGridStyle: "Cycle Grid View Style"
-        case .largerThumbnails: "Increase Thumbnail Size"
-        case .smallerThumbnails: "Decrease Thumbnail Size"
-        case .showInFinder: "Show in Finder"
-        case .showPhotosInSubfolders: "Show Photos in Subfolders"
-        case .moveToTrash: "Move to Trash"
-        case .showRecentlyTrashed: "Show Recently Trashed"
-        case .putBack: "Put Back"
-        case .putBackBatch: "Put Back Whole Batch"
-        case .showAllPhotographs: "Show All Photographs"
-        case .showPreviousImport: "Show Previous Import"
-        case .showMarked: "Show Marked"
-        case .showRejected: "Show Rejected"
-        case .newCollection: "New Collection…"
-        case .newSmartCollection: "New Smart Collection…"
-        case .newCollectionSet: "New Collection Set…"
-        case .addToCollection: "Add to Collection…"
-        case .addToTargetCollection: "Add to Target Collection"
-        case .removeFromCollection: "Remove from Collection"
-        case .toggleFilterBar: "Show / Hide Filter Bar"
-        case .toggleFilters: "Enable Filters"
-        case .lockFilters: "Lock Filters"
-        case .sortByFolder: "Sort by Folder Order"
-        case .sortByCaptureTime: "Sort by Capture Time"
-        case .sortByName: "Sort by File Name"
-        case .sortByRating: "Sort by Rating"
-        case .sortByEditTime: "Sort by Edit Time"
-        case .sortByModified: "Sort by Modified Date"
-        case .sortByFileSize: "Sort by File Size"
-        case .reverseSort: "Reverse Sort Order"
-        case .groupByNone: "No Grouping"
-        case .groupByMoment: "Group by Moment"
-        case .groupByDay: "Group by Day"
-        case .groupByFolder: "Group by Folder"
-        case .groupByCamera: "Group by Camera"
-        case .groupByLens: "Group by Lens"
-        case .groupByOrientation: "Group by Orientation"
-        case .groupByMomentCamera: "Group by Moment, then Camera"
-        case .tighterMoments: "Tighter Moments"
-        case .looserMoments: "Looser Moments"
-        case .toggleGroup: "Open / Close Group"
-        case .openAllGroups: "Open All Groups"
-        case .closeAllGroups: "Close All Groups"
-        case .unpickedMoments: "Only Moments without a Pick"
-        case .toggleStack: "Open / Close Stack"
-        case .stackPhotos: "Group into Stack"
-        case .unstackPhotos: "Unstack"
-        case .moveToStackTop: "Move to Top of Stack"
-        case .openAllStacks: "Open All Stacks"
-        case .closeAllStacks: "Close All Stacks"
-        case .removeFromStack: "Remove from Stack"
-        case .splitStack: "Split Stack"
-        case .moveUpInStack: "Move Up in Stack"
-        case .moveDownInStack: "Move Down in Stack"
+        case .libraryModule: String(localized: "Library")
+        case .developModule: String(localized: "Develop")
+        case .previousModule: String(localized: "Previous Module")
+        case .gridView: String(localized: "Grid")
+        case .loupeView: String(localized: "Loupe")
+        case .compareView: String(localized: "Compare")
+        case .surveyView: String(localized: "Survey")
+        case .swapCompared: String(localized: "Swap Select and Candidate")
+        case .makeSelect: String(localized: "Make Select")
+        case .cycleGridStyle: String(localized: "Cycle Grid View Style")
+        case .largerThumbnails: String(localized: "Increase Thumbnail Size")
+        case .smallerThumbnails: String(localized: "Decrease Thumbnail Size")
+        case .showInFinder: String(localized: "Show in Finder")
+        case .showPhotosInSubfolders: String(localized: "Show Photos in Subfolders")
+        case .moveToTrash: String(localized: "Move to Trash")
+        case .showRecentlyTrashed: String(localized: "Show Recently Trashed")
+        case .putBack: String(localized: "Put Back")
+        case .putBackBatch: String(localized: "Put Back Whole Batch")
+        case .showAllPhotographs: String(localized: "Show All Photographs")
+        case .showPreviousImport: String(localized: "Show Previous Import")
+        case .showMarked: String(localized: "Show Marked")
+        case .showRejected: String(localized: "Show Rejected")
+        case .newCollection: String(localized: "New Collection…")
+        case .newSmartCollection: String(localized: "New Smart Collection…")
+        case .newCollectionSet: String(localized: "New Collection Set…")
+        case .addToCollection: String(localized: "Add to Collection…")
+        case .addToTargetCollection: String(localized: "Add to Target Collection")
+        case .removeFromCollection: String(localized: "Remove from Collection")
+        case .toggleFilterBar: String(localized: "Show / Hide Filter Bar")
+        case .toggleFilters: String(localized: "Enable Filters")
+        case .lockFilters: String(localized: "Lock Filters")
+        case .sortByFolder: String(localized: "Sort by Folder Order")
+        case .sortByCaptureTime: String(localized: "Sort by Capture Time")
+        case .sortByName: String(localized: "Sort by File Name")
+        case .sortByRating: String(localized: "Sort by Rating")
+        case .sortByEditTime: String(localized: "Sort by Edit Time")
+        case .sortByModified: String(localized: "Sort by Modified Date")
+        case .sortByFileSize: String(localized: "Sort by File Size")
+        case .reverseSort: String(localized: "Reverse Sort Order")
+        case .groupByNone: String(localized: "No Grouping")
+        case .groupByMoment: String(localized: "Group by Moment")
+        case .groupByDay: String(localized: "Group by Day")
+        case .groupByFolder: String(localized: "Group by Folder")
+        case .groupByCamera: String(localized: "Group by Camera")
+        case .groupByLens: String(localized: "Group by Lens")
+        case .groupByOrientation: String(localized: "Group by Orientation")
+        case .groupByMomentCamera: String(localized: "Group by Moment, then Camera")
+        case .tighterMoments: String(localized: "Tighter Moments")
+        case .looserMoments: String(localized: "Looser Moments")
+        case .toggleGroup: String(localized: "Open / Close Group")
+        case .openAllGroups: String(localized: "Open All Groups")
+        case .closeAllGroups: String(localized: "Close All Groups")
+        case .unpickedMoments: String(localized: "Only Moments without a Pick")
+        case .toggleStack: String(localized: "Open / Close Stack")
+        case .stackPhotos: String(localized: "Group into Stack")
+        case .unstackPhotos: String(localized: "Unstack")
+        case .moveToStackTop: String(localized: "Move to Top of Stack")
+        case .openAllStacks: String(localized: "Open All Stacks")
+        case .closeAllStacks: String(localized: "Close All Stacks")
+        case .removeFromStack: String(localized: "Remove from Stack")
+        case .splitStack: String(localized: "Split Stack")
+        case .moveUpInStack: String(localized: "Move Up in Stack")
+        case .moveDownInStack: String(localized: "Move Down in Stack")
         case .keywordSet1, .keywordSet2, .keywordSet3, .keywordSet4, .keywordSet5, .keywordSet6, .keywordSet7,
              .keywordSet8, .keywordSet9:
-            "Keyword Set: Keyword \(keywordSetNumber ?? 0)"
-        case .importKeywords: "Import Keywords…"
-        case .exportKeywords: "Export Keywords…"
-        case .editCaptureTime: "Edit Capture Time…"
-        case .renamePhotos: "Rename Photos…"
-        case .moveToFolder: "Move to Folder…"
-        case .copyToFolder: "Copy to Folder…"
-        case .downloadOriginals: "Download Originals"
-        case .keywordPainter: "Keyword Painter"
-        case .moveEditsAndMetadata: "Move Edits and Metadata…"
-        case .acceptHealthProposals: "Accept Health Proposals…"
-        case .keepAnyway: "Keep Anyway"
-        case .listAgain: "List Again in Library Health"
-        case .locateMissingPhoto: "Locate…"
-        case .removeMissingPhotos: "Remove from Library"
-        case .beforeAfter: "Before / After"
-        case .nextCompareLayout: "Next Before / After Layout"
-        case .previousCompareLayout: "Previous Before / After Layout"
-        case .toggleZoom: "Toggle Zoom (Fit ↔ 100%)"
-        case .zoomIn: "Zoom In"
-        case .zoomOut: "Zoom Out"
-        case .clipping: "Show Clipping"
-        case .rawClipping: "Show Sensor Clipping"
-        case .colorAssessment: "Color Assessment View"
-        case .labReadout: "Show L*a*b* Values"
-        case .infoOverlay: "Cycle Info Overlay"
-        case .lightsOut: "Cycle Lights Out"
-        case .cycleDevelopBackground: "Next Background Color"
-        case .cycleDevelopBackgroundBack: "Previous Background Color"
-        case .fullScreenPreview: "Full Screen Preview"
-        case .toggleToolbar: "Show / Hide Toolbar"
-        case .toggleSidePanels: "Hide Side Panels"
-        case .toggleAllPanels: "Hide All Panels"
-        case .toggleFilmstrip: "Show / Hide Filmstrip"
-        case .toggleLeftPanel: "Show / Hide Left Panel"
-        case .toggleRightPanel: "Show / Hide Right Panel"
-        case .panelBasic: "Basic Panel"
-        case .panelToneCurve: "Tone Curve Panel"
-        case .panelColorMixer: "Color Mixer Panel"
-        case .panelColorGrading: "Color Grading Panel"
-        case .panelDetail: "Detail Panel"
-        case .panelLens: "Lens Corrections Panel"
-        case .panelTransform: "Transform Panel"
-        case .panelEffects: "Effects Panel"
-        case .panelCalibration: "Calibration Panel"
-        case .previousPhoto: "Previous Photo"
-        case .nextPhoto: "Next Photo"
-        case .firstPhoto: "First Photo"
-        case .lastPhoto: "Last Photo"
-        case .previousGroup: "Previous Group"
-        case .nextGroup: "Next Group"
-        case .undo: "Undo"
-        case .redo: "Redo"
-        case .copySettings: "Copy Settings…"
-        case .copySettingsAgain: "Copy Settings with Last Choice"
-        case .syncSettings: "Sync Settings…"
-        case .syncSettingsAgain: "Sync Settings with Last Choice"
-        case .undoSync: "Undo Sync Settings"
-        case .toggleAutoSync: "Auto Sync"
-        case .selectAllPhotos: "Select All Photos"
-        case .deselectOtherPhotos: "Deselect Other Photos"
-        case .pasteSettings: "Paste Settings"
-        case .pastePrevious: "Paste Settings from Previous"
-        case .resetAll: "Reset All Settings"
-        case .autoTone: "Auto Settings"
-        case .autoWhiteBalance: "Auto White Balance"
-        case .toggleBlackAndWhite: "Convert to Black & White"
-        case .whiteBalanceSelector: "White Balance Selector"
-        case .calibrateFromTarget: "Calibrate from Target"
-        case .newSnapshot: "New Snapshot"
-        case .newPreset: "New Recipe…"
-        case .createVersion: "Create Version"
-        case .previousSetting: "Select Previous Setting"
-        case .nextSetting: "Select Next Setting"
-        case .increaseSetting: "Increase Setting (⇧ larger)"
-        case .decreaseSetting: "Decrease Setting (⇧ larger)"
-        case .editTool: "Edit"
-        case .cropTool: "Crop & Straighten"
-        case .healTool: "Healing"
-        case .maskingTool: "Masking"
-        case .cropAspectLock: "Lock Crop Aspect"
-        case .rotateLeft: "Rotate Left"
-        case .rotateRight: "Rotate Right"
-        case .brushMask: "Brush Mask"
-        case .linearMask: "Linear Gradient Mask"
-        case .radialMask: "Radial Gradient Mask"
-        case .colorRangeMask: "Color Range Mask"
-        case .luminanceRangeMask: "Luminance Range Mask"
-        case .depthRangeMask: "Depth Range Mask"
-        case .maskOverlay: "Show / Hide Mask Overlay"
-        case .maskOverlayColor: "Cycle Mask Overlay Color"
-        case .maskPins: "Show / Hide Pins or Spots"
-        case .deleteMask: "Delete Selected Mask or Spot"
-        case .cancel: "Cancel / Leave Tool"
-        case .rating0: "Clear Rating"
-        case .rating1: "1 Star"
-        case .rating2: "2 Stars"
-        case .rating3: "3 Stars"
-        case .rating4: "4 Stars"
-        case .rating5: "5 Stars"
-        case .decreaseRating: "Decrease Rating"
-        case .increaseRating: "Increase Rating"
-        case .flagPick: "Flag as Pick"
-        case .flagReject: "Flag as Rejected"
-        case .unflag: "Unflag"
-        case .labelRed: "Red Label"
-        case .labelYellow: "Yellow Label"
-        case .labelGreen: "Green Label"
-        case .labelBlue: "Blue Label"
-        case .labelPurple: "Purple Label"
-        case .clearLabel: "No Label"
-        case .toggleMark: "Mark / Unmark"
-        case .autoAdvance: "Auto Advance"
-        case .openFolder: "Open Folder…"
-        case .importPhotos: "Import Photos…"
-        case .importFromLightroom: "Import from Lightroom Classic…"
-        case .importFromApplePhotos: "Add Albums from Apple Photos…"
-        case .convertLightroomEdits: "Convert Lightroom Edits…"
-        case .export: "Export…"
-        case .exportWithPrevious: "Export with Previous"
-        case .mergeFocusStack: "Merge to Focus Stack…"
-        case .editFocusStack: "Edit Focus Stack…"
-        case .showShortcuts: "Keyboard Shortcuts"
-        case .filmLooks: "Film Looks"
-        case .findAdjustment: "Find Adjustment…"
-        case .commandPalette: "Command Palette…"
-        case .testCamera: "Test Your Camera…"
-        case .sendFeedback: "Report a Bug or Send Feedback…"
+            String(localized: "Keyword Set: Keyword \(String(describing: keywordSetNumber ?? 0))")
+        case .importKeywords: String(localized: "Import Keywords…")
+        case .exportKeywords: String(localized: "Export Keywords…")
+        case .editCaptureTime: String(localized: "Edit Capture Time…")
+        case .renamePhotos: String(localized: "Rename Photos…")
+        case .moveToFolder: String(localized: "Move to Folder…")
+        case .copyToFolder: String(localized: "Copy to Folder…")
+        case .downloadOriginals: String(localized: "Download Originals")
+        case .keywordPainter: String(localized: "Keyword Painter")
+        case .moveEditsAndMetadata: String(localized: "Move Edits and Metadata…")
+        case .acceptHealthProposals: String(localized: "Accept Health Proposals…")
+        case .keepAnyway: String(localized: "Keep Anyway")
+        case .listAgain: String(localized: "List Again in Library Health")
+        case .locateMissingPhoto: String(localized: "Locate…")
+        case .removeMissingPhotos: String(localized: "Remove from Library")
+        case .beforeAfter: String(localized: "Before / After")
+        case .nextCompareLayout: String(localized: "Next Before / After Layout")
+        case .previousCompareLayout: String(localized: "Previous Before / After Layout")
+        case .toggleZoom: String(localized: "Toggle Zoom (Fit ↔ 100%)")
+        case .zoomIn: String(localized: "Zoom In")
+        case .zoomOut: String(localized: "Zoom Out")
+        case .clipping: String(localized: "Show Clipping")
+        case .rawClipping: String(localized: "Show Sensor Clipping")
+        case .colorAssessment: String(localized: "Color Assessment View")
+        case .labReadout: String(localized: "Show L*a*b* Values")
+        case .infoOverlay: String(localized: "Cycle Info Overlay")
+        case .lightsOut: String(localized: "Cycle Lights Out")
+        case .cycleDevelopBackground: String(localized: "Next Background Color")
+        case .cycleDevelopBackgroundBack: String(localized: "Previous Background Color")
+        case .fullScreenPreview: String(localized: "Full Screen Preview")
+        case .toggleToolbar: String(localized: "Show / Hide Toolbar")
+        case .toggleSidePanels: String(localized: "Hide Side Panels")
+        case .toggleAllPanels: String(localized: "Hide All Panels")
+        case .toggleFilmstrip: String(localized: "Show / Hide Filmstrip")
+        case .toggleLeftPanel: String(localized: "Show / Hide Left Panel")
+        case .toggleRightPanel: String(localized: "Show / Hide Right Panel")
+        case .panelBasic: String(localized: "Basic Panel")
+        case .panelToneCurve: String(localized: "Tone Curve Panel")
+        case .panelColorMixer: String(localized: "Color Mixer Panel")
+        case .panelColorGrading: String(localized: "Color Grading Panel")
+        case .panelDetail: String(localized: "Detail Panel")
+        case .panelLens: String(localized: "Lens Corrections Panel")
+        case .panelTransform: String(localized: "Transform Panel")
+        case .panelEffects: String(localized: "Effects Panel")
+        case .panelCalibration: String(localized: "Calibration Panel")
+        case .previousPhoto: String(localized: "Previous Photo")
+        case .nextPhoto: String(localized: "Next Photo")
+        case .firstPhoto: String(localized: "First Photo")
+        case .lastPhoto: String(localized: "Last Photo")
+        case .previousGroup: String(localized: "Previous Group")
+        case .nextGroup: String(localized: "Next Group")
+        case .undo: String(localized: "Undo")
+        case .redo: String(localized: "Redo")
+        case .copySettings: String(localized: "Copy Settings…")
+        case .copySettingsAgain: String(localized: "Copy Settings with Last Choice")
+        case .syncSettings: String(localized: "Sync Settings…")
+        case .syncSettingsAgain: String(localized: "Sync Settings with Last Choice")
+        case .undoSync: String(localized: "Undo Sync Settings")
+        case .toggleAutoSync: String(localized: "Auto Sync")
+        case .selectAllPhotos: String(localized: "Select All Photos")
+        case .deselectOtherPhotos: String(localized: "Deselect Other Photos")
+        case .pasteSettings: String(localized: "Paste Settings")
+        case .pastePrevious: String(localized: "Paste Settings from Previous")
+        case .resetAll: String(localized: "Reset All Settings")
+        case .autoTone: String(localized: "Auto Settings")
+        case .autoWhiteBalance: String(localized: "Auto White Balance")
+        case .toggleBlackAndWhite: String(localized: "Convert to Black & White")
+        case .whiteBalanceSelector: String(localized: "White Balance Selector")
+        case .calibrateFromTarget: String(localized: "Calibrate from Target")
+        case .newSnapshot: String(localized: "New Snapshot")
+        case .newPreset: String(localized: "New Recipe…")
+        case .createVersion: String(localized: "Create Version")
+        case .previousSetting: String(localized: "Select Previous Setting")
+        case .nextSetting: String(localized: "Select Next Setting")
+        case .increaseSetting: String(localized: "Increase Setting (⇧ larger)")
+        case .decreaseSetting: String(localized: "Decrease Setting (⇧ larger)")
+        case .editTool: String(localized: "Edit")
+        case .cropTool: String(localized: "Crop & Straighten")
+        case .healTool: String(localized: "Healing")
+        case .maskingTool: String(localized: "Masking")
+        case .cropAspectLock: String(localized: "Lock Crop Aspect")
+        case .rotateLeft: String(localized: "Rotate Left")
+        case .rotateRight: String(localized: "Rotate Right")
+        case .brushMask: String(localized: "Brush Mask")
+        case .linearMask: String(localized: "Linear Gradient Mask")
+        case .radialMask: String(localized: "Radial Gradient Mask")
+        case .colorRangeMask: String(localized: "Color Range Mask")
+        case .luminanceRangeMask: String(localized: "Luminance Range Mask")
+        case .depthRangeMask: String(localized: "Depth Range Mask")
+        case .maskOverlay: String(localized: "Show / Hide Mask Overlay")
+        case .maskOverlayColor: String(localized: "Cycle Mask Overlay Color")
+        case .maskPins: String(localized: "Show / Hide Pins or Spots")
+        case .deleteMask: String(localized: "Delete Selected Mask or Spot")
+        case .cancel: String(localized: "Cancel / Leave Tool")
+        case .rating0: String(localized: "Clear Rating")
+        case .rating1: String(localized: "1 Star")
+        case .rating2: String(localized: "2 Stars")
+        case .rating3: String(localized: "3 Stars")
+        case .rating4: String(localized: "4 Stars")
+        case .rating5: String(localized: "5 Stars")
+        case .decreaseRating: String(localized: "Decrease Rating")
+        case .increaseRating: String(localized: "Increase Rating")
+        case .flagPick: String(localized: "Flag as Pick")
+        case .flagReject: String(localized: "Flag as Rejected")
+        case .unflag: String(localized: "Unflag")
+        case .labelRed: String(localized: "Red Label")
+        case .labelYellow: String(localized: "Yellow Label")
+        case .labelGreen: String(localized: "Green Label")
+        case .labelBlue: String(localized: "Blue Label")
+        case .labelPurple: String(localized: "Purple Label")
+        case .clearLabel: String(localized: "No Label")
+        case .toggleMark: String(localized: "Mark / Unmark")
+        case .autoAdvance: String(localized: "Auto Advance")
+        case .openFolder: String(localized: "Open Folder…")
+        case .importPhotos: String(localized: "Import Photos…")
+        case .importFromLightroom: String(localized: "Import from Lightroom Classic…")
+        case .importFromApplePhotos: String(localized: "Add Albums from Apple Photos…")
+        case .convertLightroomEdits: String(localized: "Convert Lightroom Edits…")
+        case .export: String(localized: "Export…")
+        case .exportWithPrevious: String(localized: "Export with Previous")
+        case .mergeFocusStack: String(localized: "Merge to Focus Stack…")
+        case .editFocusStack: String(localized: "Edit Focus Stack…")
+        case .showShortcuts: String(localized: "Keyboard Shortcuts")
+        case .filmLooks: String(localized: "Film Looks")
+        case .findAdjustment: String(localized: "Find Adjustment…")
+        case .commandPalette: String(localized: "Command Palette…")
+        case .testCamera: String(localized: "Test Your Camera…")
+        case .sendFeedback: String(localized: "Report a Bug or Send Feedback…")
         }
     }
 

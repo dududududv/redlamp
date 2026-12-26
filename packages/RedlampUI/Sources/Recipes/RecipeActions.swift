@@ -65,7 +65,7 @@ public enum RecipeActions {
     public static func importRecipes(model: EditorModel) {
         guard let chosen = chooseImports(
             recipeImportTypes,
-            message: "Choose recipes, Lightroom presets, or folders of them",
+            message: String(localized: "Choose recipes, Lightroom presets, or folders of them"),
             multiple: true,
             folders: true,
             tableSpace: false,
@@ -78,7 +78,9 @@ public enum RecipeActions {
     public static func importLooks(model: EditorModel) {
         guard let chosen = chooseImports(
             lookTableTypes,
-            message: "Choose .cube or .3dl look tables, graded HaldCLUT images, or the folder of Fujifilm's LUTs",
+            message: String(
+                localized: "Choose .cube or .3dl look tables, graded HaldCLUT images, or the folder of Fujifilm's LUTs",
+            ),
             multiple: true,
             folders: true,
         ) else { return }
@@ -227,18 +229,29 @@ struct CreateRecipeSheet: View {
     let model: EditorModel
     let dismiss: () -> Void
     @State private var name = ""
-    @State private var group = "My Recipes"
+    @State private var group = String(localized: "My Recipes")
+
+    private var storedGroup: String {
+        if group.isEmpty || group == String(localized: "My Recipes") {
+            return "My Recipes"
+        }
+        if group == String(localized: "Borders") {
+            return "Borders"
+        }
+        return group
+    }
+
     @State private var includes = RecipeSettingGroup.captureDefaults
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("New Recipe").font(.headline)
+            Text(String(localized: "New Recipe")).font(.headline)
             Form {
-                TextField("Name", text: $name)
-                TextField("List", text: $group)
+                TextField(String(localized: "Name"), text: $name)
+                TextField(String(localized: "List"), text: $group)
             }
             .overlayScrollers()
-            Text("Settings to include").font(.subheadline).foregroundStyle(.secondary)
+            Text(String(localized: "Settings to include")).font(.subheadline).foregroundStyle(.secondary)
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(RecipeSettingGroup.allCases, id: \.self) { settingGroup in
@@ -260,20 +273,24 @@ struct CreateRecipeSheet: View {
             .overlayScrollers()
             // A recipe of only a border belongs with the others in Borders.
             .onChange(of: includes) { _, now in
-                if now == [.border], group == "My Recipes" {
-                    group = "Borders"
-                } else if now != [.border], group == "Borders" {
-                    group = "My Recipes"
+                if now == [.border], group == String(localized: "My Recipes") {
+                    group = String(localized: "Borders")
+                } else if now != [.border], group == String(localized: "Borders") {
+                    group = String(localized: "My Recipes")
                 }
             }
             HStack {
-                Button("Check All") { includes = Set(RecipeSettingGroup.allCases) }
-                Button("Check None") { includes = [] }
+                Button(String(localized: "Check All")) { includes = Set(RecipeSettingGroup.allCases) }
+                Button(String(localized: "Check None")) { includes = [] }
                 Spacer()
-                Button("Cancel", role: .cancel, action: dismiss).keyboardShortcut(.cancelAction)
-                Button("Create") {
+                Button(String(localized: "Cancel"), role: .cancel, action: dismiss).keyboardShortcut(.cancelAction)
+                Button(String(localized: "Create")) {
                     let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                    model.saveRecipe(name: trimmed, group: group.isEmpty ? "My Recipes" : group, includes: includes)
+                    model.saveRecipe(
+                        name: trimmed,
+                        group: storedGroup,
+                        includes: includes,
+                    )
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
@@ -325,25 +342,32 @@ struct LookTableSpaceAccessory: View {
 
     var body: some View {
         Form {
-            Picker("Look tables are for", selection: $choice.input) {
-                Text("sRGB (most LUTs)").tag(LookTableSpaceChoice.Input.sRGB)
-                Text("Redlamp display (Rec.2020)").tag(LookTableSpaceChoice.Input.displayRec2020)
+            Picker(String(localized: "Look tables are for"), selection: $choice.input) {
+                Text(String(localized: "sRGB (most LUTs)")).tag(LookTableSpaceChoice.Input.sRGB)
+                Text(String(localized: "Redlamp display (Rec.2020)")).tag(LookTableSpaceChoice.Input.displayRec2020)
                 Divider()
                 ForEach(CameraLogSpace.allCases, id: \.self) { camera in
-                    Text("\(camera.name) footage").tag(LookTableSpaceChoice.Input.camera(camera))
+                    Text(String(localized: "\(String(describing: camera.name)) footage"))
+                        .tag(LookTableSpaceChoice.Input.camera(camera))
                 }
             }
-            Picker("Output", selection: $choice.output) {
+            Picker(String(localized: "Output"), selection: $choice.output) {
                 ForEach(LookTableOutput.allCases, id: \.self) { Text($0.name).tag($0) }
             }
             .disabled(!choice.isForCameraFootage)
-            LabeledContent("Fujifilm's LUTs") {
-                Button("Get Them from Fujifilm…") { NSWorkspace.shared.open(FujifilmLUT.downloadPage) }
+            LabeledContent(String(localized: "Fujifilm's LUTs")) {
+                Button(String(localized: "Get Them from Fujifilm…")) {
+                    NSWorkspace.shared.open(FujifilmLUT.downloadPage)
+                }
             }
-            Text("Fujifilm's own LUTs are recognised and set up for you: choose the unzipped folder you downloaded.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(
+                String(
+                    localized: "Fujifilm's own LUTs are recognised and set up for you: choose the unzipped folder you downloaded.",
+                ),
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
         }
         .overlayScrollers()
         .padding(12)

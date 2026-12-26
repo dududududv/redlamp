@@ -78,9 +78,9 @@ import RedlampLibrary
                 switch self {
                 case .internal: "internal"
                 case .external: "external"
-                case .externalSSD: "external SSD"
-                case .spinning: "external, spinning disk"
-                case .network: "network disk"
+                case .externalSSD: String(localized: "external SSD")
+                case .spinning: String(localized: "external, spinning disk")
+                case .network: String(localized: "network disk")
                 }
             }
         }
@@ -109,15 +109,23 @@ import RedlampLibrary
         public var text: String {
             switch self {
             case .paused(.lowPower):
-                "Paused: Low Power Mode is on. Plug in or turn it off in System Settings › Battery, and the import "
-                    + "carries on."
-            case .paused(.heat): "Paused while the Mac cools down; the import carries on by itself."
+                String(
+                    localized: "Paused: Low Power Mode is on. Plug in or turn it off in System Settings › Battery, and the import ",
+                )
+                    + String(localized: "carries on.")
+            case .paused(.heat): String(localized: "Paused while the Mac cools down; the import carries on by itself.")
             case let .spinning(disk):
-                "Photos on \(disk), a spinning disk: Redlamp reads and writes one file at a time, in folder order, "
-                    + "which is quickest for it."
-            case let .disconnected(disk): "\(disk) was disconnected: connect it and Import Again brings the rest."
+                String(
+                    localized: "Photos on \(String(describing: disk)), a spinning disk: Redlamp reads and writes one file at a time, in folder order, ",
+                )
+                    + String(localized: "which is quickest for it.")
+            case let .disconnected(disk): String(
+                    localized: "\(String(describing: disk)) was disconnected: connect it and Import Again brings the rest.",
+                )
             case let .unwritten(count, reason):
-                "\(ProgressText.count(count, "sidecar")) couldn't be written: \(reason)."
+                String(
+                    localized: "\(String(describing: ProgressText.count(count, "sidecar"))) couldn't be written: \(String(describing: reason)).",
+                )
             }
         }
 
@@ -188,45 +196,63 @@ import RedlampLibrary
             return problem
         }
         return switch phase {
-        case .reading: "The catalog is read from a copy and never changed."
+        case .reading: String(localized: "The catalog is read from a copy and never changed.")
         case .review: canImport
-            ? "Lightroom's value replaces the library's where it has one. Undo Import takes it all back."
-            : "Nothing in the catalog would change the library."
-        case .adding, .writing, .stopping: "You can close this window: the import carries on."
+            ?
+            String(
+                localized: "Lightroom's value replaces the library's where it has one. Undo Import takes it all back.",
+            )
+            : String(localized: "Nothing in the catalog would change the library.")
+        case .adding, .writing, .stopping: String(localized: "You can close this window: the import carries on.")
         case .done, .stopped, .failed, .undone: nil
-        case .undoing: "Taking the import back…"
+        case .undoing: String(localized: "Taking the import back…")
         }
     }
 
     public var buttons: [Button] {
         let photos = review?.reachable ?? 0
-        let importTitle = "Import \(ProgressText.count(photos, "Photo"))"
-        let undo = canUndo ? [Button(kind: .undo, title: "Undo Import")] : []
+        let importTitle = String(localized: "Import \(String(describing: ProgressText.count(photos, "Photo")))")
+        let undo = canUndo ? [Button(kind: .undo, title: String(localized: "Undo Import"))] : []
         switch phase {
         case .reading:
-            return undo + [Button(kind: .importPhotos, title: "Import", isEnabled: false, isDefault: true)]
+            return undo + [Button(
+                kind: .importPhotos,
+                title: String(localized: "Import"),
+                isEnabled: false,
+                isDefault: true,
+            )]
         case .review:
             return undo + [Button(
                 kind: .importPhotos, title: importTitle, isEnabled: canImport && photos > 0, isDefault: true,
             )]
         case .adding, .writing:
-            return [Button(kind: .stop, title: "Stop")]
+            return [Button(kind: .stop, title: String(localized: "Stop"))]
         case .stopping:
-            return [Button(kind: .stop, title: "Stop", isEnabled: false)]
+            return [Button(kind: .stop, title: String(localized: "Stop"), isEnabled: false)]
         case .done:
             return [
-                Button(kind: .undo, title: "Undo Import", isEnabled: canUndo),
-                Button(kind: .done, title: "Done", isDefault: true),
+                Button(kind: .undo, title: String(localized: "Undo Import"), isEnabled: canUndo),
+                Button(kind: .done, title: String(localized: "Done"), isDefault: true),
             ]
         case .stopped, .failed:
             return [
-                Button(kind: .undo, title: "Undo Import", isEnabled: canUndo),
-                Button(kind: .importAgain, title: "Import Again", isEnabled: canImport, isDefault: true),
+                Button(kind: .undo, title: String(localized: "Undo Import"), isEnabled: canUndo),
+                Button(
+                    kind: .importAgain,
+                    title: String(localized: "Import Again"),
+                    isEnabled: canImport,
+                    isDefault: true,
+                ),
             ]
         case .undoing:
-            return [Button(kind: .undo, title: "Undo Import", isEnabled: false)]
+            return [Button(kind: .undo, title: String(localized: "Undo Import"), isEnabled: false)]
         case .undone:
-            return undo + [Button(kind: .importPhotos, title: "Import", isEnabled: canImport, isDefault: true)]
+            return undo + [Button(
+                kind: .importPhotos,
+                title: String(localized: "Import"),
+                isEnabled: canImport,
+                isDefault: true,
+            )]
         }
     }
 
@@ -267,15 +293,20 @@ import RedlampLibrary
         /// The four headline counts, figure first.
         public var headline: [(figure: String, label: String)] {
             [
-                (ProgressText.count(reachable), "photos found, of \(ProgressText.count(photos))"),
-                (ProgressText.count(changing), "change in the library"),
+                (
+                    ProgressText.count(reachable),
+                    String(localized: "photos found, of \(String(describing: ProgressText.count(photos)))"),
+                ),
+                (ProgressText.count(changing), String(localized: "change in the library")),
                 foldersToAdd == 0
-                    ? ("None", "folders to add first")
+                    ? (String(localized: "None"), String(localized: "folders to add first"))
                     : (
                         ProgressText.count(foldersToAdd, "folder"),
-                        "added first, \(ProgressText.count(photosToAdd, "photo"))",
+                        String(
+                            localized: "added first, \(String(describing: ProgressText.count(photosToAdd, "photo")))",
+                        ),
                     ),
-                (ProgressText.count(unreachable), "not found where Lightroom had them"),
+                (ProgressText.count(unreachable), String(localized: "not found where Lightroom had them")),
             ]
         }
 
@@ -291,8 +322,14 @@ import RedlampLibrary
         /// Under the field bars when some photos are in folders added first, which are counted once indexed.
         public var fieldsNote: String? {
             photosToAdd > 0
-                ? "Counted over the \(ProgressText.count(fieldsCounted, "photo")) the library has; the "
-                + "\(ProgressText.count(photosToAdd)) in folders added first are read once they're indexed."
+                ?
+                String(
+                    localized: "Counted over the \(String(describing: ProgressText.count(fieldsCounted, "photo"))) the library has; the ",
+                )
+                +
+                String(
+                    localized: "\(String(describing: ProgressText.count(photosToAdd))) in folders added first are read once they're indexed.",
+                )
                 : nil
         }
     }
@@ -304,8 +341,8 @@ import RedlampLibrary
 
             public var title: String {
                 switch self {
-                case .locate: "Locate…"
-                case .allowAccess: "Allow Access…"
+                case .locate: String(localized: "Locate…")
+                case .allowAccess: String(localized: "Allow Access…")
                 }
             }
         }
@@ -339,17 +376,24 @@ import RedlampLibrary
         }
 
         public var stateText: String {
-            let found = "\(ProgressText.count(found)) of \(ProgressText.count(photos)) found"
+            let found =
+                String(
+                    localized: "\(String(describing: ProgressText.count(found))) of \(String(describing: ProgressText.count(photos))) found",
+                )
             let isMoved = moved && path != nil
             switch state {
-            case .inLibrary: return isMoved ? "Moved: in the library, \(found)" : "In the library: \(found)"
+            case .inLibrary: return isMoved ? String(localized: "Moved: in the library, \(String(describing: found))") :
+                String(localized: "In the library: \(String(describing: found))")
             case .notInLibrary:
                 return isMoved
-                    ? "Moved: added first, \(ProgressText.count(photos, "photo"))"
-                    : "Added first: \(ProgressText.count(photos, "photo"))"
-            case .missing: return "Not where Lightroom had it"
-            case .needsAccess: return "Redlamp can't read it until you allow access"
-            case .offline: return "On a disk that isn't connected"
+                    ?
+                    String(
+                        localized: "Moved: added first, \(String(describing: ProgressText.count(photos, "photo")))",
+                    )
+                    : String(localized: "Added first: \(String(describing: ProgressText.count(photos, "photo")))")
+            case .missing: return String(localized: "Not where Lightroom had it")
+            case .needsAccess: return String(localized: "Redlamp can't read it until you allow access")
+            case .offline: return String(localized: "On a disk that isn't connected")
             }
         }
 
@@ -376,12 +420,20 @@ import RedlampLibrary
 
         /// "31,204 · 2,100 replace".
         public var figures: String {
-            ProgressText.count(count) + (replacing > 0 ? " · \(ProgressText.count(replacing)) replace" : "")
+            ProgressText
+                .count(count) +
+                (replacing > 0 ? String(localized: " · \(String(describing: ProgressText.count(replacing))) replace") :
+                    "")
         }
 
         public var accessibilityValue: String {
             ProgressText.count(count, "photo")
-                + (replacing > 0 ? ", \(ProgressText.count(replacing)) replacing another value" : "")
+                +
+                (replacing > 0 ?
+                    String(
+                        localized: ", \(String(describing: ProgressText.count(replacing))) replacing another value",
+                    ) :
+                    "")
         }
     }
 
@@ -418,17 +470,22 @@ import RedlampLibrary
         public var summary: String {
             var parts: [String] = []
             if fully > 0 {
-                parts.append("\(ProgressText.count(fully)) fully")
+                parts.append(String(localized: "\(String(describing: ProgressText.count(fully))) fully"))
             }
             if approximated > 0 {
-                parts.append("\(ProgressText.count(approximated)) approximated")
+                parts.append(String(localized: "\(String(describing: ProgressText.count(approximated))) approximated"))
             }
             if leftOut > 0 {
                 let shown = reasons.prefix(2).map { "\($0.name) \(ProgressText.count($0.count))" }
                 let list = shown.isEmpty ? "" : " (\(shown.joined(separator: ", "))\(reasons.count > 2 ? ", …" : ""))"
-                parts.append("\(ProgressText.count(leftOut)) with settings left out\(list)")
+                parts
+                    .append(
+                        String(
+                            localized: "\(String(describing: ProgressText.count(leftOut))) with settings left out\(String(describing: list))",
+                        ),
+                    )
             }
-            return parts.isEmpty ? "No edits to bring" : parts.joined(separator: " · ")
+            return parts.isEmpty ? String(localized: "No edits to bring") : parts.joined(separator: " · ")
         }
     }
 
@@ -470,32 +527,41 @@ import RedlampLibrary
         roots = report.roots.map { Screen.Root($0, disk: disks[$0.id]) }
         let fields = report.fields, differing = report.differing
         self.fields = [
-            Screen.Field("Ratings", fields.ratings, replacing: differing.ratings),
+            Screen.Field(String(localized: "Ratings"), fields.ratings, replacing: differing.ratings),
             Screen.Field(
-                "Picks, rejects", fields.picks + fields.rejects, replacing: differing.picks + differing.rejects,
+                String(localized: "Picks, rejects"), fields.picks + fields.rejects,
+                replacing: differing.picks + differing.rejects,
             ),
-            Screen.Field("Colour labels", fields.labels, replacing: differing.labels),
-            Screen.Field("Custom labels", fields.customLabels, replacing: differing.customLabels),
-            Screen.Field("Marks", fields.marks, replacing: differing.marks),
-            Screen.Field("Titles", fields.titles, replacing: differing.titles),
-            Screen.Field("Captions", fields.captions, replacing: differing.captions),
-            Screen.Field("Creators", fields.creators, replacing: differing.creators),
-            Screen.Field("Copyrights", fields.copyrights, replacing: differing.copyrights),
-            Screen.Field("Locations", fields.locations, replacing: differing.locations),
-            Screen.Field("Keywords", fields.keywords),
-            Screen.Field("Collections", fields.collections),
+            Screen.Field(String(localized: "Colour labels"), fields.labels, replacing: differing.labels),
+            Screen.Field(String(localized: "Custom labels"), fields.customLabels, replacing: differing.customLabels),
+            Screen.Field(String(localized: "Marks"), fields.marks, replacing: differing.marks),
+            Screen.Field(String(localized: "Titles"), fields.titles, replacing: differing.titles),
+            Screen.Field(String(localized: "Captions"), fields.captions, replacing: differing.captions),
+            Screen.Field(String(localized: "Creators"), fields.creators, replacing: differing.creators),
+            Screen.Field(String(localized: "Copyrights"), fields.copyrights, replacing: differing.copyrights),
+            Screen.Field(String(localized: "Locations"), fields.locations, replacing: differing.locations),
+            Screen.Field(String(localized: "Keywords"), fields.keywords),
+            Screen.Field(String(localized: "Collections"), fields.collections),
         ].filter { $0.count > 0 }
         fieldsCounted = report.found
         var lists: [String] = []
         if report.keywords > 0 {
-            lists.append("\(ProgressText.count(report.keywords, "keyword")) with their hierarchy and synonyms")
+            lists
+                .append(
+                    String(
+                        localized: "\(String(describing: ProgressText.count(report.keywords, "keyword"))) with their hierarchy and synonyms",
+                    ),
+                )
         }
         if report.collections > 0 {
             lists.append(ProgressText.count(report.collections, "collection")
-                + (report.sets > 0 ? " in \(ProgressText.count(report.sets, "set"))" : ""))
+                +
+                (report
+                    .sets > 0 ? String(localized: " in \(String(describing: ProgressText.count(report.sets, "set")))") :
+                    ""))
         }
         if !report.smart.isEmpty {
-            lists.append("\(ProgressText.count(report.smartMapped.count)) of "
+            lists.append(String(localized: "\(String(describing: ProgressText.count(report.smartMapped.count))) of ")
                 + "\(ProgressText.count(report.smart.count, "smart collection"))")
         }
         self.lists = lists.isEmpty ? nil : lists.joined(separator: "; ")
@@ -503,8 +569,10 @@ import RedlampLibrary
         var left = report.left.map { Screen.Left($0.what, $0.count, why: $0.why, alwaysPlural: true) }
         if !report.smartLeft.isEmpty {
             left.append(Screen.Left(
-                report.smartLeft.count == 1 ? "smart collection" : "smart collections", report.smartLeft.count,
-                why: "their rules ask for what Redlamp doesn't have",
+                report.smartLeft
+                    .count == 1 ? String(localized: "smart collection") : String(localized: "smart collections"),
+                report.smartLeft.count,
+                why: String(localized: "their rules ask for what Redlamp doesn't have"),
             ))
         }
         self.left = left
@@ -601,16 +669,20 @@ import RedlampLibrary
         public var label: String {
             switch state {
             case .done: ProgressText.count(count.total)
-            case .now: "\(ProgressText.count(count.done)) of \(ProgressText.count(count.total))"
-            case .waiting: "\(ProgressText.count(count.total)) waiting"
+            case .now: String(
+                    localized: "\(String(describing: ProgressText.count(count.done))) of \(String(describing: ProgressText.count(count.total)))",
+                )
+            case .waiting: String(localized: "\(String(describing: ProgressText.count(count.total))) waiting")
             }
         }
 
         public var accessibilityValue: String {
             switch state {
-            case .done: "\(ProgressText.count(count.total, "photo")), done"
-            case .now: "\(ProgressText.count(count.done)) of \(ProgressText.count(count.total, "photo"))"
-            case .waiting: "\(ProgressText.count(count.total, "photo")), waiting"
+            case .done: String(localized: "\(String(describing: ProgressText.count(count.total, "photo"))), done")
+            case .now: String(
+                    localized: "\(String(describing: ProgressText.count(count.done))) of \(String(describing: ProgressText.count(count.total, "photo")))",
+                )
+            case .waiting: String(localized: "\(String(describing: ProgressText.count(count.total, "photo"))), waiting")
             }
         }
     }
@@ -627,8 +699,9 @@ import RedlampLibrary
     var stages: [Stage] {
         let unread = phase == .reading && problem != nil
         let read = Stage(
-            id: "read", title: "Read the catalog",
-            detail: unread ? "Couldn't read it" : readTime.map(ProgressText.duration) ?? "Reading…",
+            id: "read", title: String(localized: "Read the catalog"),
+            detail: unread ? String(localized: "Couldn't read it") : readTime
+                .map(ProgressText.duration) ?? String(localized: "Reading…"),
             state: unread ? .stopped : phase == .reading ? .now : .done,
         )
         guard let run else {
@@ -636,24 +709,30 @@ import RedlampLibrary
                 read,
                 Stage(
                     id: "write",
-                    title: "Write",
+                    title: String(localized: "Write"),
                     detail: review.map { ProgressText.count($0.reachable, "photo") } ?? "",
                     state: .next,
                 ),
-                Stage(id: "done", title: "Done", detail: "", state: .next),
+                Stage(id: "done", title: String(localized: "Done"), detail: "", state: .next),
             ]
         }
         var stages = [read]
         if run.folders > 0 {
             let indexed = run.indexed ?? Count(0, of: review?.photosToAdd ?? 0)
             let detail = if phase == .adding {
-                "\(ProgressText.count(indexed.done)) of \(ProgressText.count(indexed.total)) photos indexed"
+                String(
+                    localized: "\(String(describing: ProgressText.count(indexed.done))) of \(String(describing: ProgressText.count(indexed.total))) photos indexed",
+                )
             } else {
-                "\(ProgressText.count(indexed.total)) photos indexed"
-                    + (run.indexTime.map { " in \(ProgressText.duration($0))" } ?? "")
+                String(localized: "\(String(describing: ProgressText.count(indexed.total))) photos indexed")
+                    +
+                    (run.indexTime
+                        .map { String(localized: " in \(String(describing: ProgressText.duration($0)))") } ?? "")
             }
             stages.append(Stage(
-                id: "add", title: "Add \(ProgressText.count(run.folders, "folder"))", detail: detail,
+                id: "add",
+                title: String(localized: "Add \(String(describing: ProgressText.count(run.folders, "folder")))"),
+                detail: detail,
                 state: phase == .adding ? .now : phase == .failed && run.written.done == 0 ? .stopped : .done,
             ))
         }
@@ -667,25 +746,34 @@ import RedlampLibrary
         }
         let writeDetail = writeState == .done
             ? ProgressText.count(written.total, "photo")
-            : "\(ProgressText.count(written.done)) of \(ProgressText.count(written.total, "photo"))"
-        stages.append(Stage(id: "write", title: "Write", detail: writeDetail, state: writeState))
+            :
+            String(
+                localized: "\(String(describing: ProgressText.count(written.done))) of \(String(describing: ProgressText.count(written.total, "photo")))",
+            )
+        stages.append(Stage(id: "write", title: String(localized: "Write"), detail: writeDetail, state: writeState))
         let finished = [.done, .undoing, .undone].contains(phase)
         var doneDetail = ""
         if finished {
-            doneDetail = result?.elapsed.map { "in \(ProgressText.spoken($0))" } ?? ""
+            doneDetail = result?.elapsed
+                .map { String(localized: "in \(String(describing: ProgressText.spoken($0)))") } ?? ""
         } else if phase == .writing, case let .steady(_, left) = run.pace {
             doneDetail = ProgressText.timeLeft(left)
         }
-        stages.append(Stage(id: "done", title: "Done", detail: doneDetail, state: finished ? .done : .next))
+        stages.append(Stage(
+            id: "done",
+            title: String(localized: "Done"),
+            detail: doneDetail,
+            state: finished ? .done : .next,
+        ))
         return stages
     }
 
     /// The stage under way's title over its progress.
     var progressTitle: String {
         switch phase {
-        case .adding: "Indexing the new folders"
-        case .stopping: "Stopping after this part"
-        default: "Writing Lightroom's fields"
+        case .adding: String(localized: "Indexing the new folders")
+        case .stopping: String(localized: "Stopping after this part")
+        default: String(localized: "Writing Lightroom's fields")
         }
     }
 
@@ -695,17 +783,24 @@ import RedlampLibrary
         switch phase {
         case .adding:
             let indexed = run.indexed ?? Count(0, of: 0)
-            return (ProgressText.count(indexed.done), "of \(ProgressText.count(indexed.total)) photos indexed")
+            return (
+                ProgressText.count(indexed.done),
+                String(localized: "of \(String(describing: ProgressText.count(indexed.total))) photos indexed"),
+            )
         case .stopping:
             let part = run.partCount
             return (
                 ProgressText.count(part.done),
-                "of \(ProgressText.count(part.total)) photos in part \(run.part) of \(run.parts)",
+                String(
+                    localized: "of \(String(describing: ProgressText.count(part.total))) photos in part \(String(describing: run.part)) of \(String(describing: run.parts))",
+                ),
             )
         default:
             return (
                 ProgressText.count(run.written.done),
-                "of \(ProgressText.count(run.written.total)) photos · part \(run.part) of \(run.parts)",
+                String(
+                    localized: "of \(String(describing: ProgressText.count(run.written.total))) photos · part \(String(describing: run.part)) of \(String(describing: run.parts))",
+                ),
             )
         }
     }
@@ -730,23 +825,30 @@ import RedlampLibrary
     var paceLine: [String] {
         guard let run else { return [] }
         let pace = phase == .stopping ? [] : run.pace.parts
-        return pace + ["\(ProgressText.duration(run.elapsed)) so far"]
+        return pace + [String(localized: "\(String(describing: ProgressText.duration(run.elapsed))) so far")]
     }
 
     /// What VoiceOver reads for the bar: "18,240 of 48,212 photos, about 12 minutes left".
     var progressAccessibilityValue: String {
         guard let run else { return "" }
         let count = phase == .adding ? run.indexed ?? Count(0, of: 0) : run.written
-        var value = "\(ProgressText.count(count.done)) of \(ProgressText.count(count.total, "photo"))"
+        var value =
+            String(
+                localized: "\(String(describing: ProgressText.count(count.done))) of \(String(describing: ProgressText.count(count.total, "photo")))",
+            )
         if phase == .stopping {
-            value += ", stopping after part \(run.part) of \(run.parts)"
+            value +=
+                String(
+                    localized: ", stopping after part \(String(describing: run.part)) of \(String(describing: run.parts))",
+                )
             return value
         }
         switch run.pace {
         case .measuring: break
-        case let .steady(_, left): value += ", \(ProgressText.timeLeft(left)) left"
-        case .idle: value += ", nothing done in the last minute"
-        case let .paused(reason): value += ", paused: \(reason.short)"
+        case let .steady(_, left): value +=
+            String(localized: ", \(String(describing: ProgressText.timeLeft(left))) left")
+        case .idle: value += String(localized: ", nothing done in the last minute")
+        case let .paused(reason): value += String(localized: ", paused: \(String(describing: reason.short))")
         }
         return value
     }
@@ -754,14 +856,16 @@ import RedlampLibrary
     /// The chart's caption: "Last 10 minutes · shaded: paused, Low Power Mode".
     var throughputCaption: String {
         let reasons = Set(run?.throughput.compactMap(\.paused) ?? [])
-        guard !reasons.isEmpty else { return "Last 10 minutes" }
+        guard !reasons.isEmpty else { return String(localized: "Last 10 minutes") }
         let names = PauseReason.allCases.filter(reasons.contains).map { reason in
             switch reason {
-            case .lowPower: "Low Power Mode"
-            case .heat: "the Mac cooling down"
+            case .lowPower: String(localized: "Low Power Mode")
+            case .heat: String(localized: "the Mac cooling down")
             }
         }
-        return "Last 10 minutes · shaded: paused, \(names.joined(separator: ", "))"
+        return String(
+            localized: "Last 10 minutes · shaded: paused, \(String(describing: names.joined(separator: ", ")))",
+        )
     }
 
     /// The chart for VoiceOver: the rate now, and how much of the last ten minutes was paused.
@@ -769,10 +873,13 @@ import RedlampLibrary
         guard let run else { return "" }
         let latest = run.throughput.last { $0.perSecond != nil }?.perSecond ?? 0
         let paused = run.throughput.filter { $0.paused != nil }.count
-        var value = "\(ProgressText.rate(latest)) now"
+        var value = String(localized: "\(String(describing: ProgressText.rate(latest))) now")
         if paused > 0, !run.throughput.isEmpty {
             let seconds = RateMeter.history * Double(paused) / Double(run.throughput.count)
-            value += "; paused for \(ProgressText.spoken(seconds)) of the last 10 minutes"
+            value +=
+                String(
+                    localized: "; paused for \(String(describing: ProgressText.spoken(seconds))) of the last 10 minutes",
+                )
         }
         return value
     }
@@ -781,55 +888,83 @@ import RedlampLibrary
     var doneNowNext: (done: Line, now: Line, next: Line)? {
         guard let run else { return nil }
         let catalogRead = Line(
-            title: "Catalog read: \(ProgressText.count(review?.photos ?? 0, "photo"))",
-            detail: readTime.map { "In \(ProgressText.duration($0))" },
+            title: String(
+                localized: "Catalog read: \(String(describing: ProgressText.count(review?.photos ?? 0, "photo")))",
+            ),
+            detail: readTime.map { String(localized: "In \(String(describing: ProgressText.duration($0)))") },
         )
-        let current = run.roots.first { $0.state == .now }.map { "In \($0.name)" }
+        let current = run.roots.first { $0.state == .now }
+            .map { String(localized: "In \(String(describing: $0.name))") }
         let waiting = run.roots.filter { $0.state == .waiting }.count
         if phase == .adding {
             let indexed = run.indexed ?? Count(0, of: 0)
             return (
                 catalogRead,
                 Line(
-                    title: "Indexing: \(ProgressText.count(indexed.done)) of \(ProgressText.count(indexed.total))",
+                    title: String(
+                        localized: "Indexing: \(String(describing: ProgressText.count(indexed.done))) of \(String(describing: ProgressText.count(indexed.total)))",
+                    ),
                     detail: current,
                 ),
                 Line(
-                    title: "Writing \(ProgressText.count(run.written.total, "photo"))",
-                    detail: "In \(ProgressText.count(run.parts, "part")) of \(ProgressText.count(run.partSize))",
+                    title: String(
+                        localized: "Writing \(String(describing: ProgressText.count(run.written.total, "photo")))",
+                    ),
+                    detail: String(
+                        localized: "In \(String(describing: ProgressText.count(run.parts, "part"))) of \(String(describing: ProgressText.count(run.partSize)))",
+                    ),
                 ),
             )
         }
         let done: Line = if run.partsWritten > 0 {
             Line(
                 title: run.partsWritten == 1
-                    ? "Part 1: \(ProgressText.count(min(run.partSize, run.written.total), "photo"))"
-                    : "Parts 1 to \(run.partsWritten): \(ProgressText.count(run.partsWritten * run.partSize, "photo"))",
-                detail: "Keyword list and collections defined",
+                    ?
+                    String(
+                        localized: "Part 1: \(String(describing: ProgressText.count(min(run.partSize, run.written.total), "photo")))",
+                    )
+                    :
+                    String(
+                        localized: "Parts 1 to \(String(describing: run.partsWritten)): \(String(describing: ProgressText.count(run.partsWritten * run.partSize, "photo")))",
+                    ),
+                detail: String(localized: "Keyword list and collections defined"),
             )
         } else if run.folders > 0 {
             Line(
-                title: "\(ProgressText.count(run.folders, "folder")) added",
-                detail: (run.indexed?.total).map { "\(ProgressText.count($0, "photo")) indexed" },
+                title: String(localized: "\(String(describing: ProgressText.count(run.folders, "folder"))) added"),
+                detail: (run.indexed?.total)
+                    .map { String(localized: "\(String(describing: ProgressText.count($0, "photo"))) indexed") },
             )
         } else {
             catalogRead
         }
         let part = run.partCount
         let now = Line(
-            title: "Part \(run.part): \(ProgressText.count(part.done)) of \(ProgressText.count(part.total))",
+            title: String(
+                localized: "Part \(String(describing: run.part)): \(String(describing: ProgressText.count(part.done))) of \(String(describing: ProgressText.count(part.total)))",
+            ),
             detail: current,
         )
         let next: Line
         if phase == .stopping || run.part == run.parts {
-            next = Line(title: "The result", detail: "What came across, with Undo Import")
+            next = Line(
+                title: String(localized: "The result"),
+                detail: String(localized: "What came across, with Undo Import"),
+            )
         } else {
             let left = run.written.total - run.part * run.partSize
             next = Line(
                 title: run.part + 1 == run.parts
-                    ? "Part \(run.parts): \(ProgressText.count(left, "photo"))"
-                    : "Parts \(run.part + 1) to \(run.parts): \(ProgressText.count(left, "photo"))",
-                detail: waiting > 0 ? "In \(ProgressText.count(waiting, "folder"))" : nil,
+                    ?
+                    String(
+                        localized: "Part \(String(describing: run.parts)): \(String(describing: ProgressText.count(left, "photo")))",
+                    )
+                    :
+                    String(
+                        localized: "Parts \(String(describing: run.part + 1)) to \(String(describing: run.parts)): \(String(describing: ProgressText.count(left, "photo")))",
+                    ),
+                detail: waiting > 0 ?
+                    String(localized: "In \(String(describing: ProgressText.count(waiting, "folder")))") : nil,
             )
         }
         return (done, now, next)
@@ -849,8 +984,8 @@ import RedlampLibrary
 
             public var text: String {
                 switch self {
-                case let .disconnected(disk): "\(disk) was disconnected"
-                case .libraryClosed: "the library was closed"
+                case let .disconnected(disk): String(localized: "\(String(describing: disk)) was disconnected")
+                case .libraryClosed: String(localized: "the library was closed")
                 case let .other(text): text
                 }
             }
@@ -923,11 +1058,11 @@ import RedlampLibrary
     /// The result's label over its card.
     var resultLabel: String {
         switch phase {
-        case .done: "Done"
-        case .stopped: "Stopped"
-        case .failed: "Failed"
-        case .undoing: "Taking back"
-        case .undone: "Taken back"
+        case .done: String(localized: "Done")
+        case .stopped: String(localized: "Stopped")
+        case .failed: String(localized: "Failed")
+        case .undoing: String(localized: "Taking back")
+        case .undone: String(localized: "Taken back")
         default: ""
         }
     }
@@ -938,21 +1073,31 @@ import RedlampLibrary
         let written = ProgressText.count(result.written)
         switch phase {
         case .done:
-            return "Imported \(ProgressText.count(result.written, "photo")) from “\(catalog)”"
-                + (result.elapsed.map { " in \(ProgressText.spoken($0))" } ?? "")
+            return String(
+                localized: "Imported \(String(describing: ProgressText.count(result.written, "photo"))) from “\(String(describing: catalog))”",
+            )
+                + (result.elapsed.map { String(localized: " in \(String(describing: ProgressText.spoken($0)))") } ?? "")
         case .stopped:
             let parts = result.written / result.partSize
-            return "Stopped after part \(parts) of \(result.parts): \(written) of \(ProgressText.count(result.total)) "
+            return String(
+                localized: "Stopped after part \(String(describing: parts)) of \(String(describing: result.parts)): \(String(describing: written)) of \(String(describing: ProgressText.count(result.total))) ",
+            )
                 + "photos"
         case .failed:
             let part = min(result.parts, result.written / result.partSize + 1)
-            return "The import stopped in part \(part): \(result.failure?.text ?? "something went wrong")"
+            return String(
+                localized: "The import stopped in part \(String(describing: part)): \(String(describing: result.failure?.text ?? String(localized: "something went wrong")))",
+            )
         case .undoing:
             let undoing = result.undoing ?? Count(0, of: result.written)
-            return "Taking back the import: \(ProgressText.count(undoing.done)) of "
+            return String(
+                localized: "Taking back the import: \(String(describing: ProgressText.count(undoing.done))) of ",
+            )
                 + "\(ProgressText.count(undoing.total, "photo"))"
         case .undone:
-            return "The import is taken back: \(ProgressText.count(result.written, "photo")) as they were"
+            return String(
+                localized: "The import is taken back: \(String(describing: ProgressText.count(result.written, "photo"))) as they were",
+            )
         default:
             return ""
         }
@@ -990,7 +1135,11 @@ import RedlampLibrary
                 let marks = [
                     fields.ratings > 0 ? ProgressText.count(fields.ratings, "rating") : nil,
                     fields
-                        .picksAndRejects > 0 ? "\(ProgressText.count(fields.picksAndRejects)) picks and rejects" : nil,
+                        .picksAndRejects > 0 ?
+                        String(
+                            localized: "\(String(describing: ProgressText.count(fields.picksAndRejects))) picks and rejects",
+                        ) :
+                        nil,
                     fields.labels > 0 ? ProgressText.count(fields.labels, "label") : nil,
                 ].compactMap(\.self)
                 if !marks.isEmpty {
@@ -998,9 +1147,17 @@ import RedlampLibrary
                 }
                 let lists = [
                     fields.keywords > 0
-                        ? "\(ProgressText.count(fields.keywords)) \(fields.keywords == 1 ? "photo's" : "photos'") keywords"
+                        ?
+                        String(
+                            localized: "\(String(describing: ProgressText.count(fields.keywords))) \(String(describing: fields.keywords == 1 ? "photo's" : "photos'")) keywords",
+                        )
                         : nil,
-                    fields.collections > 0 ? "\(ProgressText.count(fields.collections)) in collections" : nil,
+                    fields
+                        .collections > 0 ?
+                        String(
+                            localized: "\(String(describing: ProgressText.count(fields.collections))) in collections",
+                        ) :
+                        nil,
                 ].compactMap(\.self)
                 if !lists.isEmpty {
                     lines.append(ResultLine(lists.joined(separator: ", "), .cameAcross))
@@ -1009,7 +1166,13 @@ import RedlampLibrary
             if let edits = result.edits, edits.total > 0 {
                 lines.append(ResultLine(
                     ProgressText.count(edits.total, "edit")
-                        + (edits.leftOut > 0 ? ", \(ProgressText.count(edits.leftOut)) with settings left out" : ""),
+                        +
+                        (edits
+                            .leftOut > 0 ?
+                            String(
+                                localized: ", \(String(describing: ProgressText.count(edits.leftOut))) with settings left out",
+                            ) :
+                            ""),
                     .cameAcross,
                 ))
             }
@@ -1017,25 +1180,34 @@ import RedlampLibrary
         case .stopped:
             let rest = result.total - result.written
             return [
-                ResultLine("The other \(ProgressText.count(rest)) aren't changed."),
                 ResultLine(
-                    "Import Again brings them; Undo Import takes back the \(ProgressText.count(result.written)).",
+                    String(localized: "The other \(String(describing: ProgressText.count(rest))) aren't changed."),
+                ),
+                ResultLine(
+                    String(
+                        localized: "Import Again brings them; Undo Import takes back the \(String(describing: ProgressText.count(result.written))).",
+                    ),
                 ),
             ] + unwrittenLines(result)
         case .failed:
             let connect = if case let .disconnected(disk) = result.failure {
-                "Connect \(disk) and "
+                String(localized: "Connect \(String(describing: disk)) and ")
             } else {
                 ""
             }
             return [
-                ResultLine("The \(ProgressText.count(result.written, "photo")) written before are kept."),
-                ResultLine("\(connect)Import Again, or Undo Import."),
+                ResultLine(
+                    String(
+                        localized: "The \(String(describing: ProgressText.count(result.written, "photo"))) written before are kept.",
+                    ),
+                ),
+                ResultLine(String(localized: "\(String(describing: connect))Import Again, or Undo Import.")),
             ]
         case .undoing:
-            return [ResultLine("Edits made since in Redlamp are kept.")]
+            return [ResultLine(String(localized: "Edits made since in Redlamp are kept."))]
         case .undone:
-            return [ResultLine("Edits made since in Redlamp are kept.")] + (problem.map { [ResultLine($0)] } ?? [])
+            return [ResultLine(String(localized: "Edits made since in Redlamp are kept."))] +
+                (problem.map { [ResultLine($0)] } ?? [])
         default:
             return []
         }
@@ -1045,7 +1217,9 @@ import RedlampLibrary
     private func unwrittenLines(_ result: Result) -> [ResultLine] {
         result.unwritten.map { unwritten in
             ResultLine(
-                "\(ProgressText.count(unwritten.count, "sidecar")) couldn't be written: \(unwritten.reason)",
+                String(
+                    localized: "\(String(describing: ProgressText.count(unwritten.count, "sidecar"))) couldn't be written: \(String(describing: unwritten.reason))",
+                ),
                 .unwritten, reason: unwritten.reason,
             )
         }

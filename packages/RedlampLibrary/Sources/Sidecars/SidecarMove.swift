@@ -468,7 +468,9 @@ enum SidecarMover {
 
         var description: String {
             switch self {
-            case let .notCopied(url): "the copy at \(url.path) isn't the same as the sidecar"
+            case let .notCopied(url): String(
+                    localized: "the copy at \(String(describing: url.path)) isn't the same as the sidecar",
+                )
             }
         }
     }

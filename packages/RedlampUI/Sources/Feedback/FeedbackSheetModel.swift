@@ -86,7 +86,8 @@ public final class FeedbackSheetModel {
         } else if let prefill {
             report.kind = prefill.kind
             report.featureID = prefill.featureID ?? context.suggestion
-            report.body = prefill.message.map { "Redlamp said: “\($0)”\n\n" } ?? ""
+            report.body = prefill.message
+                .map { String(localized: "Redlamp said: “\(String(describing: $0))”\n\n") } ?? ""
         } else if let draft = Self.draft(in: defaults) {
             report = draft
             restoredDraft = true

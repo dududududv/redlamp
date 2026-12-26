@@ -45,21 +45,30 @@ private struct FeedbackNote: View {
             Image(systemName: "hand.wave")
                 .font(.system(size: 40, weight: .light))
                 .foregroundStyle(.secondary)
-            Text("Before you send a report")
+            Text(String(localized: "Before you send a report"))
                 .font(.title2.weight(.semibold))
             VStack(alignment: .leading, spacing: 14) {
                 Text(
-                    "Redlamp is made by one person, and every report is read by that person. Bugs get looked into, and ideas shape what comes next.",
+                    String(
+                        localized: "Redlamp is made by one person, and every report is read by that person. Bugs get looked into, and ideas shape what comes next.",
+                    ),
                 )
                 Text(
-                    "Reports are posted on GitHub, in Redlamp's public issues, where anyone can read them. "
-                        + "You'll see everything a report holds before you send it, and nothing that names you, "
-                        + "your files or where they are goes with it unless you add it.",
+                    String(
+                        localized: "Reports are posted on GitHub, in Redlamp's public issues, where anyone can read them. ",
+                    )
+                        +
+                        String(
+                            localized: "You'll see everything a report holds before you send it, and nothing that names you, ",
+                        )
+                        + String(localized: "your files or where they are goes with it unless you add it."),
                 )
                 Text(
-                    "Please keep it friendly and constructive. Saying what you saw, and what you expected instead, helps most.",
+                    String(
+                        localized: "Please keep it friendly and constructive. Saying what you saw, and what you expected instead, helps most.",
+                    ),
                 )
-                Text("Thank you for helping make Redlamp better.")
+                Text(String(localized: "Thank you for helping make Redlamp better."))
                     .fontWeight(.medium)
             }
             .font(.callout)
@@ -69,8 +78,8 @@ private struct FeedbackNote: View {
             Spacer()
             HStack {
                 Spacer()
-                Button("Cancel", role: .cancel, action: dismiss).keyboardShortcut(.cancelAction)
-                Button("Continue", action: accept).keyboardShortcut(.defaultAction)
+                Button(String(localized: "Cancel"), role: .cancel, action: dismiss).keyboardShortcut(.cancelAction)
+                Button(String(localized: "Continue"), action: accept).keyboardShortcut(.defaultAction)
             }
         }
         .padding(24)
@@ -122,23 +131,23 @@ private struct FeedbackForm: View {
         if sheet.restoredDraft {
             Section {
                 HStack {
-                    Text("Your unsent report is back as you left it.").foregroundStyle(.secondary)
+                    Text(String(localized: "Your unsent report is back as you left it.")).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Start Over", action: sheet.startOver)
+                    Button(String(localized: "Start Over"), action: sheet.startOver)
                 }
             }
         }
         Section {
-            Picker("Kind", selection: $sheet.report.kind) {
+            Picker(String(localized: "Kind"), selection: $sheet.report.kind) {
                 ForEach(FeedbackReport.Kind.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
-            LabeledContent("Area") {
+            LabeledContent(String(localized: "Area")) {
                 Button {
                     choosingArea = true
                 } label: {
                     HStack(spacing: 4) {
-                        Text(sheet.report.topic?.path ?? "Choose an area…")
+                        Text(sheet.report.topic?.path ?? String(localized: "Choose an area…"))
                         Image(systemName: "chevron.up.chevron.down").font(.caption2)
                     }
                 }
@@ -152,7 +161,8 @@ private struct FeedbackForm: View {
             }
         } footer: {
             if sheet.isSuggested {
-                Text("Suggested from what you were doing. Change it if it's about something else.").formFooter()
+                Text(String(localized: "Suggested from what you were doing. Change it if it's about something else."))
+                    .formFooter()
             }
         }
 
@@ -161,26 +171,27 @@ private struct FeedbackForm: View {
             WordsField(label: bodyLabel, text: $sheet.report.body, height: 96)
             if kind != .question {
                 WordsField(
-                    label: kind == .bug ? "What did you expect?" : "How could it work?",
+                    label: kind == .bug ? String(localized: "What did you expect?") :
+                        String(localized: "How could it work?"),
                     text: $sheet.report.expected,
                     height: 60,
                 )
             }
             if kind == .bug {
-                WordsField(label: "Steps to reproduce", text: $sheet.report.steps, height: 70)
+                WordsField(label: String(localized: "Steps to reproduce"), text: $sheet.report.steps, height: 70)
                 HStack {
                     Spacer()
-                    Button("Insert Recent Steps", action: sheet.insertRecentSteps)
-                        .help("Adds the last things you did, from the activity this report includes")
+                    Button(String(localized: "Insert Recent Steps"), action: sheet.insertRecentSteps)
+                        .help(String(localized: "Adds the last things you did, from the activity this report includes"))
                         .disabled(sheet.context.activity.isEmpty)
                 }
-                Picker("How often?", selection: $sheet.report.frequency) {
-                    Text("Not sure").tag(FeedbackReport.Frequency?.none)
+                Picker(String(localized: "How often?"), selection: $sheet.report.frequency) {
+                    Text(String(localized: "Not sure")).tag(FeedbackReport.Frequency?.none)
                     ForEach(FeedbackReport.Frequency.allCases) { Text($0.title).tag(Optional($0)) }
                 }
                 if sheet.context.photo != nil {
-                    Picker("Other photos too?", selection: $sheet.report.otherPhotos) {
-                        Text("Not sure").tag(FeedbackReport.OtherPhotos?.none)
+                    Picker(String(localized: "Other photos too?"), selection: $sheet.report.otherPhotos) {
+                        Text(String(localized: "Not sure")).tag(FeedbackReport.OtherPhotos?.none)
                         ForEach(FeedbackReport.OtherPhotos.allCases) { Text($0.title).tag(Optional($0)) }
                     }
                 }
@@ -190,48 +201,55 @@ private struct FeedbackForm: View {
         ScreenshotsSection(sheet: sheet)
 
         Section {
-            Toggle("About what I was doing just now", isOn: $sheet.aboutSession)
+            Toggle(String(localized: "About what I was doing just now"), isOn: $sheet.aboutSession)
             Group {
-                Toggle("The photo, its edit and its history", isOn: $sheet.report.details.photo)
+                Toggle(String(localized: "The photo, its edit and its history"), isOn: $sheet.report.details.photo)
                     .disabled(sheet.context.photo == nil)
                 Toggle(
                     sheet.context.activityLog
-                        ? "What I did in the last 15 minutes, and the editor's state"
-                        : "The editor's state and the messages on screen",
+                        ? String(localized: "What I did in the last 15 minutes, and the editor's state")
+                        : String(localized: "The editor's state and the messages on screen"),
                     isOn: $sheet.report.details.activity,
                 )
                 .automationIdentifier("feedback.details.activity")
-                Toggle("Redlamp's log", isOn: $sheet.report.details.log)
+                Toggle(String(localized: "Redlamp's log"), isOn: $sheet.report.details.log)
             }
             .padding(.leading, 18)
-            Toggle("The Mac and the Redlamp build", isOn: $sheet.report.details.system)
-            Toggle("File names (otherwise Photo A, Photo B)", isOn: $sheet.report.details.fileNames)
+            Toggle(String(localized: "The Mac and the Redlamp build"), isOn: $sheet.report.details.system)
+            Toggle(String(localized: "File names (otherwise Photo A, Photo B)"), isOn: $sheet.report.details.fileNames)
             HStack {
                 Spacer()
-                Button("Preview the Report…") { previewing = true }
+                Button(String(localized: "Preview the Report…")) { previewing = true }
             }
         } header: {
-            Text("Included with your report")
+            Text(String(localized: "Included with your report"))
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 ActivityLogNote(isOn: sheet.context.activityLog)
-                Text("Paths, folder names, location and serial numbers are never included.").formFooter()
+                Text(String(localized: "Paths, folder names, location and serial numbers are never included."))
+                    .formFooter()
             }
         }
     }
 
     private var hearingBack: some View {
         Section {
-            TextField("GitHub username", text: $sheet.report.githubUsername, prompt: Text("Optional"))
+            TextField(
+                String(localized: "GitHub username"),
+                text: $sheet.report.githubUsername,
+                prompt: Text(String(localized: "Optional")),
+            )
             HStack {
                 Spacer()
-                Button("Your Reports…", action: showReports)
+                Button(String(localized: "Your Reports…"), action: showReports)
             }
         } header: {
-            Text("Hearing back")
+            Text(String(localized: "Hearing back"))
         } footer: {
             Text(
-                "With a GitHub account, you're mentioned in the report and notified of replies. Either way, Help › Your Reports lists what you've sent, with a link to each report.",
+                String(
+                    localized: "With a GitHub account, you're mentioned in the report and notified of replies. Either way, Help › Your Reports lists what you've sent, with a link to each report.",
+                ),
             )
             .formFooter()
         }
@@ -245,28 +263,36 @@ private struct FeedbackForm: View {
                     .font(.callout)
                 HStack {
                     if sheet.unreachable {
-                        Button("Send When Online", action: sheet.queue)
-                            .help("Keep the report and send it the next time Redlamp can reach redlamp.app")
+                        Button(String(localized: "Send When Online"), action: sheet.queue)
+                            .help(
+                                String(
+                                    localized: "Keep the report and send it the next time Redlamp can reach redlamp.app",
+                                ),
+                            )
                     }
-                    Button("Save Report…", action: saveReport)
-                    Button("File on GitHub Instead…", action: fileOnGitHub)
-                        .help("Opens GitHub's new-issue page and copies the whole report; needs a GitHub account")
+                    Button(String(localized: "Save Report…"), action: saveReport)
+                    Button(String(localized: "File on GitHub Instead…"), action: fileOnGitHub)
+                        .help(
+                            String(
+                                localized: "Opens GitHub's new-issue page and copies the whole report; needs a GitHub account",
+                            ),
+                        )
                 }
             }
             HStack {
                 Text(sheet.dryRun
-                    ? "Debug build: sending is a dry run, and files nothing."
-                    : "Reports are public. Please be kind: a person reads every one.")
+                    ? String(localized: "Debug build: sending is a dry run, and files nothing.")
+                    : String(localized: "Reports are public. Please be kind: a person reads every one."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
                 if sheet.phase == .sending {
                     ProgressView().controlSize(.small)
                 }
-                Button("Cancel", role: .cancel, action: dismiss)
+                Button(String(localized: "Cancel"), role: .cancel, action: dismiss)
                     .keyboardShortcut(.cancelAction)
                     .automationIdentifier("feedback.cancel")
-                Button(sheet.error == nil ? "Send Report" : "Try Again") {
+                Button(sheet.error == nil ? String(localized: "Send Report") : String(localized: "Try Again")) {
                     Task { await sheet.send() }
                 }
                 .keyboardShortcut(.defaultAction)
@@ -280,12 +306,16 @@ private struct FeedbackForm: View {
         guard let submission = try? sheet.submission() else { return }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "Redlamp Report \(Date().formatted(.iso8601.year().month().day()))"
-        panel.message = "Saves the report as a folder: report.md, its screenshots and diagnostics.json."
+        panel
+            .message =
+            String(localized: "Saves the report as a folder: report.md, its screenshots and diagnostics.json.")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             try FeedbackFallbacks.save(submission, to: url)
         } catch {
-            sheet.error = "The report couldn't be saved: \(error.localizedDescription)"
+            sheet
+                .error =
+                String(localized: "The report couldn't be saved: \(String(describing: error.localizedDescription))")
         }
     }
 
@@ -297,22 +327,22 @@ private struct FeedbackForm: View {
     }
 
     private var titlePrompt: String {
-        "Title"
+        String(localized: "Title")
     }
 
     private var titlePlaceholder: String {
         switch kind {
-        case .bug: "What went wrong, in a line"
-        case .idea: "What you'd like, in a line"
-        case .question: "Your question, in a line"
+        case .bug: String(localized: "What went wrong, in a line")
+        case .idea: String(localized: "What you'd like, in a line")
+        case .question: String(localized: "Your question, in a line")
         }
     }
 
     private var bodyLabel: String {
         switch kind {
-        case .bug: "What happened?"
-        case .idea: "What would you like to do?"
-        case .question: "Your question or message"
+        case .bug: String(localized: "What happened?")
+        case .idea: String(localized: "What would you like to do?")
+        case .question: String(localized: "Your question or message")
         }
     }
 }
@@ -334,47 +364,53 @@ private struct IncidentSections: View {
                     Text(about).font(.callout).foregroundStyle(.secondary)
                 }
             }
-            Picker("Kind", selection: $sheet.report.kind) {
+            Picker(String(localized: "Kind"), selection: $sheet.report.kind) {
                 ForEach(FeedbackReport.Kind.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
             .disabled(true)
-            .help("A report on a crash or a hang is a bug")
-            LabeledContent("Area", value: sheet.report.topic?.path ?? "")
+            .help(String(localized: "A report on a crash or a hang is a bug"))
+            LabeledContent(String(localized: "Area"), value: sheet.report.topic?.path ?? "")
         }
 
         Section {
-            TextField("Title", text: $sheet.report.title, prompt: Text("What went wrong, in a line"))
-                .automationIdentifier("feedback.title")
-            WordsField(label: "What were you doing?", text: $sheet.report.body, height: 80)
+            TextField(
+                String(localized: "Title"),
+                text: $sheet.report.title,
+                prompt: Text(String(localized: "What went wrong, in a line")),
+            )
+            .automationIdentifier("feedback.title")
+            WordsField(label: String(localized: "What were you doing?"), text: $sheet.report.body, height: 80)
                 .automationIdentifier("feedback.words")
         } footer: {
             Text(sheet.report.details.incident
-                ? "Optional. Anything you remember about what led to it helps."
-                : "Without what happened, the report needs your own words.")
+                ? String(localized: "Optional. Anything you remember about what led to it helps.")
+                : String(localized: "Without what happened, the report needs your own words."))
                 .formFooter()
         }
 
         Section {
-            Toggle("What happened, with the threads' stacks", isOn: $sheet.report.details.incident)
+            Toggle(String(localized: "What happened, with the threads' stacks"), isOn: $sheet.report.details.incident)
                 .automationIdentifier("feedback.details.incident")
-            Toggle("What I did in the 15 minutes before it", isOn: $sheet.report.details.activity)
+            Toggle(String(localized: "What I did in the 15 minutes before it"), isOn: $sheet.report.details.activity)
                 .disabled(!sheet.context.activityLog)
                 .automationIdentifier("feedback.details.activity")
-            Toggle("The Mac and the Redlamp build", isOn: $sheet.report.details.system)
+            Toggle(String(localized: "The Mac and the Redlamp build"), isOn: $sheet.report.details.system)
                 .automationIdentifier("feedback.details.system")
             HStack {
                 Spacer()
-                Button("Preview the Report…", action: preview)
+                Button(String(localized: "Preview the Report…"), action: preview)
                     .automationIdentifier("feedback.preview")
             }
         } header: {
-            Text("Included with your report")
+            Text(String(localized: "Included with your report"))
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 ActivityLogNote(isOn: sheet.context.activityLog)
                 Text(
-                    "Photos are named Photo A, Photo B. Paths, folder names, location and serial numbers are never included.",
+                    String(
+                        localized: "Photos are named Photo A, Photo B. Paths, folder names, location and serial numbers are never included.",
+                    ),
                 )
                 .formFooter()
             }
@@ -386,8 +422,9 @@ private struct IncidentSections: View {
         let incident = incident.incident
         return [
             IncidentBanner.when(incident.time),
-            incident.kind == .hang ? incident.duration.map { "for \(Incident.seconds($0))" } : nil,
-            incident.version.map { "in Redlamp \($0)" },
+            incident.kind == .hang ? incident.duration
+                .map { String(localized: "for \(String(describing: Incident.seconds($0)))") } : nil,
+            incident.version.map { String(localized: "in Redlamp \(String(describing: $0))") },
         ].compactMap(\.self).joined(separator: ", ")
     }
 }
@@ -402,14 +439,14 @@ private struct ActivityLogNote: View {
             .automationIdentifier(isOn ? "feedback.activity-log.on" : "feedback.activity-log.off")
     }
 
-    static let on = """
+    static let on = String(localized: """
     What you did comes from Redlamp's activity log: the tools, panels and edits you used, the messages \
     Redlamp showed and the photos you opened, named Photo A, Photo B. The log stays on this Mac and \
     leaves it only in a report you send. Settings › Privacy turns it off.
-    """
-    static let off = """
+    """)
+    static let off = String(localized: """
     The activity log is off in Settings › Privacy, so nothing you did goes with this report.
-    """
+    """)
 }
 
 /// A labelled text box for the person's own words.
@@ -442,9 +479,14 @@ private struct ScreenshotsSection: View {
                 HStack(alignment: .top, spacing: 12) {
                     Thumbnail(jpeg: shot.jpeg)
                     VStack(alignment: .leading, spacing: 4) {
-                        Toggle("Include this screenshot of Redlamp's window", isOn: $sheet.includesWindowShot)
+                        Toggle(
+                            String(localized: "Include this screenshot of Redlamp's window"),
+                            isOn: $sheet.includesWindowShot,
+                        )
                         Text(
-                            "It shows your photo and its file name, as they were when you opened this, and it will be public.",
+                            String(
+                                localized: "It shows your photo and its file name, as they were when you opened this, and it will be public.",
+                            ),
                         )
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -456,25 +498,28 @@ private struct ScreenshotsSection: View {
                     Thumbnail(jpeg: shot.jpeg)
                     Text(shot.source).lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    Button("Remove") { sheet.removeScreenshot(shot.id) }
+                    Button(String(localized: "Remove")) { sheet.removeScreenshot(shot.id) }
                 }
             }
             HStack {
-                Button("Add Image…", action: chooseImages)
-                Button("Paste") {
+                Button(String(localized: "Add Image…"), action: chooseImages)
+                Button(String(localized: "Paste")) {
                     if let shot = Screenshots.fromPasteboard() {
                         sheet.add(shot)
                     }
                 }
                 Spacer()
-                Text("Up to \(FeedbackReport.screenshotLimit)").font(.caption).foregroundStyle(.secondary)
+                Text(String(localized: "Up to \(String(describing: FeedbackReport.screenshotLimit))")).font(.caption)
+                    .foregroundStyle(.secondary)
             }
             .disabled(!sheet.canAddScreenshot)
         } header: {
-            Text("Screenshots")
+            Text(String(localized: "Screenshots"))
         } footer: {
             Text(
-                "Images lose their metadata, location included, before they're sent. To show a video, add it to the report on GitHub once it's sent.",
+                String(
+                    localized: "Images lose their metadata, location included, before they're sent. To show a video, add it to the report on GitHub once it's sent.",
+                ),
             )
             .formFooter()
         }
@@ -489,7 +534,7 @@ private struct ScreenshotsSection: View {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
         panel.allowsMultipleSelection = true
-        panel.prompt = "Add"
+        panel.prompt = String(localized: "Add")
         guard panel.runModal() == .OK else { return }
         panel.urls.compactMap(Screenshots.screenshot(url:)).forEach(sheet.add)
     }
@@ -522,7 +567,7 @@ private struct ReportPreview: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("The report, as it will appear on GitHub").font(.headline)
+            Text(String(localized: "The report, as it will appear on GitHub")).font(.headline)
             Text(title).font(.title3.weight(.semibold)).textSelection(.enabled)
             HStack(spacing: 6) {
                 ForEach(labels, id: \.self) { label in
@@ -534,7 +579,8 @@ private struct ReportPreview: View {
                 }
             }
             if !attachments.isEmpty {
-                Text("Attached: " + attachments.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary)
+                Text(String(localized: "Attached: ") + attachments.joined(separator: ", ")).font(.caption)
+                    .foregroundStyle(.secondary)
             }
             ScrollView {
                 Text(issue)
@@ -546,12 +592,12 @@ private struct ReportPreview: View {
             .overlayScrollers()
             .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.04)))
             HStack {
-                Button("Copy") {
+                Button(String(localized: "Copy")) {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString("# \(title)\n\n\(issue)", forType: .string)
                 }
                 Spacer()
-                Button("Done", action: done).keyboardShortcut(.defaultAction)
+                Button(String(localized: "Done"), action: done).keyboardShortcut(.defaultAction)
             }
         }
         .padding(20)
@@ -569,17 +615,21 @@ private struct FeedbackQueued: View {
             Image(systemName: "tray.and.arrow.up")
                 .font(.system(size: 40, weight: .light))
                 .foregroundStyle(.secondary)
-            Text("Saved, to send later").font(.title2.weight(.semibold))
-            Text("Redlamp sends it the next time it can reach redlamp.app. Until then it waits in Your Reports.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: 420)
-                .multilineTextAlignment(.center)
+            Text(String(localized: "Saved, to send later")).font(.title2.weight(.semibold))
+            Text(
+                String(
+                    localized: "Redlamp sends it the next time it can reach redlamp.app. Until then it waits in Your Reports.",
+                ),
+            )
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: 420)
+            .multilineTextAlignment(.center)
             Spacer()
             HStack {
-                Button("Your Reports…", action: showReports)
+                Button(String(localized: "Your Reports…"), action: showReports)
                 Spacer()
-                Button("Done", action: dismiss).keyboardShortcut(.defaultAction)
+                Button(String(localized: "Done"), action: dismiss).keyboardShortcut(.defaultAction)
             }
         }
         .padding(24)
@@ -599,32 +649,40 @@ private struct FeedbackSent: View {
                 Image(systemName: "checkmark.circle")
                     .font(.system(size: 44, weight: .light))
                     .foregroundStyle(.green)
-                Text("Thank you. Report #\(number) is on GitHub.")
+                Text(String(localized: "Thank you. Report #\(String(describing: number)) is on GitHub."))
                     .font(.title2.weight(.semibold))
                 VStack(alignment: .leading, spacing: 10) {
                     Text(
-                        "Help › Your Reports lists it with its status, and links to it. You don't need a GitHub account to read it or its replies.",
+                        String(
+                            localized: "Help › Your Reports lists it with its status, and links to it. You don't need a GitHub account to read it or its replies.",
+                        ),
                     )
                     Text(
-                        "To add a video, open the report on GitHub and drag the video into a comment. That needs a GitHub account.",
+                        String(
+                            localized: "To add a video, open the report on GitHub and drag the video into a comment. That needs a GitHub account.",
+                        ),
                     )
                 }
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: 460, alignment: .leading)
                 HStack {
-                    Button("Copy Link") {
+                    Button(String(localized: "Copy Link")) {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(url.absoluteString, forType: .string)
                     }
-                    Button("Open on GitHub") { openURL(url) }
+                    Button(String(localized: "Open on GitHub")) { openURL(url) }
                 }
                 Spacer()
             case let .dryRun(title, body, labels):
-                Text("Dry run: nothing was filed").font(.title3.weight(.semibold))
-                Text("The relay would have filed this issue, labelled \(labels.joined(separator: ", ")).")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                Text(String(localized: "Dry run: nothing was filed")).font(.title3.weight(.semibold))
+                Text(
+                    String(
+                        localized: "The relay would have filed this issue, labelled \(String(describing: labels.joined(separator: ", "))).",
+                    ),
+                )
+                .font(.callout)
+                .foregroundStyle(.secondary)
                 ScrollView {
                     Text("# \(title)\n\n\(body)")
                         .font(.system(size: 11, design: .monospaced))
@@ -637,7 +695,7 @@ private struct FeedbackSent: View {
             }
             HStack {
                 Spacer()
-                Button("Done", action: dismiss).keyboardShortcut(.defaultAction)
+                Button(String(localized: "Done"), action: dismiss).keyboardShortcut(.defaultAction)
             }
         }
         .padding(24)

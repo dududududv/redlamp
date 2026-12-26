@@ -14,14 +14,15 @@ struct PeoplePickerView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(picker.mode
-                .target == nil ? "New People Mask" : "People · \(picker.mode.title(targetName: targetName))")
+                .target == nil ? String(localized: "New People Mask") :
+                String(localized: "People · \(String(describing: picker.mode.title(targetName: targetName)))"))
                 .font(Theme.sectionFont)
                 .foregroundStyle(Theme.secondaryLabel)
             people
             if picker.people?.isEmpty == false {
                 partsList
                 if picker.mode.target == nil, picker.chosen.count > 1 {
-                    Toggle("Separate masks, one for each person", isOn: Binding(
+                    Toggle(String(localized: "Separate masks, one for each person"), isOn: Binding(
                         get: { picker.separate },
                         set: { model.setPeopleSeparate($0) },
                     ))
@@ -30,13 +31,13 @@ struct PeoplePickerView: View {
                     .automationIdentifier("masks.people.separate")
                 }
                 if picker.mode.operation == .intersect, picker.parts.count > 1 {
-                    Text("Intersect takes one part at a time.")
+                    Text(String(localized: "Intersect takes one part at a time."))
                         .font(Theme.labelFont)
                         .foregroundStyle(Theme.secondaryLabel)
                 }
             }
             HStack {
-                Button("Cancel") { model.closePeoplePicker() }
+                Button(String(localized: "Cancel")) { model.closePeoplePicker() }
                     .keyboardShortcut(.cancelAction)
                     .automationIdentifier("masks.people.cancel")
                 Spacer()
@@ -55,13 +56,13 @@ struct PeoplePickerView: View {
     @ViewBuilder private var people: some View {
         if let people = picker.people {
             if people.isEmpty {
-                Text("No people were found in this photo.")
+                Text(String(localized: "No people were found in this photo."))
                     .font(Theme.labelFont)
                     .foregroundStyle(Theme.secondaryLabel)
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     if people.count > 1 {
-                        Toggle("All", isOn: Binding(
+                        Toggle(String(localized: "All"), isOn: Binding(
                             get: { picker.chosen.count == people.count },
                             set: { all in
                                 for person in people where picker.chosen.contains(person.id) != all {
@@ -83,7 +84,7 @@ struct PeoplePickerView: View {
         } else {
             HStack(spacing: 6) {
                 ProgressView().controlSize(.small)
-                Text("Finding people…")
+                Text(String(localized: "Finding people…"))
                     .font(Theme.labelFont)
                     .foregroundStyle(Theme.secondaryLabel)
             }
@@ -126,7 +127,7 @@ struct PeoplePickerView: View {
         .onHover { inside in
             model.hoveredPersonBox = inside ? person.box : nil
         }
-        .help("\(chosen ? "Leave out" : "Include") \(picker.name(of: person))")
+        .help("\(chosen ? String(localized: "Leave out") : String(localized: "Include")) \(picker.name(of: person))")
         .accessibilityLabel(picker.name(of: person))
         .accessibilityAddTraits(chosen ? .isSelected : [])
         .automationIdentifier("masks.people.person.\(person.id)")
@@ -152,7 +153,11 @@ struct PeoplePickerView: View {
                                     .padding(.horizontal, 3)
                                     .background(RoundedRectangle(cornerRadius: 3).fill(Theme.well))
                                     .foregroundStyle(Theme.secondaryLabel)
-                                    .help("Needs \(needed.name), a \(needed.formattedSize) download")
+                                    .help(
+                                        String(
+                                            localized: "Needs \(String(describing: needed.name)), a \(String(describing: needed.formattedSize)) download",
+                                        ),
+                                    )
                             }
                         }
                     }
@@ -169,7 +174,9 @@ struct PeoplePickerView: View {
         if let operation = picker.mode.target.map({ _ in picker.mode.operation }) {
             return operation.name
         }
-        return picker.separate && picker.chosen.count > 1 ? "Create \(picker.chosen.count) Masks" : "Create Mask"
+        return picker.separate && picker.chosen
+            .count > 1 ? String(localized: "Create \(String(describing: picker.chosen.count)) Masks") :
+            String(localized: "Create Mask")
     }
 
     private var targetName: String? {

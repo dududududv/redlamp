@@ -17,11 +17,11 @@ public enum RecipeLint {
 
         public var title: String {
             switch self {
-            case .neutralAxis: "Neutrals stay neutral"
-            case .skinHue: "Skin keeps its hue"
-            case .monotonicLuminance: "Brighter in, brighter out"
-            case .banding: "No banding in smooth gradients"
-            case .clipping: "No extra clipping"
+            case .neutralAxis: String(localized: "Neutrals stay neutral")
+            case .skinHue: String(localized: "Skin keeps its hue")
+            case .monotonicLuminance: String(localized: "Brighter in, brighter out")
+            case .banding: String(localized: "No banding in smooth gradients")
+            case .clipping: String(localized: "No extra clipping")
             }
         }
 

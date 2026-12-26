@@ -79,7 +79,8 @@ public final class MainThreadMonitor {
     }
 
     public func report(_ label: String, seconds: Double) -> String {
-        guard let summary = summary(seconds: seconds) else { return "\(label): no samples" }
+        guard let summary = summary(seconds: seconds)
+        else { return String(localized: "\(String(describing: label)): no samples") }
         return String(
             format: "%@: %d iterations, busy %.0f%% of %.1fs, p50 %.2f ms, p95 %.2f ms, p99 %.2f ms, max %.1f ms, >8.3 ms: %d, >16.7 ms: %d",
             label, summary.iterations, summary.busy * 100, seconds, summary.p50, summary.p95, summary.p99,

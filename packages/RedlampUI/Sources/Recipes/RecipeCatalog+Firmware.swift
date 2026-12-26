@@ -59,17 +59,21 @@ public extension RecipeCatalog {
             case nil:
                 firmwareStatus = nil
             case .unavailable?:
-                firmwareStatus = "This build has no hosted model, and the folder doesn't hold the model's files."
+                firmwareStatus =
+                    String(localized: "This build has no hosted model, and the folder doesn't hold the model's files.")
             case let .folder(folder)?:
                 do {
                     let model = try FirmwareFilmModel.shared(at: folder)
                     library.firmwareModel = model
-                    firmwareStatus = "\(model.simulationNames.count) simulations read from \(folder.path)"
+                    firmwareStatus =
+                        String(
+                            localized: "\(String(describing: model.simulationNames.count)) simulations read from \(String(describing: folder.path))",
+                        )
                 } catch {
                     firmwareStatus = "\(error)"
                 }
             case let .hosted(addresses)?:
-                firmwareStatus = "Downloading the model…"
+                firmwareStatus = String(localized: "Downloading the model…")
                 let host = FirmwareModelHost(addresses: addresses)
                 firmwareTask = Task { [weak self] in
                     let result = await host.open()
@@ -77,7 +81,8 @@ public extension RecipeCatalog {
                     switch result {
                     case let .success(model):
                         library.firmwareModel = model
-                        firmwareStatus = "Ready: \(model.simulationNames.count) simulations."
+                        firmwareStatus =
+                            String(localized: "Ready: \(String(describing: model.simulationNames.count)) simulations.")
                     case let .failure(failure):
                         firmwareStatus = failure.description
                     }

@@ -33,10 +33,10 @@ final class FilterProposalsMenu: NSPopUpButton {
 
         var title: String {
             switch self {
-            case .off: "Off"
+            case .off: String(localized: "Off")
             case .onePerMoment, .bestTwo, .runsOnly: mode??.title ?? ""
             case .proposed, .soft, .changedByYou: trait?.title ?? ""
-            case .accept: "Accept Proposals"
+            case .accept: String(localized: "Accept Proposals")
             }
         }
     }
@@ -49,10 +49,13 @@ final class FilterProposalsMenu: NSPopUpButton {
         font = Typography.caption.nsFont
         bezelStyle = .flexiblePush
         isBordered = false
-        toolTip = "Soft frames: the sharpest frame of each burst or moment at the camera's focus point, proposed until "
-            + "accepted"
+        toolTip =
+            String(
+                localized: "Soft frames: the sharpest frame of each burst or moment at the camera's focus point, proposed until ",
+            )
+            + String(localized: "accepted")
         let menu = NSMenu()
-        menu.addItem(NSMenuItem(title: "Proposals", action: nil, keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: String(localized: "Proposals"), action: nil, keyEquivalent: ""))
         for choice in Choice.allCases {
             if choice == .proposed || choice == .accept {
                 menu.addItem(.separator())
@@ -64,7 +67,7 @@ final class FilterProposalsMenu: NSPopUpButton {
         }
         self.menu = menu
         setAccessibilityIdentifier("library.filter.proposals")
-        setAccessibilityLabel("Proposals")
+        setAccessibilityLabel(String(localized: "Proposals"))
     }
 
     @available(*, unavailable)

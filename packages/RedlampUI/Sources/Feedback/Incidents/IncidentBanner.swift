@@ -23,13 +23,13 @@ struct IncidentBanner: View {
                         .foregroundStyle(.secondary)
                 }
                 .lineLimit(1)
-                Button("Review Report…") { model.sendFeedback(FeedbackPrefill(incident: pending)) }
+                Button(String(localized: "Review Report…")) { model.sendFeedback(FeedbackPrefill(incident: pending)) }
                     .buttonStyle(.borderless)
-                    .help("Opens the report, to read before you send it")
+                    .help(String(localized: "Opens the report, to read before you send it"))
                     .automationIdentifier("incident.banner.review")
-                Button("Not Now") { history.dismiss(pending.id) }
+                Button(String(localized: "Not Now")) { history.dismiss(pending.id) }
                     .buttonStyle(.borderless)
-                    .help("Keeps it in Help › Your Reports for 30 days")
+                    .help(String(localized: "Keeps it in Help › Your Reports for 30 days"))
                     .automationIdentifier("incident.banner.notNow")
             }
             .font(.system(size: 12, weight: .medium))
@@ -51,8 +51,11 @@ struct IncidentBanner: View {
 
     /// "Today at 10:08. You can read the report before you send it."; a hang's says how long it lasted.
     static func detail(_ incident: Incident) -> String {
-        let length = incident.kind == .hang ? incident.duration.map { ", for \(Incident.seconds($0))" } : nil
-        return "\(when(incident.time))\(length ?? ""). You can read the report before you send it."
+        let length = incident.kind == .hang ? incident.duration
+            .map { String(localized: ", for \(String(describing: Incident.seconds($0)))") } : nil
+        return String(
+            localized: "\(String(describing: when(incident.time)))\(String(describing: length ?? "")). You can read the report before you send it.",
+        )
     }
 
     /// "Today at 10:08", "Yesterday at 22:14", "12 Oct 2026 at 09:30".

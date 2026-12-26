@@ -82,9 +82,11 @@ import SwiftUI
 
     private func helpText(_ spec: ParameterSpec) -> String {
         if case let .planned(phase) = spec.availability {
-            return "\(spec.label) is laid out for reference and renders in \(phase)."
+            return String(
+                localized: "\(String(describing: spec.label)) is laid out for reference and renders in \(String(describing: phase)).",
+            )
         }
-        return "Double-click to reset. Shift-drag for fine control."
+        return String(localized: "Double-click to reset. Shift-drag for fine control.")
     }
 }
 
@@ -269,18 +271,21 @@ struct ValueField: View {
         // Holding Option turns the title into a one-click "Reset …", as in Lightroom.
         let resetMode = model.optionKeyHeld && !parameters.isEmpty
         HStack {
-            Text(resetMode ? "RESET \(title.uppercased())" : title.uppercased())
+            Text(resetMode ? String(localized: "RESET \(String(describing: title.uppercased()))") : title.uppercased())
                 .font(Theme.sectionFont)
                 .tracking(0.6)
                 .foregroundStyle(resetMode ? Theme.accent : Theme.secondaryLabel)
                 .contentShape(Rectangle())
-                .onTapGesture(count: 2) { model.resetParameters(parameters, name: "Reset \(title)") }
+                .onTapGesture(count: 2) { model.resetParameters(
+                    parameters,
+                    name: String(localized: "Reset \(String(describing: title))"),
+                ) }
                 .onTapGesture {
                     if resetMode {
-                        model.resetParameters(parameters, name: "Reset \(title)")
+                        model.resetParameters(parameters, name: String(localized: "Reset \(String(describing: title))"))
                     }
                 }
-                .help("Double-click, or Option-click, to reset \(title)")
+                .help(String(localized: "Double-click, or Option-click, to reset \(String(describing: title))"))
             Spacer()
             accessory
         }

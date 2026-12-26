@@ -1,3 +1,4 @@
+import Foundation
 import RedlampEngineAPI
 
 /// Finds a Develop slider by its name, its panel, or the words people use for it (Lightroom's
@@ -36,33 +37,56 @@ public enum AdjustmentSearch {
     }
 
     static func searchTerms(_ result: Result) -> [String] {
-        [result.parameter.spec.label, result.parameter.displayName, result.context]
+        [
+            result.parameter.spec.label,
+            result.parameter.displayName,
+            result.context,
+            result.parameter.rawValue.replacingOccurrences(of: ".", with: " "),
+        ]
             + (synonyms[result.parameter] ?? [])
     }
 
     /// Groups within a panel, for the context line.
     static let groups: [ParameterID: String] = [
-        .sharpenAmount: "Sharpening", .sharpenRadius: "Sharpening", .sharpenDetail: "Sharpening",
-        .sharpenMasking: "Sharpening",
-        .noiseLuminance: "Noise Reduction", .noiseLuminanceDetail: "Noise Reduction",
-        .noiseLuminanceContrast: "Noise Reduction", .noiseColor: "Noise Reduction",
-        .noiseColorDetail: "Noise Reduction", .noiseColorSmoothness: "Noise Reduction",
-        .vignetteAmount: "Post-Crop Vignetting", .vignetteMidpoint: "Post-Crop Vignetting",
-        .vignetteRoundness: "Post-Crop Vignetting", .vignetteFeather: "Post-Crop Vignetting",
-        .grainAmount: "Grain", .grainSize: "Grain", .grainRoughness: "Grain", .grainColor: "Grain",
-        .halationAmount: "Halation", .halationSize: "Halation", .bloomAmount: "Bloom", .bloomSize: "Bloom",
-        .leakAmount: "Light Leak", .leakWarmth: "Light Leak", .leakVariation: "Light Leak",
-        .dustAmount: "Dust & Scratches", .scratchAmount: "Dust & Scratches", .frameStyle: "Frame", .frameSize: "Frame",
-        .lensProfileDistortion: "Profile", .lensProfileVignetting: "Profile", .lensDistortion: "Manual",
-        .lensVignetting: "Manual", .lensVignettingMidpoint: "Manual",
-        .defringePurpleAmount: "Defringe", .defringePurpleHueLow: "Defringe", .defringePurpleHueHigh: "Defringe",
-        .defringeGreenAmount: "Defringe", .defringeGreenHueLow: "Defringe", .defringeGreenHueHigh: "Defringe",
-        .calibrationShadowsTint: "Shadows", .calibrationRedHue: "Red Primary", .calibrationRedSaturation: "Red Primary",
-        .calibrationGreenHue: "Green Primary", .calibrationGreenSaturation: "Green Primary",
-        .calibrationBlueHue: "Blue Primary", .calibrationBlueSaturation: "Blue Primary",
-        .borderSize: "Border", .borderOffsetX: "Border", .borderOffsetY: "Border", .borderRatioWidth: "Border",
-        .borderRatioHeight: "Border", .borderFrameNumber: "Border", .borderKeylineWidth: "Keyline",
-        .borderKeylineGap: "Keyline",
+        .sharpenAmount: String(localized: "Sharpening"), .sharpenRadius: String(localized: "Sharpening"),
+        .sharpenDetail: String(localized: "Sharpening"),
+        .sharpenMasking: String(localized: "Sharpening"),
+        .noiseLuminance: String(localized: "Noise Reduction"),
+        .noiseLuminanceDetail: String(localized: "Noise Reduction"),
+        .noiseLuminanceContrast: String(localized: "Noise Reduction"),
+        .noiseColor: String(localized: "Noise Reduction"),
+        .noiseColorDetail: String(localized: "Noise Reduction"),
+        .noiseColorSmoothness: String(localized: "Noise Reduction"),
+        .vignetteAmount: String(localized: "Post-Crop Vignetting"),
+        .vignetteMidpoint: String(localized: "Post-Crop Vignetting"),
+        .vignetteRoundness: String(localized: "Post-Crop Vignetting"),
+        .vignetteFeather: String(localized: "Post-Crop Vignetting"),
+        .grainAmount: String(localized: "Grain"), .grainSize: String(localized: "Grain"),
+        .grainRoughness: String(localized: "Grain"), .grainColor: String(localized: "Grain"),
+        .halationAmount: String(localized: "Halation"), .halationSize: String(localized: "Halation"),
+        .bloomAmount: String(localized: "Bloom"), .bloomSize: String(localized: "Bloom"),
+        .leakAmount: String(localized: "Light Leak"), .leakWarmth: String(localized: "Light Leak"),
+        .leakVariation: String(localized: "Light Leak"),
+        .dustAmount: String(localized: "Dust & Scratches"), .scratchAmount: String(localized: "Dust & Scratches"),
+        .frameStyle: String(localized: "Frame"), .frameSize: String(localized: "Frame"),
+        .lensProfileDistortion: String(localized: "Profile"), .lensProfileVignetting: String(localized: "Profile"),
+        .lensDistortion: String(localized: "Manual"),
+        .lensVignetting: String(localized: "Manual"), .lensVignettingMidpoint: String(localized: "Manual"),
+        .defringePurpleAmount: String(localized: "Defringe"), .defringePurpleHueLow: String(localized: "Defringe"),
+        .defringePurpleHueHigh: String(localized: "Defringe"),
+        .defringeGreenAmount: String(localized: "Defringe"), .defringeGreenHueLow: String(localized: "Defringe"),
+        .defringeGreenHueHigh: String(localized: "Defringe"),
+        .calibrationShadowsTint: String(localized: "Shadows"), .calibrationRedHue: String(localized: "Red Primary"),
+        .calibrationRedSaturation: String(localized: "Red Primary"),
+        .calibrationGreenHue: String(localized: "Green Primary"),
+        .calibrationGreenSaturation: String(localized: "Green Primary"),
+        .calibrationBlueHue: String(localized: "Blue Primary"),
+        .calibrationBlueSaturation: String(localized: "Blue Primary"),
+        .borderSize: String(localized: "Border"), .borderOffsetX: String(localized: "Border"),
+        .borderOffsetY: String(localized: "Border"), .borderRatioWidth: String(localized: "Border"),
+        .borderRatioHeight: String(localized: "Border"), .borderFrameNumber: String(localized: "Border"),
+        .borderKeylineWidth: String(localized: "Keyline"),
+        .borderKeylineGap: String(localized: "Keyline"),
     ]
 
     /// The words people use: Lightroom's current and older names, and plain descriptions.
@@ -135,13 +159,18 @@ public enum AdjustmentSearch {
     private static var mixerAndGradingSynonyms: [ParameterID: [String]] {
         var result: [ParameterID: [String]] = [:]
         for band in ColorBand.allCases {
-            result[band.hueParameter] = ["hsl", "color mixer", "hue"]
-            result[band.saturationParameter] = ["hsl", "color mixer", "saturation"]
-            result[band.luminanceParameter] = ["hsl", "color mixer", "luminance"]
+            result[band.hueParameter] = ["hsl", String(localized: "color mixer"), "hue"]
+            result[band.saturationParameter] = ["hsl", String(localized: "color mixer"), "saturation"]
+            result[band.luminanceParameter] = ["hsl", String(localized: "color mixer"), "luminance"]
         }
         for range in GradingRange.allCases {
             for parameter in [range.hueParameter, range.saturationParameter, range.luminanceParameter] {
-                result[parameter] = ["split toning", "color grading", "toning", "color wheels"]
+                result[parameter] = [
+                    String(localized: "split toning"),
+                    String(localized: "color grading"),
+                    "toning",
+                    String(localized: "color wheels"),
+                ]
             }
         }
         return result

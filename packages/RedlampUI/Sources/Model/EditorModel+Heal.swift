@@ -65,9 +65,9 @@ public enum SpotPick: String, CaseIterable, Sendable {
 
     public var name: String {
         switch self {
-        case .spot: "Spot"
-        case .person: "Person"
-        case .object: "Object"
+        case .spot: String(localized: "Spot")
+        case .person: String(localized: "Person")
+        case .object: String(localized: "Object")
         }
     }
 }
@@ -135,11 +135,15 @@ public extension EditorModel {
             await refreshAvailableMasks()
         }
         guard availableAIMaskKinds.contains(request.kind) else {
-            pickMessage = "Picking \(pick.name.lowercased())s isn't available for this photo."
+            pickMessage =
+                String(
+                    localized: "Picking \(String(describing: pick.name.lowercased()))s isn't available for this photo.",
+                )
             return
         }
         if let model = await engine.modelNeeded(for: request.kind) {
-            pickMessage = "Picking objects needs \(model.name), from Settings › Models."
+            pickMessage =
+                String(localized: "Picking objects needs \(String(describing: model.name)), from Settings › Models.")
             return
         }
         guard currentVisit == visit else { return }
@@ -149,7 +153,8 @@ public extension EditorModel {
             let found = try await engine.computeMasks(request)
             guard currentVisit == visit else { return }
             guard let picked = choose(found) else {
-                pickMessage = pick == .person ? "No one is there." : "Nothing was found there."
+                pickMessage = pick == .person ? String(localized: "No one is there.") :
+                    String(localized: "Nothing was found there.")
                 return
             }
             let mask = removesShadows ? await engine.withShadowAndReflection(picked) : picked
@@ -158,7 +163,7 @@ public extension EditorModel {
                 guard let spot = recipe.spots.first(where: { $0.id == target.id }), spot.region == target.region
                 else { return }
                 let refills = spot.fill != nil || generating?.spot == spot.id
-                updateSpot(spot.id, name: "Add to Object") { spot in
+                updateSpot(spot.id, name: String(localized: "Add to Object")) { spot in
                     spot.region = mask
                     spot.center = mask.center
                     spot.source = mask.center
@@ -174,7 +179,7 @@ public extension EditorModel {
             )
             var next = recipe
             next.spots.append(spot)
-            commit(next, .retouch, "Remove \(pick.name)")
+            commit(next, .retouch, String(localized: "Remove \(String(describing: pick.name))"))
             selectedSpotID = spot.id
             fillNewSpotGeneratively(spot)
         } catch {
@@ -347,7 +352,8 @@ public extension EditorModel {
         guard info != nil, !isFindingThings else { return }
         findMessage = nil
         if let model = await engine.modelNeededToFind() {
-            findMessage = "Finding things needs \(model.name), from Settings › Models."
+            findMessage =
+                String(localized: "Finding things needs \(String(describing: model.name)), from Settings › Models.")
             return
         }
         if thingsToFind.isEmpty {
@@ -362,9 +368,9 @@ public extension EditorModel {
             guard currentVisit == visit else { return }
             foundThings = found
             findMessage = switch found.count {
-            case 0: "Nothing found."
-            case 1: "Found 1: click it to remove it."
-            default: "Found \(found.count): click one to remove it."
+            case 0: String(localized: "Nothing found.")
+            case 1: String(localized: "Found 1: click it to remove it.")
+            default: String(localized: "Found \(String(describing: found.count)): click one to remove it.")
             }
         } catch {
             guard currentVisit == visit else { return }
@@ -378,7 +384,7 @@ public extension EditorModel {
         guard let spot = await foundSpot(found) else { return }
         var next = recipe
         next.spots.append(spot)
-        commit(next, .retouch, "Remove \(found.thing.capitalized)")
+        commit(next, .retouch, String(localized: "Remove \(String(describing: found.thing.capitalized))"))
         selectedSpotID = spot.id
         fillNewSpotGeneratively(spot)
         foundThings.removeAll { $0.id == found.id }
@@ -397,7 +403,7 @@ public extension EditorModel {
         guard !spots.isEmpty, currentVisit == visit else { return }
         var next = recipe
         next.spots += spots
-        commit(next, .retouch, "Remove Everything Found")
+        commit(next, .retouch, String(localized: "Remove Everything Found"))
         selectedSpotID = nil
         if fillsNewSpotsGeneratively {
             fillGeneratively(spots.map(\.id), variations: 1)
@@ -410,7 +416,8 @@ public extension EditorModel {
     private func foundSpot(_ found: FoundThing) async -> RetouchSpot? {
         guard info != nil, !isPickingRegion else { return nil }
         if let model = await engine.modelNeeded(for: .objects) {
-            findMessage = "Removing it needs \(model.name), from Settings › Models."
+            findMessage =
+                String(localized: "Removing it needs \(String(describing: model.name)), from Settings › Models.")
             return nil
         }
         guard let visit = currentVisit else { return nil }
@@ -491,7 +498,7 @@ public extension EditorModel {
         }
         var next = recipe
         next.spots.append(spot)
-        commit(next, .retouch, "\(spot.mode.name) Brush")
+        commit(next, .retouch, String(localized: "\(String(describing: spot.mode.name)) Brush"))
         selectedSpotID = spot.id
         fillNewSpotGeneratively(spot)
     }
@@ -504,7 +511,7 @@ public extension EditorModel {
         let found = await engine.detectDust(recipe: recipe, sensitivity: 50)
         guard currentVisit == visit else { return }
         guard !found.isEmpty else {
-            dustMessage = "No dust found."
+            dustMessage = String(localized: "No dust found.")
             return
         }
         var spots: [RetouchSpot] = []
@@ -516,9 +523,11 @@ public extension EditorModel {
         guard currentVisit == visit else { return }
         var next = recipe
         next.spots += spots
-        commit(next, .retouch, "Remove Dust")
+        commit(next, .retouch, String(localized: "Remove Dust"))
         selectedSpotID = nil
-        dustMessage = spots.count == 1 ? "Healed 1 speck of dust." : "Healed \(spots.count) specks of dust."
+        dustMessage = spots
+            .count == 1 ? String(localized: "Healed 1 speck of dust.") :
+            String(localized: "Healed \(String(describing: spots.count)) specks of dust.")
     }
 
     /// Remove Dust across the selection: the specks found in the same place on the sensor in
@@ -538,7 +547,7 @@ public extension EditorModel {
             dustSearch = nil
         }
         let openRecipe = recipe
-        dustSearch = SettingsSync.Progress(title: "Finding Dust", done: 0, total: chosen.count)
+        dustSearch = SettingsSync.Progress(title: String(localized: "Finding Dust"), done: 0, total: chosen.count)
         // A large source's photos are found by their IDs, off the main thread, their rows left unread.
         let selected = await chosen.all()
         let targets = [open] + selected.filter { $0 != open }
@@ -561,28 +570,32 @@ public extension EditorModel {
             else { return nil }
             return (file.url, edit)
         }
-        dustSearch = SettingsSync.Progress(title: "Finding Dust", done: 0, total: photos.count)
+        dustSearch = SettingsSync.Progress(title: String(localized: "Finding Dust"), done: 0, total: photos.count)
         let finder = makeWorkerEngine?() ?? engine
         let found = await finder.detectDust(in: photos, sensitivity: 50) { [weak self] done in
             Task { @MainActor in self?.dustSearch?.done = done }
         }
         let specks = Set(found.values.flatMap { $0.map { "\($0.center.x),\($0.center.y)" } }).count
         guard !found.isEmpty else {
-            dustMessage = "No dust found in the same place in two or more photos."
+            dustMessage = String(localized: "No dust found in the same place in two or more photos.")
             return
         }
         // Whichever photo is open when the batch reaches it is healed in the editor, not behind it.
         var healed: Set<PhotoAddress> = []
-        settingsSync.run(.healDust(found), on: targets, title: "Remove Dust") { [weak self] photo, recipe in
-            healed.insert(photo)
-            self?.written(photo, recipe)
-        }
+        settingsSync
+            .run(.healDust(found), on: targets, title: String(localized: "Remove Dust")) { [weak self] photo, recipe in
+                healed.insert(photo)
+                self?.written(photo, recipe)
+            }
         dustSearch = nil
         // Still finding dust until the batch is done: it heals the open photo in the editor too.
         await settingsSync.idle()
         dustMessage = healed.isEmpty
-            ? "The dust found couldn't be healed."
-            : "Healed \(specks == 1 ? "1 speck" : "\(specks) specks") of dust in \(healed.count == 1 ? "1 photo" : "\(healed.count) photos")."
+            ? String(localized: "The dust found couldn't be healed.")
+            :
+            String(
+                localized: "Healed \(String(describing: specks == 1 ? String(localized: "1 speck") : "\(specks) specks")) of dust in \(String(describing: healed.count == 1 ? String(localized: "1 photo") : "\(healed.count) photos")).",
+            )
     }
 
     /// Heals `specks` in `url` as a step of its history when it is the photo open; false when it
@@ -599,7 +612,7 @@ public extension EditorModel {
         guard !spots.isEmpty else { return true }
         var next = recipe
         next.spots += spots
-        commit(next, .retouch, "Remove Dust")
+        commit(next, .retouch, String(localized: "Remove Dust"))
         return true
     }
 
@@ -619,7 +632,7 @@ public extension EditorModel {
     func deleteSpot(_ id: UUID) {
         var next = recipe
         next.spots.removeAll { $0.id == id }
-        commit(next, .retouch, "Delete Spot")
+        commit(next, .retouch, String(localized: "Delete Spot"))
         if selectedSpotID == id {
             selectedSpotID = nil
         }
@@ -628,7 +641,7 @@ public extension EditorModel {
     func deleteAllSpots() {
         var next = recipe
         next.spots = []
-        commit(next, .retouch, "Delete All Spots")
+        commit(next, .retouch, String(localized: "Delete All Spots"))
         selectedSpotID = nil
     }
 
@@ -655,7 +668,7 @@ public extension EditorModel {
         earlier.spots = Array(recipe.spots.prefix { $0.id != spot.id })
         guard let source = await engine.retouchSource(for: spot, recipe: earlier), currentVisit == visit
         else { return }
-        updateSpot(spot.id, name: "New Source") { $0.source = source }
+        updateSpot(spot.id, name: String(localized: "New Source")) { $0.source = source }
     }
 
     internal func spotValue(_ parameter: ParameterID) -> Double {
@@ -672,7 +685,10 @@ public extension EditorModel {
         }
         guard let id = selectedSpotID else { return }
         let value = spotSettings[parameter]
-        updateSpot(id, name: editStart == nil ? "Spot \(parameter.spec.label)" : nil) { spot in
+        updateSpot(
+            id,
+            name: editStart == nil ? String(localized: "Spot \(String(describing: parameter.spec.label))") : nil,
+        ) { spot in
             switch parameter {
             case .spotSize: spot.radius = RetouchSpot.radius(size: value)
             case .spotFeather: spot.feather = value

@@ -143,9 +143,11 @@ public enum ExportActions {
         }
         let answers: [ExistingFilePolicy] = several ? [.overwrite, .addNumber, .skip] : [.overwrite, .addNumber]
         for answer in answers {
-            alert.addButton(withTitle: answer == .overwrite ? "Replace" : answer == .addNumber ? "Keep Both" : "Skip")
+            alert
+                .addButton(withTitle: answer == .overwrite ? String(localized: "Replace") : answer == .addNumber ?
+                    String(localized: "Keep Both") : String(localized: "Skip"))
         }
-        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: String(localized: "Cancel"))
         alert.beginSheetModal(for: window) { response in
             let index = response.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
             guard answers.indices.contains(index) else { return }
@@ -183,7 +185,7 @@ public enum ExportActions {
         }
         // The open photo's other edits are read from its sidecar.
         model.saveNow()
-        model.activity.record(.export, "Export of \(job.targets.count) photos")
+        model.activity.record(.export, String(localized: "Export of \(String(describing: job.targets.count)) photos"))
         model.batchExport.run(BatchExport.Job(
             targets: job.targets, photos: job.photos, settings: job.settings, open: open,
         ) { report in
@@ -195,7 +197,10 @@ public enum ExportActions {
         _ target: ExportNames.Target, settings: ExportSettings, model: EditorModel, window: NSWindow?,
     ) {
         guard target.existing != .skipped else {
-            model.activity.record(.export, "\(target.url.lastPathComponent) exists, so it was skipped")
+            model.activity.record(
+                .export,
+                String(localized: "\(String(describing: target.url.lastPathComponent)) exists, so it was skipped"),
+            )
             return
         }
         Task {
@@ -206,8 +211,8 @@ public enum ExportActions {
                 }
             } catch {
                 let alert = NSAlert(error: error)
-                alert.addButton(withTitle: "OK")
-                alert.addButton(withTitle: "Report This Problem…")
+                alert.addButton(withTitle: String(localized: "OK"))
+                alert.addButton(withTitle: String(localized: "Report This Problem…"))
                 show(alert, on: window) { response in
                     if response == .alertSecondButtonReturn {
                         model.sendFeedback(FeedbackPrefill(
@@ -235,14 +240,17 @@ public enum ExportActions {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = report.failures.count == 1
-            ? "1 of the \(report.total) photos wasn't exported."
-            : "\(report.failures.count) of the \(report.total) photos weren't exported."
+            ? String(localized: "1 of the \(String(describing: report.total)) photos wasn't exported.")
+            :
+            String(
+                localized: "\(String(describing: report.failures.count)) of the \(String(describing: report.total)) photos weren't exported.",
+            )
         alert.informativeText = failureList(report.failures)
-        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: String(localized: "OK"))
         if !report.written.isEmpty {
-            alert.addButton(withTitle: "Show in Finder")
+            alert.addButton(withTitle: String(localized: "Show in Finder"))
         }
-        alert.addButton(withTitle: "Report This Problem…")
+        alert.addButton(withTitle: String(localized: "Report This Problem…"))
         let showsFinder = !report.written.isEmpty
         show(alert, on: window) { response in
             switch response {
@@ -259,7 +267,8 @@ public enum ExportActions {
     /// Each photo and why, the first ten, then how many more.
     static func failureList(_ failures: [BatchExport.Failure]) -> String {
         let shown = failures.prefix(10).map { "\($0.photo.lastPathComponent): \($0.reason)" }
-        let more = failures.count > shown.count ? ["And \(failures.count - shown.count) more."] : []
+        let more = failures.count > shown
+            .count ? [String(localized: "And \(String(describing: failures.count - shown.count)) more.")] : []
         return (shown + more).joined(separator: "\n")
     }
 

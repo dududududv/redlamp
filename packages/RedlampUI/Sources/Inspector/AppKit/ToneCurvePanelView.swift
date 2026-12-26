@@ -12,12 +12,18 @@ import SwiftUI
     public static func make(model: EditorModel) -> PanelSectionView {
         let state = ToneCurveState()
         let picker = PaddingView(
-            ControlRowView(label: "Curve", controls: [HostedControl(model: model, ToneCurveModePicker(state: state))]),
+            ControlRowView(
+                label: String(localized: "Curve"),
+                controls: [HostedControl(model: model, ToneCurveModePicker(state: state))],
+            ),
             bottom: 6,
         )
         let channel = PaddingView(
             ControlRowView(
-                label: "Channel", controls: [HostedControl(model: model, ToneCurveChannelPicker(state: state))],
+                label: String(localized: "Channel"), controls: [HostedControl(
+                    model: model,
+                    ToneCurveChannelPicker(state: state),
+                )],
             ),
             bottom: 6,
         )
@@ -26,7 +32,7 @@ import SwiftUI
             SplitHandlesView(model: model),
             SplitValuesView(model: model),
             SubsectionHeaderView(
-                title: "Region",
+                title: String(localized: "Region"),
                 parameters: [.curveHighlights, .curveLights, .curveDarks, .curveShadows],
                 editor: model,
             ),
@@ -77,7 +83,7 @@ private struct ToneCurveModePicker: View {
     @Bindable var state: ToneCurveState
 
     var body: some View {
-        ChoiceMenu("Curve", selection: $state.mode)
+        ChoiceMenu(String(localized: "Curve"), selection: $state.mode)
             .controlSize(.small)
             .automationIdentifier("curve.mode")
     }
@@ -87,7 +93,7 @@ private struct ToneCurveChannelPicker: View {
     @Bindable var state: ToneCurveState
 
     var body: some View {
-        ChoiceMenu("Channel", selection: $state.channel)
+        ChoiceMenu(String(localized: "Channel"), selection: $state.channel)
             .controlSize(.small)
             .automationIdentifier("curve.channel")
     }
@@ -416,7 +422,7 @@ final class SplitHandlesView: LayerDrawnView, NSViewToolTipOwner {
     ) -> String {
         let index = Int(bitPattern: userData) - 1
         let parameter = Self.parameters[max(0, min(index, Self.parameters.count - 1))]
-        return "\(parameter.spec.label): drag to move, double-click to reset"
+        return String(localized: "\(String(describing: parameter.spec.label)): drag to move, double-click to reset")
     }
 }
 
@@ -429,7 +435,10 @@ final class SplitValuesView: NSView {
 
     init(model: EditorModel) {
         self.model = model
-        row = LabelledValuesView(title: "Splits", Self.parameters.map { ("", .editing($0, in: model)) })
+        row = LabelledValuesView(
+            title: String(localized: "Splits"),
+            Self.parameters.map { ("", .editing($0, in: model)) },
+        )
         super.init(frame: .zero)
         addSubview(row)
     }
@@ -481,7 +490,7 @@ final class PointValuesView: NSView {
         let output = ValueFieldView(spec: Self.spec)
         input.setAccessibilityIdentifier("curve.point.input")
         output.setAccessibilityIdentifier("curve.point.output")
-        row = LabelledValuesView([("Input", input), ("Output", output)])
+        row = LabelledValuesView([(String(localized: "Input"), input), (String(localized: "Output"), output)])
         super.init(frame: .zero)
         addSubview(row)
         for (field, axis) in [(input, Axis.input), (output, .output)] {
@@ -515,7 +524,7 @@ final class PointValuesView: NSView {
             guard let self else { return }
             let points = model.pointCurve(state.channel).sorted { $0.x < $1.x }
             guard let index = state.selectedPoint, points.indices.contains(index) else {
-                row.hint = "Click a point to type its Input and Output"
+                row.hint = String(localized: "Click a point to type its Input and Output")
                 return
             }
             row.hint = nil

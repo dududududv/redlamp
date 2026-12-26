@@ -90,7 +90,9 @@ public struct LibraryItem: Identifiable, Hashable, Sendable {
     /// file's (`Copy 1, a version of IMG_0001.CR3`).
     public var title: String {
         guard version != nil else { return name }
-        return "\(versionName ?? "A version"), a version of \(name)"
+        return String(
+            localized: "\(String(describing: versionName ?? String(localized: "A version"))), a version of \(String(describing: name))",
+        )
     }
 
     /// The end of its cell's accessibility identifier, apart from its file's and its other versions' cells: its file's
@@ -111,16 +113,16 @@ public enum PanelID: String, CaseIterable, Identifiable, Sendable {
 
     public var title: String {
         switch self {
-        case .basic: "Basic"
-        case .toneCurve: "Tone Curve"
-        case .colorMixer: "Color Mixer"
-        case .colorGrading: "Color Grading"
-        case .detail: "Detail"
-        case .lens: "Lens Corrections"
-        case .transform: "Transform"
-        case .effects: "Effects"
-        case .border: "Border"
-        case .calibration: "Calibration"
+        case .basic: String(localized: "Basic")
+        case .toneCurve: String(localized: "Tone Curve")
+        case .colorMixer: String(localized: "Color Mixer")
+        case .colorGrading: String(localized: "Color Grading")
+        case .detail: String(localized: "Detail")
+        case .lens: String(localized: "Lens Corrections")
+        case .transform: String(localized: "Transform")
+        case .effects: String(localized: "Effects")
+        case .border: String(localized: "Border")
+        case .calibration: String(localized: "Calibration")
         }
     }
 
@@ -289,12 +291,12 @@ public enum SidebarSection: String, CaseIterable, Identifiable, Sendable {
 
     public var title: String {
         switch self {
-        case .navigator: "Navigator"
-        case .folders: "Folders"
-        case .baseLooks: "Base Looks"
-        case .recipes: "Recipes"
-        case .snapshots: "Snapshots"
-        case .history: "History"
+        case .navigator: String(localized: "Navigator")
+        case .folders: String(localized: "Folders")
+        case .baseLooks: String(localized: "Base Looks")
+        case .recipes: String(localized: "Recipes")
+        case .snapshots: String(localized: "Snapshots")
+        case .history: String(localized: "History")
         }
     }
 
@@ -326,9 +328,9 @@ public enum CompareLayout: String, CaseIterable, Identifiable, Sendable {
 
     public var title: String {
         switch self {
-        case .toggle: "Full Frame"
-        case .sideBySide: "Side by Side"
-        case .split: "Diagonal Split"
+        case .toggle: String(localized: "Full Frame")
+        case .sideBySide: String(localized: "Side by Side")
+        case .split: String(localized: "Diagonal Split")
         }
     }
 
@@ -357,11 +359,11 @@ public enum EditTool: String, CaseIterable, Identifiable, Sendable {
 
     public var title: String {
         switch self {
-        case .edit: "Edit"
-        case .crop: "Crop & Straighten"
-        case .heal: "Healing"
-        case .redEye: "Red Eye Correction"
-        case .masking: "Masking"
+        case .edit: String(localized: "Edit")
+        case .crop: String(localized: "Crop & Straighten")
+        case .heal: String(localized: "Healing")
+        case .redEye: String(localized: "Red Eye Correction")
+        case .masking: String(localized: "Masking")
         }
     }
 
@@ -389,17 +391,21 @@ public enum EditTool: String, CaseIterable, Identifiable, Sendable {
     public var plannedPhase: String? {
         switch self {
         case .edit, .masking, .crop, .heal: nil
-        case .redEye: "Phase 3"
+        case .redEye: String(localized: "Phase 3")
         }
     }
 
     public var summary: String {
         switch self {
         case .edit: ""
-        case .crop: "Crop with aspect presets and overlays, straighten with the level tool, rotate and flip."
-        case .heal: "Heal and Clone spots, each copying from the best source nearby."
-        case .redEye: "Red Eye and Pet Eye correction."
-        case .masking: "Linear and radial gradients, brush, color and luminance range, and AI subject, sky, background and people masks."
+        case .crop: String(
+                localized: "Crop with aspect presets and overlays, straighten with the level tool, rotate and flip.",
+            )
+        case .heal: String(localized: "Heal and Clone spots, each copying from the best source nearby.")
+        case .redEye: String(localized: "Red Eye and Pet Eye correction.")
+        case .masking: String(
+                localized: "Linear and radial gradients, brush, color and luminance range, and AI subject, sky, background and people masks.",
+            )
         }
     }
 }

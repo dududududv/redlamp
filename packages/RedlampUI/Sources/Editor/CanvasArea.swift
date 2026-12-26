@@ -182,13 +182,17 @@ import UniformTypeIdentifiers
             if let message = model.errorMessage {
                 HStack(spacing: 10) {
                     Label(message, systemImage: "exclamationmark.triangle")
-                    Button(model.formatNotSupportedYet ? "Send Feedback…" : "Report…") {
-                        model.sendFeedback(model.openErrorReport)
-                    }
-                    .buttonStyle(.borderless)
-                    .help(model.formatNotSupportedYet
-                        ? "Ask for these files to be supported. You can follow the reply in Your Reports."
-                        : "Report a Bug about this photo not opening")
+                    Button(model
+                        .formatNotSupportedYet ? String(localized: "Send Feedback…") : String(localized: "Report…")) {
+                            model.sendFeedback(model.openErrorReport)
+                        }
+                        .buttonStyle(.borderless)
+                        .help(model.formatNotSupportedYet
+                            ?
+                            String(
+                                localized: "Ask for these files to be supported. You can follow the reply in Your Reports.",
+                            )
+                            : String(localized: "Report a Bug about this photo not opening"))
                 }
                 .font(.callout)
                 .padding(.horizontal, 14)
@@ -207,36 +211,40 @@ import UniformTypeIdentifiers
             return status
         }
         if let kind = model.drawingKind {
-            return "Drag on the photo to draw a \(kind.name)  ·  Esc to cancel"
+            return String(localized: "Drag on the photo to draw a \(String(describing: kind.name))  ·  Esc to cancel")
         }
         if model.eyedropperActive {
-            return "Click a neutral area to set white balance  ·  Esc to cancel"
+            return String(localized: "Click a neutral area to set white balance  ·  Esc to cancel")
         }
         if model.pointColorEyedropperActive {
-            return "Click a colour to add a Point Color swatch  ·  Esc to cancel"
+            return String(localized: "Click a colour to add a Point Color swatch  ·  Esc to cancel")
         }
         if model.calibrationTargetActive {
-            return "Click the target's grey patch to calibrate  ·  Esc to cancel"
+            return String(localized: "Click the target's grey patch to calibrate  ·  Esc to cancel")
         }
         if let recipe = model.previewingRecipe {
-            return "Preview: \(recipe.name)"
+            return String(localized: "Preview: \(String(describing: recipe.displayName))")
         }
         if let look = model.previewingLook {
-            return "Preview: \(look.look.name)"
+            return String(localized: "Preview: \(String(describing: look.look.name))")
         }
         if model.previewingEdit != nil {
-            return "Preview"
+            return String(localized: "Preview")
         }
         if model.isShowingOriginal {
-            return "Before"
+            return String(localized: "Before")
         }
         if let notice = model.notice, !model.canStartOver {
             return notice
         }
         if let standIn = model.cameraProfileStandIn {
-            return "\(model.baseLook.name) isn't on this Mac  ·  \(standIn.name) stands in"
+            return String(
+                localized: "\(String(describing: model.baseLook.name)) isn't on this Mac  ·  \(String(describing: standIn.name)) stands in",
+            )
         }
-        return "Base Look “\(model.baseLook.name)” isn't installed  ·  Showing the photo without it"
+        return String(
+            localized: "Base Look “\(String(describing: model.baseLook.name))” isn't installed  ·  Showing the photo without it",
+        )
     }
 }
 
@@ -267,7 +275,7 @@ private struct InfoOverlay: View {
                 if metadata.rating > 0 || metadata.flag != nil {
                     Text([
                         metadata.rating > 0 ? String(repeating: "★", count: metadata.rating) : nil,
-                        metadata.flag.map { $0 == .pick ? "Pick" : "Rejected" },
+                        metadata.flag.map { $0 == .pick ? String(localized: "Pick") : String(localized: "Rejected") },
                     ].compactMap(\.self).joined(separator: "  "))
                 }
             }
@@ -287,9 +295,9 @@ private struct DamagedEditBanner: View {
         HStack(spacing: 10) {
             Label(notice, systemImage: "exclamationmark.triangle.fill")
                 .symbolRenderingMode(.multicolor)
-            Button("Start Over") { model.startOver() }
+            Button(String(localized: "Start Over")) { model.startOver() }
                 .buttonStyle(.borderless)
-                .help("Start a new edit. The damaged file is kept in the photo's sidecar.")
+                .help(String(localized: "Start a new edit. The damaged file is kept in the photo's sidecar."))
         }
         .font(.system(size: 12, weight: .medium))
         .padding(.horizontal, 14)
@@ -320,8 +328,8 @@ private struct CanvasControls: View {
         GlassEffectContainer(spacing: 8) {
             HStack(spacing: 8) {
                 HStack(spacing: 2) {
-                    zoomButton("Fit", .fit)
-                    zoomButton("Fill", .fill)
+                    zoomButton(String(localized: "Fit"), .fit)
+                    zoomButton(String(localized: "Fill"), .fill)
                     zoomButton("1:1", .oneToOne)
                     zoomButton("2:1", .twoToOne)
                     Text("\(model.canvas.zoomPercent)%")
@@ -335,7 +343,11 @@ private struct CanvasControls: View {
 
                 HStack(spacing: 4) {
                     HStack(spacing: 0) {
-                        iconToggle(model.compareLayout.symbol, isOn: $model.showBefore, help: "Before / After (\\)")
+                        iconToggle(
+                            model.compareLayout.symbol,
+                            isOn: $model.showBefore,
+                            help: String(localized: "Before / After (\\)"),
+                        )
                         Menu {
                             CompareLayoutPicker()
                         } label: {
@@ -348,11 +360,23 @@ private struct CanvasControls: View {
                         .buttonStyle(.plain)
                         .menuIndicator(.hidden)
                         .fixedSize()
-                        .help("Before / After Layout (Y)")
+                        .help(String(localized: "Before / After Layout (Y)"))
                     }
-                    iconToggle("exclamationmark.triangle", isOn: $model.showClipping, help: "Show Clipping (J)")
-                    iconToggle("camera.aperture", isOn: $model.showRawClipping, help: "Show Sensor Clipping (⌥J)")
-                    iconToggle("square.dashed", isOn: $model.colorAssessment, help: "Color Assessment View (⇧L)")
+                    iconToggle(
+                        "exclamationmark.triangle",
+                        isOn: $model.showClipping,
+                        help: String(localized: "Show Clipping (J)"),
+                    )
+                    iconToggle(
+                        "camera.aperture",
+                        isOn: $model.showRawClipping,
+                        help: String(localized: "Show Sensor Clipping (⌥J)"),
+                    )
+                    iconToggle(
+                        "square.dashed",
+                        isOn: $model.colorAssessment,
+                        help: String(localized: "Color Assessment View (⇧L)"),
+                    )
                 }
                 .padding(.horizontal, 6)
                 .padding(.vertical, 5)
@@ -368,7 +392,7 @@ private struct CanvasControls: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 7)
                     .glassEffect(.regular, in: .capsule)
-                    .help("GPU render time of the last frame")
+                    .help(String(localized: "GPU render time of the last frame"))
                 }
             }
         }
@@ -408,7 +432,7 @@ public struct CompareLayoutPicker: View {
     public init() {}
 
     public var body: some View {
-        Picker("Before / After Layout", selection: Binding(
+        Picker(String(localized: "Before / After Layout"), selection: Binding(
             get: { model.compareLayout },
             set: { model.showComparison(in: $0) },
         )) {
@@ -429,16 +453,18 @@ private struct EmptyStateView: View {
             Image(systemName: "photo.stack")
                 .font(.system(size: 44, weight: .light))
                 .foregroundStyle(Theme.secondaryLabel)
-            Text("Open a folder of photos to start editing")
+            Text(String(localized: "Open a folder of photos to start editing"))
                 .font(.title3)
                 .foregroundStyle(Theme.value)
             Text(
-                "RAW from most cameras (ARW, CR3, NEF, RAF, DNG…), plus JPEG, HEIC and TIFF.\nOr drop files and folders here.",
+                String(
+                    localized: "RAW from most cameras (ARW, CR3, NEF, RAF, DNG…), plus JPEG, HEIC and TIFF.\nOr drop files and folders here.",
+                ),
             )
             .multilineTextAlignment(.center)
             .font(.callout)
             .foregroundStyle(Theme.secondaryLabel)
-            Button("Open Folder…", action: onOpen)
+            Button(String(localized: "Open Folder…"), action: onOpen)
                 .buttonStyle(.glassProminent)
                 .controlSize(.large)
                 .keyboardShortcut("o")

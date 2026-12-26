@@ -25,7 +25,11 @@ final class SidebarListView: PanelColumnScrollView, NSSearchFieldDelegate {
     private let clearHistory: SymbolImageView
     private var tracker: Tracker?
     private var lookTracker: Tracker?
-    private var expandedGroups: Set<String> = ["Favorites", "My Recipes", "Essentials"]
+    private var expandedGroups: Set<String> = [
+        "Favorites",
+        "My Recipes",
+        "Essentials",
+    ]
     /// Favorites and Redlamp, and the folder holding the photo's look when a photo opens.
     private(set) var expandedLookFolders: Set<String> = [BaseLookFolders.favorites, BaseLookGroups.redlamp]
     private var expandedSessions: Set<UUID> = []
@@ -47,9 +51,11 @@ final class SidebarListView: PanelColumnScrollView, NSSearchFieldDelegate {
         let recipes = SidebarOutlineView(model: model)
         let snapshots = SidebarOutlineView(model: model)
         let history = SidebarOutlineView(model: model)
-        let addFolder = Self.headerButton("plus", help: "Add Folder…") { FolderActions.add(model: model) }
-        let createSnapshot = Self.headerButton("plus", help: "Create Snapshot (⌘N)") { model.createSnapshot() }
-        let clearHistory = Self.headerButton("xmark", help: "Clear History") { model.clearHistory() }
+        let addFolder = Self
+            .headerButton("plus", help: String(localized: "Add Folder…")) { FolderActions.add(model: model) }
+        let createSnapshot = Self
+            .headerButton("plus", help: String(localized: "Create Snapshot (⌘N)")) { model.createSnapshot() }
+        let clearHistory = Self.headerButton("xmark", help: String(localized: "Clear History")) { model.clearHistory() }
         let panels: [SidebarSection: PanelSectionView] = [
             .folders: PanelSectionView(
                 section: .folders, model: model, accessory: addFolder, insets: Self.listInsets, rows: [folders],
@@ -85,13 +91,13 @@ final class SidebarListView: PanelColumnScrollView, NSSearchFieldDelegate {
         )
 
         Self.setUp(
-            searchField, placeholder: "Search recipes", identifier: "recipes.search",
-            help: "Search recipes by name or tag. Lightroom's words work too: preset, profile, LUT.",
+            searchField, placeholder: String(localized: "Search recipes"), identifier: "recipes.search",
+            help: String(localized: "Search recipes by name or tag. Lightroom's words work too: preset, profile, LUT."),
         )
         Self.setUp(
-            lookSearchField, placeholder: "Search Base Looks", identifier: "baseLooks.search",
-            help: "Search Base Looks by name, maker or kind: kodak, slide, black and white. "
-                + "Profile, film, simulation and LUT list a whole kind.",
+            lookSearchField, placeholder: String(localized: "Search Base Looks"), identifier: "baseLooks.search",
+            help: String(localized: "Search Base Looks by name, maker or kind: kodak, slide, black and white. ")
+                + String(localized: "Profile, film, simulation and LUT list a whole kind."),
         )
         searchField.delegate = self
         lookSearchField.delegate = self
@@ -117,7 +123,7 @@ final class SidebarListView: PanelColumnScrollView, NSSearchFieldDelegate {
         recipes.content = { [weak self] in self?.recipeRows() ?? [] }
         snapshots.content = { [model] in
             model.snapshots.isEmpty
-                ? [SidebarNode(.placeholder("No snapshots"))]
+                ? [SidebarNode(.placeholder(String(localized: "No snapshots")))]
                 : model.snapshots.map { SidebarNode(.snapshot($0)) }
         }
         history.content = { [weak self] in self?.historyRows() ?? [] }
@@ -189,7 +195,7 @@ final class SidebarListView: PanelColumnScrollView, NSSearchFieldDelegate {
         }
         let found = BaseLookFolders.search(trimmed, in: folders)
         guard !found.isEmpty else {
-            return [SidebarNode(.placeholder("No matching Base Looks"))]
+            return [SidebarNode(.placeholder(String(localized: "No matching Base Looks")))]
         }
         return found.map { SidebarNode(.look($0, current: $0.isLook(of: look), showsFolder: true)) }
     }
@@ -222,8 +228,8 @@ final class SidebarListView: PanelColumnScrollView, NSSearchFieldDelegate {
             let found = model.recipes.searchPresets(trimmed)
             rows += found.map { SidebarNode(.recipe($0)) }
             if found.isEmpty {
-                rows.append(SidebarNode(.placeholder("No matching recipes")))
-                rows.append(SidebarNode(.placeholder("Looks and film stocks are in Base Looks")))
+                rows.append(SidebarNode(.placeholder(String(localized: "No matching recipes"))))
+                rows.append(SidebarNode(.placeholder(String(localized: "Looks and film stocks are in Base Looks"))))
             }
         }
         return rows
@@ -285,19 +291,19 @@ final class SidebarListView: PanelColumnScrollView, NSSearchFieldDelegate {
     /// Importing works without a photo; creating a recipe is disabled in the menu instead. LUTs import
     /// from Base Looks.
     private static func recipesButton(model: EditorModel) -> SymbolImageView {
-        let control = headerButton("plus", help: "Create or Import a Recipe") {}
+        let control = headerButton("plus", help: String(localized: "Create or Import a Recipe")) {}
         control.onClick = { [weak control] in
             guard let control else { return }
             let menu = NSMenu()
             menu.autoenablesItems = false
-            let create = NSMenuItem(title: "Create Recipe from Current Edit…") {
+            let create = NSMenuItem(title: String(localized: "Create Recipe from Current Edit…")) {
                 RecipeActions.createRecipe(model: model)
             }
             create.keyEquivalent = "n"
             create.keyEquivalentModifierMask = [.command, .shift]
             create.isEnabled = model.info != nil
             menu.addItem(create)
-            menu.addItem(NSMenuItem(title: "Import Recipe or Lightroom Preset…") {
+            menu.addItem(NSMenuItem(title: String(localized: "Import Recipe or Lightroom Preset…")) {
                 RecipeActions.importRecipes(model: model)
             })
             menu.popUp(positioning: nil, at: CGPoint(x: 0, y: control.bounds.height + 4), in: control)
@@ -307,16 +313,19 @@ final class SidebarListView: PanelColumnScrollView, NSSearchFieldDelegate {
 
     /// LUTs, the photographer's Adobe camera profiles and Fujifilm's LUTs, none of which needs a photo.
     private static func baseLooksButton(model: EditorModel) -> SymbolImageView {
-        let control = headerButton("plus", help: "Import a LUT or Choose Camera Profiles") {}
+        let control = headerButton("plus", help: String(localized: "Import a LUT or Choose Camera Profiles")) {}
         control.onClick = { [weak control] in
             guard let control else { return }
             let menu = NSMenu()
-            menu.addItem(NSMenuItem(title: "Import LUT (.cube, .3dl or HaldCLUT)…") {
+            menu.addItem(NSMenuItem(title: String(localized: "Import LUT (.cube, .3dl or HaldCLUT)…")) {
                 RecipeActions.importLooks(model: model)
             })
-            menu.addItem(NSMenuItem(title: "Choose Camera Profiles…") { CameraProfileChooser.choose(model: model) })
+            menu
+                .addItem(NSMenuItem(title: String(localized: "Choose Camera Profiles…")) {
+                    CameraProfileChooser.choose(model: model)
+                })
             menu.addItem(.separator())
-            menu.addItem(NSMenuItem(title: "Get Fujifilm's LUTs…") {
+            menu.addItem(NSMenuItem(title: String(localized: "Get Fujifilm's LUTs…")) {
                 NSWorkspace.shared.open(FujifilmLUT.downloadPage)
             })
             menu.popUp(positioning: nil, at: CGPoint(x: 0, y: control.bounds.height + 4), in: control)

@@ -14,15 +14,15 @@ final class PhotoPanelView: PanelStackView {
 
         var title: String {
             switch self {
-            case .name: "File Name"
-            case .folder: "Folder"
-            case .size: "File Size"
-            case .modified: "Modified"
-            case .rating: "Rating"
-            case .flag: "Flag"
-            case .label: "Label"
-            case .marked: "Marked"
-            case .edited: "Edited"
+            case .name: String(localized: "File Name")
+            case .folder: String(localized: "Folder")
+            case .size: String(localized: "File Size")
+            case .modified: String(localized: "Modified")
+            case .rating: String(localized: "Rating")
+            case .flag: String(localized: "Flag")
+            case .label: String(localized: "Label")
+            case .marked: String(localized: "Marked")
+            case .edited: String(localized: "Edited")
             }
         }
     }
@@ -78,11 +78,15 @@ final class PhotoPanelView: PanelStackView {
         case .folder: return URL(fileURLWithPath: item.folderPath).lastPathComponent
         case .size: return ByteCountFormatter.string(fromByteCount: item.size, countStyle: .file)
         case .modified: return item.modified.formatted(date: .abbreviated, time: .shortened)
-        case .rating: return metadata.rating > 0 ? String(repeating: "★", count: metadata.rating) : "None"
-        case .flag: return metadata.flag.map { $0 == .pick ? "Pick" : "Rejected" } ?? "None"
-        case .label: return metadata.label.map(\.rawValue.capitalized) ?? metadata.customLabel ?? "None"
-        case .marked: return metadata.mark ? "Yes" : "No"
-        case .edited: return item.hasEdits ? "Yes" : "No"
+        case .rating: return metadata
+            .rating > 0 ? String(repeating: "★", count: metadata.rating) : String(localized: "None")
+        case .flag: return metadata.flag
+            .map { $0 == .pick ? String(localized: "Pick") : String(localized: "Rejected") } ??
+            String(localized: "None")
+        case .label: return metadata.label.map { NSLocalizedString($0.rawValue.capitalized, comment: "") } ?? metadata
+            .customLabel ?? String(localized: "None")
+        case .marked: return metadata.mark ? String(localized: "Yes") : String(localized: "No")
+        case .edited: return item.hasEdits ? String(localized: "Yes") : String(localized: "No")
         }
     }
 }

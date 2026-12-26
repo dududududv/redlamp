@@ -13,12 +13,18 @@ public enum ModelStoreError: Error, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case let .unknownModel(id): "There is no model called \(id)."
-        case let .notOffered(id): "\(id) is for evaluation only until its licence is cleared."
-        case let .checksumMismatch(path): "A downloaded model file was damaged (\(path)). Try again."
-        case let .download(reason): "The model couldn't be downloaded: \(reason)"
+        case let .unknownModel(id): String(localized: "There is no model called \(String(describing: id)).")
+        case let .notOffered(id): String(
+                localized: "\(String(describing: id)) is for evaluation only until its licence is cleared.",
+            )
+        case let .checksumMismatch(path): String(
+                localized: "A downloaded model file was damaged (\(String(describing: path))). Try again.",
+            )
+        case let .download(reason): String(localized: "The model couldn't be downloaded: \(String(describing: reason))")
         case let .needsMemory(name, bytes):
-            "\(name) needs \(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .memory)) of memory."
+            String(
+                localized: "\(String(describing: name)) needs \(String(describing: ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .memory))) of memory.",
+            )
         }
     }
 }

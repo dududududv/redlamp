@@ -28,7 +28,7 @@
             let amount = recipe.baseLook.isFirmwareModel ? recipe.baseLook.amount : 100
             next.baseLook = look.reference.withAmount(amount)
             next.treatment = .color
-            commit(anchored(next), .baseLook, "Firmware Model") { $0.baseLook.name }
+            commit(anchored(next), .baseLook, String(localized: "Firmware Model")) { $0.baseLook.name }
         }
 
         /// Changes one of the photo's firmware look settings.

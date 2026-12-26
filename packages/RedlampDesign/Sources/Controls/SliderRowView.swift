@@ -96,8 +96,14 @@ public final class SliderRowView: NSView {
         // Named from the parameter's key, for VoiceOver and the regression suite.
         identify(as: "slider.\(parameter.rawValue)")
         toolTip = spec.availability.isLive
-            ? "Double-click to reset. Shift-drag for fine control. ⌘-scroll to adjust. Drag or click the number."
-            : "\(spec.label) is laid out for reference and renders in \(Self.phase(spec))."
+            ?
+            String(
+                localized: "Double-click to reset. Shift-drag for fine control. ⌘-scroll to adjust. Drag or click the number.",
+            )
+            :
+            String(
+                localized: "\(String(describing: spec.label)) is laid out for reference and renders in \(String(describing: Self.phase(spec))).",
+            )
         wireActions(parameter, editor)
     }
 
@@ -112,7 +118,7 @@ public final class SliderRowView: NSView {
         super.init(frame: CGRect(x: 0, y: 0, width: 280, height: Metrics.rowHeight))
         addParts()
         identify(as: identifier)
-        toolTip = "Double-click to reset. Shift-drag for fine control. Drag or click the number."
+        toolTip = String(localized: "Double-click to reset. Shift-drag for fine control. Drag or click the number.")
         wireActions(value)
     }
 

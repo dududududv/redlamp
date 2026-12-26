@@ -75,7 +75,7 @@ public extension EditorModel {
                 let mask = MaskLayer(name: title, components: components)
                 next.masks.append(mask)
                 selectedMaskID = mask.id
-                commit(next, .mask(kind), "New \(title)")
+                commit(next, .mask(kind), String(localized: "New \(String(describing: title))"))
             }
             selectedComponentID = components.last?.id
         } catch {
@@ -131,7 +131,10 @@ public extension EditorModel {
             guard currentVisit == visit, peoplePicker == nil else { return }
             await startAIMask(kind, part: part, landscape: landscape, operation: operation, addingTo: target)
         } catch {
-            maskMessage = "\(model.name) couldn't be downloaded: \(error)"
+            maskMessage =
+                String(
+                    localized: "\(String(describing: model.name)) couldn't be downloaded: \(String(describing: error))",
+                )
         }
     }
 
@@ -170,7 +173,10 @@ public extension EditorModel {
                     Task { @MainActor [weak self] in self?.modelDownloadProgress = (before + fraction * bytes) / total }
                 }
             } catch {
-                maskMessage = "\(offered.name) couldn't be downloaded: \(error)"
+                maskMessage =
+                    String(
+                        localized: "\(String(describing: offered.name)) couldn't be downloaded: \(String(describing: error))",
+                    )
                 return
             }
             done += offered.downloadBytes
@@ -219,9 +225,12 @@ public extension EditorModel {
         let (next, failed) = await Self.recomputingAIMasks(recipe, in: masks, engine: engine)
         guard currentVisit == visit else { return }
         if failed > 0 {
-            maskMessage = "\(failed) AI mask\(failed == 1 ? "" : "s") couldn't be updated and kept their previous result."
+            maskMessage =
+                String(
+                    localized: "\(String(describing: failed)) AI mask\(String(describing: failed == 1 ? "" : "s")) couldn't be updated and kept their previous result.",
+                )
         }
-        commit(next, .mask(nil), "Update AI Masks")
+        commit(next, .mask(nil), String(localized: "Update AI Masks"))
     }
 
     /// `recipe` with its AI masks (those of the masks `in`, when given) computed again by `engine`

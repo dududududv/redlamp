@@ -28,14 +28,17 @@ struct AreaPicker: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            TextField("Search, for example “object selector” or “export”", text: $query)
+            TextField(String(localized: "Search, for example “object selector” or “export”"), text: $query)
                 .textFieldStyle(.roundedBorder)
                 .padding(10)
             if let suggestion, !searching {
                 Button {
                     choose(suggestion.feature.id)
                 } label: {
-                    Label("Suggested from what you were doing: \(suggestion.path)", systemImage: "sparkle")
+                    Label(
+                        String(localized: "Suggested from what you were doing: \(String(describing: suggestion.path))"),
+                        systemImage: "sparkle",
+                    )
                 }
                 .buttonStyle(.link)
                 .padding(.horizontal, 12)
@@ -81,8 +84,8 @@ struct AreaPicker: View {
         return Group {
             if found.isEmpty {
                 VStack(spacing: 6) {
-                    Text("Nothing matches “\(query)”.")
-                    Text("Try another word, or choose Something Else › Not Sure.").font(.caption)
+                    Text(String(localized: "Nothing matches “\(String(describing: query))”."))
+                    Text(String(localized: "Try another word, or choose Something Else › Not Sure.")).font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

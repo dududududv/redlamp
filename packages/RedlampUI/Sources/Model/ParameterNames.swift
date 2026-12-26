@@ -1,3 +1,4 @@
+import Foundation
 import RedlampEngineAPI
 
 public extension ParameterID {
@@ -6,13 +7,13 @@ public extension ParameterID {
     var displayName: String {
         let label = spec.label
         if let band = ColorBand.allCases.first(where: { $0.hueParameter == self }) {
-            return "\(band.name) Hue"
+            return String(localized: "\(String(describing: band.name)) Hue")
         }
         if let band = ColorBand.allCases.first(where: { $0.saturationParameter == self }) {
-            return "\(band.name) Saturation"
+            return String(localized: "\(String(describing: band.name)) Saturation")
         }
         if let band = ColorBand.allCases.first(where: { $0.luminanceParameter == self }) {
-            return "\(band.name) Luminance"
+            return String(localized: "\(String(describing: band.name)) Luminance")
         }
         if let range = GradingRange.allCases.first(where: {
             [$0.hueParameter, $0.saturationParameter, $0.luminanceParameter].contains(self)
@@ -26,23 +27,23 @@ public extension ParameterID {
             return "\(group) \(label)"
         }
         if PanelID.toneCurve.parameters.contains(self) {
-            return "Curve \(label)"
+            return String(localized: "Curve \(String(describing: label))")
         }
         return label
     }
 
     /// Lightroom's own names where "group label" would read oddly.
     private static let names: [ParameterID: String] = [
-        .noiseLuminance: "Luminance Noise Reduction",
-        .noiseLuminanceDetail: "Luminance Detail",
-        .noiseLuminanceContrast: "Luminance Contrast",
-        .noiseColor: "Color Noise Reduction",
-        .noiseColorDetail: "Color Detail",
-        .noiseColorSmoothness: "Color Smoothness",
-        .vignetteAmount: "Vignette Amount",
-        .vignetteMidpoint: "Vignette Midpoint",
-        .vignetteRoundness: "Vignette Roundness",
-        .vignetteFeather: "Vignette Feather",
-        .vignetteHighlights: "Vignette Highlights",
+        .noiseLuminance: String(localized: "Luminance Noise Reduction"),
+        .noiseLuminanceDetail: String(localized: "Luminance Detail"),
+        .noiseLuminanceContrast: String(localized: "Luminance Contrast"),
+        .noiseColor: String(localized: "Color Noise Reduction"),
+        .noiseColorDetail: String(localized: "Color Detail"),
+        .noiseColorSmoothness: String(localized: "Color Smoothness"),
+        .vignetteAmount: String(localized: "Vignette Amount"),
+        .vignetteMidpoint: String(localized: "Vignette Midpoint"),
+        .vignetteRoundness: String(localized: "Vignette Roundness"),
+        .vignetteFeather: String(localized: "Vignette Feather"),
+        .vignetteHighlights: String(localized: "Vignette Highlights"),
     ]
 }

@@ -329,7 +329,7 @@ final class ImportWindowModel {
             guard sources[index].problem == nil else { continue }
             sources[index].isEjected = sources[index].isEjected || sources[index].outcome != nil
             if !sources[index].isEjected {
-                sources[index].problem = "The card was taken out."
+                sources[index].problem = String(localized: "The card was taken out.")
             }
             sources[index].isIncluded = false
             browsing.removeValue(forKey: sources[index].id)?.cancel()
@@ -586,41 +586,68 @@ extension ImportWindowModel {
     var summary: String {
         if let entry = interrupted.first, !isBusy {
             if entry.state == .rollingBack {
-                return "\(entry.title) was being rolled back when it was interrupted, with "
-                    + "\(Self.count(entry.rolledBack, "photo")) taken back. Resume finishes rolling it back."
+                return String(
+                    localized: "\(String(describing: entry.title)) was being rolled back when it was interrupted, with ",
+                )
+                    +
+                    String(
+                        localized: "\(String(describing: Self.count(entry.rolledBack, "photo"))) taken back. Resume finishes rolling it back.",
+                    )
             }
-            return "\(entry.title) was interrupted with \(entry.done) of \(entry.photos) photos copied. "
-                + "Resume copies the rest from their cards or folders, which have to be there; Roll Back moves "
-                + "those copied to the Trash."
+            return String(
+                localized: "\(String(describing: entry.title)) was interrupted with \(String(describing: entry.done)) of \(String(describing: entry.photos)) photos copied. ",
+            )
+                +
+                String(
+                    localized: "Resume copies the rest from their cards or folders, which have to be there; Roll Back moves ",
+                )
+                + String(localized: "those copied to the Trash.")
         }
         switch phase {
         case .choosing:
             let (photos, bytes) = chosen
-            var text = "\(Self.count(photos, "photo")) chosen, \(ImportFormat.size(bytes))"
+            var text =
+                String(
+                    localized: "\(String(describing: Self.count(photos, "photo"))) chosen, \(String(describing: ImportFormat.size(bytes)))",
+                )
             let imported = alreadyImported
             if imported > 0 {
-                text += "; \(Self.count(imported, "photo")) already in the library, left out"
+                text +=
+                    String(
+                        localized: "; \(String(describing: Self.count(imported, "photo"))) already in the library, left out",
+                    )
             }
             return text + "."
         case .planning:
-            return "Working out where each photo goes…"
+            return String(localized: "Working out where each photo goes…")
         case .copying:
-            guard let progress else { return "Copying…" }
-            return "Copied and verified \(progress.done) of \(Self.count(progress.photos, "photo")), "
-                + "\(ImportFormat.size(progress.copied)) of \(ImportFormat.size(progress.bytes))"
-                + (progress.failed > 0 ? "; \(progress.failed) couldn't be copied" : "") + "."
+            guard let progress else { return String(localized: "Copying…") }
+            return String(
+                localized: "Copied and verified \(String(describing: progress.done)) of \(String(describing: Self.count(progress.photos, "photo"))), ",
+            )
+                +
+                String(
+                    localized: "\(String(describing: ImportFormat.size(progress.copied))) of \(String(describing: ImportFormat.size(progress.bytes)))",
+                )
+                +
+                (progress
+                    .failed > 0 ? String(localized: "; \(String(describing: progress.failed)) couldn't be copied") :
+                    "") + "."
         case .rollingBack:
-            guard let rollbackProgress else { return "Rolling back…" }
-            return "Moving the copies to the Trash: \(rollbackProgress.done) of "
-                + "\(Self.count(rollbackProgress.photos, "photo")) taken back."
+            guard let rollbackProgress else { return String(localized: "Rolling back…") }
+            return String(localized: "Moving the copies to the Trash: \(String(describing: rollbackProgress.done)) of ")
+                + String(localized: "\(String(describing: Self.count(rollbackProgress.photos, "photo"))) taken back.")
         case .finished:
             if let rollback {
                 return Self.describe(rollback) + (failure.map { " " + $0 } ?? "")
             }
             guard let outcome else { return failure ?? "" }
-            var text = "Copied and verified \(outcome.verified) of \(Self.count(outcome.photos, "photo"))"
+            var text =
+                String(
+                    localized: "Copied and verified \(String(describing: outcome.verified)) of \(String(describing: Self.count(outcome.photos, "photo")))",
+                )
             if settings.backup != nil {
-                text += " at the destination and the backup"
+                text += String(localized: " at the destination and the backup")
             }
             text += String(format: " in %.0f s.", outcome.elapsed / .seconds(1))
             if let failure {
@@ -634,53 +661,72 @@ extension ImportWindowModel {
     func detail(of source: Source) -> String {
         if let outcome = source.outcome {
             if source.isEjected {
-                return "Ejected. \(outcome.verified) of \(Self.count(outcome.photos, "photo")) copied and verified."
+                return String(
+                    localized: "Ejected. \(String(describing: outcome.verified)) of \(String(describing: Self.count(outcome.photos, "photo"))) copied and verified.",
+                )
             }
             return outcome.isSafeToErase
-                ? "Safe to erase: every photo copied from it is verified at every destination."
-                : "Not safe to erase: \(outcome.verified) of \(outcome.photos) photos verified"
-                + (outcome.failed > 0 ? ", \(outcome.failed) not copied." : ".")
+                ? String(localized: "Safe to erase: every photo copied from it is verified at every destination.")
+                :
+                String(
+                    localized: "Not safe to erase: \(String(describing: outcome.verified)) of \(String(describing: outcome.photos)) photos verified",
+                )
+                + (outcome.failed > 0 ? String(localized: ", \(String(describing: outcome.failed)) not copied.") : ".")
         }
         if let progress = source.progress {
-            return "Copying: \(progress.done) of \(progress.photos)"
-                + (progress.failed > 0 ? ", \(progress.failed) failed" : "")
+            return String(
+                localized: "Copying: \(String(describing: progress.done)) of \(String(describing: progress.photos))",
+            )
+                + (progress.failed > 0 ? String(localized: ", \(String(describing: progress.failed)) failed") : "")
         }
         if let problem = source.problem {
-            return source.isEjected ? "Ejected." : problem
+            return source.isEjected ? String(localized: "Ejected.") : problem
         }
-        guard source.isListed else { return "Listing…" }
+        guard source.isListed else { return String(localized: "Listing…") }
         var text = Self.count(source.photos.count, "photo")
         if source.imported > 0 {
-            text += ", \(source.imported) already in the library"
+            text += String(localized: ", \(String(describing: source.imported)) already in the library")
         }
         if source.unreadable > 0 {
-            text += ", \(source.unreadable) unreadable"
+            text += String(localized: ", \(String(describing: source.unreadable)) unreadable")
         }
         return text
     }
 
     static func count(_ value: Int, _ noun: String) -> String {
-        "\(value.formatted()) \(noun)\(value == 1 ? "" : "s")"
+        ProgressText.count(value, noun)
     }
 
     /// What a rollback did, as the line under the photos says it.
     static func describe(_ rollback: ImportRollback) -> String {
         let taken = rollback.rolledBack.count
         guard rollback.state == .rolledBack else {
-            return "Rolling back stopped with \(taken) of \(count(rollback.photos, "photo")) taken back. "
-                + "Resume finishes rolling it back."
+            return String(
+                localized: "Rolling back stopped with \(String(describing: taken)) of \(String(describing: count(rollback.photos, "photo"))) taken back. ",
+            )
+                + String(localized: "Resume finishes rolling it back.")
         }
         var text = taken == 0 && rollback.left.isEmpty
-            ? "Rolled back: the import had no copies to take back."
-            : "Rolled back: the copies of \(count(taken, "photo")) are in the Trash and out of the library."
+            ? String(localized: "Rolled back: the import had no copies to take back.")
+            :
+            String(
+                localized: "Rolled back: the copies of \(String(describing: count(taken, "photo"))) are in the Trash and out of the library.",
+            )
         let folders = rollback.removedFolders.count
         if folders > 0 {
-            text += " \(count(folders, "empty folder")) the import made \(folders == 1 ? "is" : "are") removed."
+            text +=
+                String(
+                    localized: " \(String(describing: count(folders, "empty folder"))) the import made \(String(describing: folders == 1 ? String(localized: "is") : String(localized: "are"))) removed.",
+                )
         }
         if let first = rollback.left.first {
             let photos = Set(rollback.left.map(\.photo)).count
-            text += " " + (photos == 1 ? "1 photo is left where it was copied to" : "\(count(photos, "photo")) are "
-                + "left where they were copied to") + ": \((first.path as NSString).lastPathComponent): \(first.message)."
+            text += " " +
+                (photos == 1 ? String(localized: "1 photo is left where it was copied to") :
+                    String(localized: "\(String(describing: count(photos, "photo"))) are ")
+                    + String(
+                        localized: "left where they were copied to",
+                    )) + ": \((first.path as NSString).lastPathComponent): \(first.message)."
         }
         return text
     }

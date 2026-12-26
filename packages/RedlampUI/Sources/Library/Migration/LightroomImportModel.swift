@@ -109,7 +109,7 @@ final class LightroomImportModel {
     private func replan(quietly: Bool = false) {
         guard let url = catalogURL else { return }
         guard let core else {
-            problem = "The library isn't open yet"
+            problem = String(localized: "The library isn't open yet")
             changed()
             return
         }
@@ -174,7 +174,10 @@ final class LightroomImportModel {
         outcome = nil
         started = Date()
         let folders = plan.foldersToAdd
-        editor.activity.record(.action, "Import from Lightroom Classic: “\(plan.name)”")
+        editor.activity.record(
+            .action,
+            String(localized: "Import from Lightroom Classic: “\(String(describing: plan.name))”"),
+        )
         work = Task { [weak self] in
             guard let self else { return }
             if !folders.isEmpty {
@@ -304,19 +307,22 @@ final class LightroomImportModel {
             editor?.pushLightroomImport(outcome.record)
             editor?.activity.record(
                 .action,
-                "Imported \(outcome.record.photos) photos from Lightroom Classic"
-                    + (outcome.record.stopped ? ", stopped before the end" : ""),
+                String(localized: "Imported \(String(describing: outcome.record.photos)) photos from Lightroom Classic")
+                    + (outcome.record.stopped ? String(localized: ", stopped before the end") : ""),
             )
             if !outcome.skipped.isEmpty {
                 let why = Set(outcome.skipped.values).sorted().joined(separator: "; ")
                 editor?.activity.record(
                     .error,
-                    "Lightroom Classic's fields weren't saved to "
-                        + "\(outcome.skipped.count) photos: \(why)",
+                    String(localized: "Lightroom Classic's fields weren't saved to ")
+                        +
+                        String(
+                            localized: "\(String(describing: outcome.skipped.count)) photos: \(String(describing: why))",
+                        ),
                 )
             }
         case let .failure(error):
-            problem = "The import stopped: \(error)"
+            problem = String(localized: "The import stopped: \(String(describing: error))")
             editor?.activity.record(.error, problem ?? "")
         }
         finish(stoppedBeforeImport: false)
@@ -406,41 +412,63 @@ final class LightroomImportModel {
             return problem
         }
         switch phase {
-        case .choosing: return "Choose a Lightroom Classic catalog, or a copy of one: it's read, never changed."
-        case .reading: return "Reading the catalog…"
+        case .choosing: return String(
+                localized: "Choose a Lightroom Classic catalog, or a copy of one: it's read, never changed.",
+            )
+        case .reading: return String(localized: "Reading the catalog…")
         case .reported:
             guard let report else { return "" }
             if report.isEmpty, plan?.foldersToAdd.isEmpty != false {
-                return "Nothing in the catalog would change the library."
+                return String(localized: "Nothing in the catalog would change the library.")
             }
             let adding = plan?.foldersToAdd.count ?? 0
-            return "Importing changes \(Self.count(report.changing, "photo")) in the library"
-                + (adding > 0 ? ", adding \(Self.count(adding, "folder")) to Folders first" : "")
-                + ". Lightroom’s value replaces the library’s where Lightroom has one."
+            return String(
+                localized: "Importing changes \(String(describing: Self.count(report.changing, "photo"))) in the library",
+            )
+                +
+                (adding > 0 ?
+                    String(localized: ", adding \(String(describing: Self.count(adding, "folder"))) to Folders first") :
+                    "")
+                + String(localized: ". Lightroom’s value replaces the library’s where Lightroom has one.")
         case .adding:
-            guard let indexed else { return "Adding the catalog’s folders to Folders…" }
-            return "Adding the catalog’s folders: \(Self.number(indexed.done)) of \(Self.number(indexed.total)) photos "
+            guard let indexed else { return String(localized: "Adding the catalog’s folders to Folders…") }
+            return String(
+                localized: "Adding the catalog’s folders: \(String(describing: Self.number(indexed.done))) of \(String(describing: Self.number(indexed.total))) photos ",
+            )
                 + "indexed…"
         case .importing, .stopping:
-            guard let progress else { return "Importing…" }
-            return (phase == .stopping ? "Stopping after this part: " : "Importing: ")
-                + "\(Self.number(progress.done)) of \(Self.number(progress.total)) photos"
-                + (progress.parts > 1 ? ", part \(progress.part + 1) of \(progress.parts)" : "")
+            guard let progress else { return String(localized: "Importing…") }
+            return (phase == .stopping ? String(localized: "Stopping after this part: ") :
+                String(localized: "Importing: "))
+                +
+                String(
+                    localized: "\(String(describing: Self.number(progress.done))) of \(String(describing: Self.number(progress.total))) photos",
+                )
+                +
+                (progress
+                    .parts > 1 ?
+                    String(
+                        localized: ", part \(String(describing: progress.part + 1)) of \(String(describing: progress.parts))",
+                    ) :
+                    "")
         case .imported:
-            guard let outcome else { return "Imported." }
-            return "Imported \(Self.count(outcome.record.photos, "photo"))"
-                + (outcome.record.stopped ? ", stopped before the end" : "")
+            guard let outcome else { return String(localized: "Imported.") }
+            return String(localized: "Imported \(String(describing: Self.count(outcome.record.photos, "photo")))")
+                + (outcome.record.stopped ? String(localized: ", stopped before the end") : "")
                 +
                 (outcome.skipped
-                    .isEmpty ? "" : "; \(Self.count(outcome.skipped.count, "sidecar")) couldn’t be written")
-                + ". Undo Import takes it back."
-        case .undoing: return "Taking the import back…"
-        case .undone: return "The import is taken back."
+                    .isEmpty ? "" :
+                    String(
+                        localized: "; \(String(describing: Self.count(outcome.skipped.count, "sidecar"))) couldn’t be written",
+                    ))
+                + String(localized: ". Undo Import takes it back.")
+        case .undoing: return String(localized: "Taking the import back…")
+        case .undone: return String(localized: "The import is taken back.")
         }
     }
 
     static func count(_ value: Int, _ noun: String) -> String {
-        value == 1 ? "1 \(noun)" : "\(number(value)) \(noun)s"
+        ProgressText.count(value, noun)
     }
 
     static func number(_ value: Int) -> String {

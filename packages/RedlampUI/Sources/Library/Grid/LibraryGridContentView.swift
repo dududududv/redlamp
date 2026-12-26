@@ -21,7 +21,7 @@ final class LibraryGridContentView: NSView {
         layerContentsRedrawPolicy = .never
         setAccessibilityElement(true)
         setAccessibilityRole(.grid)
-        setAccessibilityLabel("Grid")
+        setAccessibilityLabel(String(localized: "Grid"))
         setAccessibilityIdentifier("library.grid")
         registerForDraggedTypes([LibraryDrags.keyword, LibraryDrags.photos])
     }
@@ -180,7 +180,7 @@ final class LibraryGridContentView: NSView {
         var shown: [String: String] = [:]
         for cell in grid.cells.values where !cell.root.isHidden {
             guard let item = cell.item, cell.proposalShown != nil, let mark = cell.healthMark else { continue }
-            shown[item.name] = mark.word + (cell.proposalFrames?.frame == nil ? "" : " (framed)")
+            shown[item.name] = mark.word + (cell.proposalFrames?.frame == nil ? "" : String(localized: " (framed)"))
         }
         return shown
     }

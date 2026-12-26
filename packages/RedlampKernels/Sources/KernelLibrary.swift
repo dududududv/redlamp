@@ -167,8 +167,10 @@ public enum KernelError: Error, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case let .missingFunction(name): "Metal function \(name) is missing from the kernel library"
-        case .bufferAllocation: "A Metal buffer could not be allocated"
+        case let .missingFunction(name): String(
+                localized: "Metal function \(String(describing: name)) is missing from the kernel library",
+            )
+        case .bufferAllocation: String(localized: "A Metal buffer could not be allocated")
         }
     }
 }

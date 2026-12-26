@@ -177,7 +177,8 @@ extension LibraryGridView {
             guard let item = model.library.items.row(row) else { return "" }
             return item.title + (stackDescription(ofItem: index).map { ", \($0)" } ?? "")
                 + (proposals.mark(for: item.url).map { ": \($0.sentence)" } ?? "")
-        case .header: return headers[index].map { "\($0.title) (click to open or close, ⌥-click for every group)" } ?? ""
+        case .header: return headers[index]
+            .map { String(localized: "\($0.title) (click to open or close, ⌥-click for every group)") } ?? ""
         case .none: return ""
         }
     }
@@ -187,19 +188,24 @@ extension LibraryGridView {
     func stackDescription(ofItem index: Int) -> String? {
         var parts: [String] = []
         if let row = row(ofItem: index), let url = model.library.items.row(row)?.url, suggestedFrames.contains(url) {
-            parts.append("suggested for a focus stack")
+            parts.append(String(localized: "suggested for a focus stack"))
         }
         guard let stacks = cellStacks, let id = photoID(ofItem: index) else {
             return parts.isEmpty ? nil : parts.joined(separator: "; ")
         }
         let (stack, pair) = stacks.badges(of: id)
         if let stack {
-            parts.append("a stack of \(stack.count), \(stack.isOpen ? "open" : "closed")")
+            parts
+                .append(
+                    String(
+                        localized: "a stack of \(String(describing: stack.count)), \(stack.isOpen ? String(localized: "open") : String(localized: "closed"))",
+                    ),
+                )
         }
         if let pair {
             parts
                 .append(
-                    "\(pair.count == 2 ? "a pair" : "\(pair.count) files as one photo"), \(pair.isOpen ? "open" : "closed")",
+                    "\(pair.count == 2 ? String(localized: "a pair") : String(localized: "\(String(describing: pair.count)) files as one photo")), \(pair.isOpen ? String(localized: "open") : String(localized: "closed"))",
                 )
         }
         return parts.isEmpty ? nil : parts.joined(separator: "; ")
@@ -226,7 +232,8 @@ extension LibraryGridView {
             element.setAccessibilityFrame(frame(index))
             element.setAccessibilityLabel(item.title)
             let value = [
-                cell.showsUneditedPreview ? "Unedited preview" : nil, stackDescription(ofItem: index),
+                cell.showsUneditedPreview ? String(localized: "Unedited preview") : nil,
+                stackDescription(ofItem: index),
                 cell.healthMark.map { "\($0.word): \($0.sentence)" },
             ].compactMap(\.self).joined(separator: "; ")
             element.setAccessibilityValue(value.isEmpty ? nil : value)

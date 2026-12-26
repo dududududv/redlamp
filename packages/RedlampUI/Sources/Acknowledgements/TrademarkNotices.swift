@@ -79,17 +79,17 @@ public enum TrademarkNotices {
         ),
     ]
 
-    public static let filmLooks = """
+    public static let filmLooks = String(localized: """
     Redlamp's film looks are its own, modelled on the published datasheets of the films they're \
     named after, and its film icons are its own drawings, not the makers' packaging. Where Redlamp \
     names one of Fujifilm's film simulations, it's to say which look, or which of your own LUTs, \
     is meant.
-    """
+    """)
 
-    public static let others = """
+    public static let others = String(localized: """
     Other names, such as those of camera makers and their cameras, are trademarks of their owners. \
     Redlamp names them only to identify the cameras, files and apps it works with.
-    """
+    """)
 
     /// The notice whose marks include `name`, ignoring case.
     public static func notice(naming name: String) -> TrademarkNotice? {

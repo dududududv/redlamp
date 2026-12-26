@@ -23,13 +23,17 @@ import SwiftUI
 /// Recipes, Snapshots and History.
 @_spi(Harness) public struct SidebarLists: View {
     @Environment(EditorModel.self) private var model
-    @State private var recipesExpanded: Set<String> = ["Favorites", "My Recipes", "Essentials"]
+    @State private var recipesExpanded: Set<String> = [
+        "Favorites",
+        "My Recipes",
+        "Essentials",
+    ]
 
     public init() {}
 
     public var body: some View {
         List {
-            Section("Recipes") {
+            Section(String(localized: "Recipes")) {
                 ForEach(model.recipes.sections, id: \.name) { group in
                     DisclosureGroup(
                         isExpanded: Binding(
@@ -47,14 +51,14 @@ import SwiftUI
                             RecipeRow(recipe: recipe)
                         }
                     } label: {
-                        Label(group.name, systemImage: "folder")
+                        Label(BaseLookGroups.displayName(group.name), systemImage: "folder")
                     }
                 }
             }
 
             Section {
                 if model.snapshots.isEmpty {
-                    Text("No snapshots")
+                    Text(String(localized: "No snapshots"))
                         .foregroundStyle(Theme.tertiaryLabel)
                 }
                 ForEach(model.snapshots) { snapshot in
@@ -65,12 +69,14 @@ import SwiftUI
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
-                        Button("Delete Snapshot", role: .destructive) { model.deleteSnapshot(snapshot) }
+                        Button(String(localized: "Delete Snapshot"), role: .destructive) {
+                            model.deleteSnapshot(snapshot)
+                        }
                     }
                 }
             } header: {
                 HStack {
-                    Text("Snapshots")
+                    Text(String(localized: "Snapshots"))
                     Spacer()
                     Button {
                         model.createSnapshot()
@@ -79,7 +85,7 @@ import SwiftUI
                     }
                     .buttonStyle(.plain)
                     .disabled(model.info == nil)
-                    .help("Create Snapshot (⌘N)")
+                    .help(String(localized: "Create Snapshot (⌘N)"))
                 }
             }
 
@@ -106,7 +112,7 @@ import SwiftUI
                 }
             } header: {
                 HStack {
-                    Text("History")
+                    Text(String(localized: "History"))
                     Spacer()
                     Button {
                         model.clearHistory()
@@ -115,7 +121,7 @@ import SwiftUI
                     }
                     .buttonStyle(.plain)
                     .disabled(model.history.count <= 1 && model.earlierSessions.isEmpty)
-                    .help("Clear History")
+                    .help(String(localized: "Clear History"))
                 }
             }
         }
@@ -132,7 +138,7 @@ private struct RecipeRow: View {
     @State private var hovering = false
 
     var body: some View {
-        Text(recipe.name)
+        Text(recipe.displayName)
             .foregroundStyle(hovering ? Theme.labelHover : Theme.label)
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
@@ -145,7 +151,7 @@ private struct RecipeRow: View {
                 guard model.info != nil else { return }
                 model.applyRecipe(recipe)
             }
-            .help("Hover to preview, click to apply")
+            .help(String(localized: "Hover to preview, click to apply"))
     }
 }
 
@@ -205,8 +211,8 @@ private struct HistoryRow: View {
                     .tracking(0.6)
                     .foregroundStyle(Theme.secondaryLabel)
                 Spacer()
-                zoomButton("Fit", .fit)
-                zoomButton("Fill", .fill)
+                zoomButton(String(localized: "Fit"), .fit)
+                zoomButton(String(localized: "Fill"), .fill)
                 zoomButton("1:1", .oneToOne)
                 NavigatorRatioMenu()
             }
@@ -296,6 +302,6 @@ struct NavigatorRatioMenu: View {
         .fixedSize()
         .font(Theme.captionFont)
         .foregroundStyle(model.canvas.zoom == .scale(ratio) ? Theme.labelHover : Theme.secondaryLabel)
-        .help("Zoom ratio")
+        .help(String(localized: "Zoom ratio"))
     }
 }

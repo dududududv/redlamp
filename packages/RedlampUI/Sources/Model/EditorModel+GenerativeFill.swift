@@ -44,7 +44,10 @@ public extension EditorModel {
                 }
             }
         } catch {
-            generativeMessage = "\(model.name) couldn't be downloaded: \(error.localizedDescription)"
+            generativeMessage =
+                String(
+                    localized: "\(String(describing: model.name)) couldn't be downloaded: \(String(describing: error.localizedDescription))",
+                )
         }
         await loadGenerativeFill()
     }
@@ -89,11 +92,14 @@ public extension EditorModel {
                             generatedFills[id, default: []].append(fill)
                         }
                         if variation == 0, !more || spot.fill == nil {
-                            updateSpot(id, name: "Generative Fill") { $0.fill = fill }
+                            updateSpot(id, name: String(localized: "Generative Fill")) { $0.fill = fill }
                         }
                     } catch {
                         guard !Task.isCancelled, currentVisit == visit else { return }
-                        generativeMessage = "The spot couldn't be filled: \(error.localizedDescription)"
+                        generativeMessage =
+                            String(
+                                localized: "The spot couldn't be filled: \(String(describing: error.localizedDescription))",
+                            )
                             + (generativeCaution.map { " \($0)" } ?? "")
                         generating = nil
                         return
@@ -139,13 +145,13 @@ public extension EditorModel {
               let made = generatedFills[spot.id]
         else { return }
         let next = made[(variations.index + offset + made.count) % made.count]
-        updateSpot(spot.id, name: "Generative Fill Variation") { $0.fill = next }
+        updateSpot(spot.id, name: String(localized: "Generative Fill Variation")) { $0.fill = next }
     }
 
     /// Fills the selected spot from the photo around it again, as content-aware Remove does.
     func useContentAwareFill() {
         guard let spot = selectedSpot, spot.fill != nil else { return }
-        updateSpot(spot.id, name: "Content-Aware Fill") { $0.fill = nil }
+        updateSpot(spot.id, name: String(localized: "Content-Aware Fill")) { $0.fill = nil }
     }
 
     func cancelGenerativeFill() {

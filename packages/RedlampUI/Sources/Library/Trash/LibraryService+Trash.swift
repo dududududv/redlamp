@@ -68,7 +68,7 @@ extension LibraryService {
         written.unindexed.removeAll { isInTrash($0.url) }
         for photo in trashed {
             written.unwritten.append(photo)
-            written.reasons[photo] = "it's in the Trash"
+            written.reasons[photo] = String(localized: "it's in the Trash")
         }
         return written
     }

@@ -63,7 +63,8 @@ public extension LibraryPanels {
         var overlay = PanelOverlay(ids: ids)
         overlay.adding = keywords
         return make(
-            [.keywords(.add(keywords, to: ids))], title: Self.title("Add", keywords, ids.count), overlay: overlay,
+            [.keywords(.add(keywords, to: ids))], title: Self.title(String(localized: "Add"), keywords, ids.count),
+            overlay: overlay,
         )
     }
 
@@ -75,7 +76,12 @@ public extension LibraryPanels {
         var overlay = PanelOverlay(ids: ids)
         overlay.removing = [keyword]
         return make(
-            [.keywords(.remove([keyword], from: ids))], title: Self.title("Remove", [keyword], ids.count, from: true),
+            [.keywords(.remove([keyword], from: ids))], title: Self.title(
+                String(localized: "Remove"),
+                [keyword],
+                ids.count,
+                from: true,
+            ),
             overlay: overlay,
         )
     }
@@ -111,7 +117,7 @@ public extension LibraryPanels {
         tail = Task { [weak self] in
             await previous?.value
             let outcome = await service.setKeywordSets(custom, active: active)
-            self?.reportFailure(outcome, of: "Choose the keyword set “\(name)”")
+            self?.reportFailure(outcome, of: String(localized: "Choose the keyword set “\(String(describing: name))”"))
             self?.refreshKeywords()
         }
     }
@@ -132,7 +138,11 @@ public extension LibraryPanels {
             changes.append(.keywords(.define(renamed, options)))
         }
         guard !changes.isEmpty else { return false }
-        return make(changes, title: "Edit “\(keyword.displayName)”", onSelection: false)
+        return make(
+            changes,
+            title: String(localized: "Edit “\(String(describing: keyword.displayName))”"),
+            onSelection: false,
+        )
     }
 
     /// Merges `source` into `target`: its photos get `target` instead, the keywords inside it go inside
@@ -142,14 +152,21 @@ public extension LibraryPanels {
         guard source != target else { return false }
         return make(
             [.keywords(.merge([source], into: target))],
-            title: "Merge “\(source.displayName)” into “\(target.displayName)”", onSelection: false,
+            title: String(
+                localized: "Merge “\(String(describing: source.displayName))” into “\(String(describing: target.displayName))”",
+            ),
+            onSelection: false,
         )
     }
 
     /// Takes `keyword` and every keyword inside it off every photo and out of the list.
     @discardableResult
     func delete(_ keyword: KeywordPath) -> Bool {
-        make([.keywords(.delete([keyword]))], title: "Delete “\(keyword.displayName)”", onSelection: false)
+        make(
+            [.keywords(.delete([keyword]))],
+            title: String(localized: "Delete “\(String(describing: keyword.displayName))”"),
+            onSelection: false,
+        )
     }
 
     /// Puts the keywords `text` names in the list, with no photos yet.
@@ -159,7 +176,11 @@ public extension LibraryPanels {
         let keywords = list.entered(text).filter { list[$0] == nil }
         guard !keywords.isEmpty else { return false }
         return make(
-            keywords.map { .keywords(.define($0, KeywordOptions())) }, title: Self.title("Create", keywords, nil),
+            keywords.map { .keywords(.define($0, KeywordOptions())) }, title: Self.title(
+                String(localized: "Create"),
+                keywords,
+                nil,
+            ),
             onSelection: false,
         )
     }
@@ -167,7 +188,7 @@ public extension LibraryPanels {
     /// Drops the keywords no photo has, nor any keyword inside them, from the list.
     @discardableResult
     func purgeUnusedKeywords() -> Bool {
-        make([.keywords(.purgeUnused)], title: "Purge Unused Keywords", onSelection: false)
+        make([.keywords(.purgeUnused)], title: String(localized: "Purge Unused Keywords"), onSelection: false)
     }
 
     /// A keyword list row's arrow: the photos of the source shown that have `keyword` or one inside it,
@@ -190,12 +211,18 @@ public extension LibraryPanels {
         switch read {
         case let .success(keywords):
             guard !keywords.isEmpty else { return 0 }
-            let title = "Import \(keywords.count == 1 ? "a keyword" : "\(keywords.count) keywords")"
+            let title =
+                String(
+                    localized: "Import \(String(describing: keywords.count == 1 ? String(localized: "a keyword") : "\(keywords.count) keywords"))",
+                )
             guard make([.keywords(.importList(keywords))], title: title, onSelection: false) else { return nil }
             await written()
             return problem == nil ? keywords.count : nil
         case let .failure(error):
-            problem = "\(url.lastPathComponent) isn't a keyword list: \(error)"
+            problem =
+                String(
+                    localized: "\(String(describing: url.lastPathComponent)) isn't a keyword list: \(String(describing: error))",
+                )
             model?.activity.record(.error, problem ?? "")
             return nil
         }
@@ -207,10 +234,10 @@ public extension LibraryPanels {
         await tail?.value
         switch await service.exportKeywords(to: url) {
         case let .success(export):
-            model?.activity.record(.action, "Export \(export.keywords) keywords")
+            model?.activity.record(.action, String(localized: "Export \(String(describing: export.keywords)) keywords"))
             return export
         case let .failure(error):
-            problem = "The keywords weren't exported: \(error)"
+            problem = String(localized: "The keywords weren't exported: \(String(describing: error))")
             model?.activity.record(.error, problem ?? "")
             return nil
         }
@@ -240,7 +267,10 @@ public extension LibraryPanels {
         overlay.fields[field] = given.map(SharedValue.same) ?? SharedValue.none
         return make(
             [.metadata(.set([metadataField], on: ids))],
-            title: "Set \(Self.name(of: field)) of \(Self.count(ids.count))", overlay: overlay,
+            title: String(
+                localized: "Set \(String(describing: Self.name(of: field))) of \(String(describing: Self.count(ids.count)))",
+            ),
+            overlay: overlay,
         )
     }
 
@@ -252,7 +282,9 @@ public extension LibraryPanels {
         guard !ids.isEmpty, !preset.fields.isEmpty else { return false }
         return make(
             [.metadata(.preset(preset, to: ids, codes: codes))],
-            title: "Apply “\(preset.name)” to \(Self.count(ids.count))",
+            title: String(
+                localized: "Apply “\(String(describing: preset.name))” to \(String(describing: Self.count(ids.count)))",
+            ),
         )
     }
 
@@ -263,7 +295,7 @@ public extension LibraryPanels {
         if saved {
             showCodeReplacements(text)
         } else {
-            problem = "The code replacements weren't kept"
+            problem = String(localized: "The code replacements weren't kept")
             model?.activity.record(.error, problem ?? "")
         }
         return saved
@@ -291,7 +323,9 @@ public extension LibraryPanels {
         guard !ids.isEmpty, seconds != 0 else { return false }
         return make(
             [.captureTime(.shift(ids, by: seconds))],
-            title: "Shift the capture time of \(Self.count(ids.count)) by \(CaptureTimeChange.describe(shift: seconds))",
+            title: String(
+                localized: "Shift the capture time of \(String(describing: Self.count(ids.count))) by \(String(describing: CaptureTimeChange.describe(shift: seconds)))",
+            ),
         )
     }
 
@@ -303,7 +337,9 @@ public extension LibraryPanels {
         let others = selection.ids.filter { $0 != id }
         return make(
             [.captureTime(.set(id, to: time, shifting: others))],
-            title: "Set the capture time of \(Self.count(others.count + 1)) to \(CaptureTimeChange.describe(time: time))",
+            title: String(
+                localized: "Set the capture time of \(String(describing: Self.count(others.count + 1))) to \(String(describing: CaptureTimeChange.describe(time: time)))",
+            ),
         )
     }
 
@@ -314,8 +350,13 @@ public extension LibraryPanels {
         let ids = selection.ids
         guard !ids.isEmpty, offset.map(PhotoMetadata.captureOffsets.contains) ?? true else { return false }
         let photos = Self.count(ids.count)
-        let title = offset.map { "Set the camera's zone of \(photos) to \(CaptureTimeChange.describe(zone: $0))" }
-            ?? "Give \(photos) the zones their files record"
+        let title = offset
+            .map {
+                String(
+                    localized: "Set the camera's zone of \(String(describing: photos)) to \(String(describing: CaptureTimeChange.describe(zone: $0)))",
+                )
+            }
+            ?? String(localized: "Give \(String(describing: photos)) the zones their files record")
         return make([.captureTime(.zone(ids, offset: offset))], title: title)
     }
 
@@ -336,7 +377,7 @@ public extension LibraryPanels {
         step.turn = model.nextLibraryTurn()
         redoSteps.append(step)
         problem = nil
-        model.activity.record(.action, "Undo \(step.title)")
+        model.activity.record(.action, String(localized: "Undo \(String(describing: step.title))"))
         saveOpenPhoto(of: step)
         enqueue(step, as: .undo)
         return true
@@ -349,7 +390,7 @@ public extension LibraryPanels {
         step.turn = model.nextLibraryTurn()
         undoSteps.append(step)
         problem = nil
-        model.activity.record(.action, "Redo \(step.title)")
+        model.activity.record(.action, String(localized: "Redo \(String(describing: step.title))"))
         saveOpenPhoto(of: step)
         enqueue(step, as: .redo)
         return true
@@ -444,7 +485,8 @@ extension LibraryPanels {
     private func run(_ step: PanelStep, as making: Making) async {
         guard let model, let service = model.library.service else { return }
         await waitForSaves(of: step)
-        let title = making == .undo ? "Undo \(step.title)" : making == .redo ? "Redo \(step.title)" : step.title
+        let title = making == .undo ? String(localized: "Undo \(String(describing: step.title))") : making == .redo ?
+            String(localized: "Redo \(String(describing: step.title))") : step.title
         let report = progressReport(title, total: max(step.ids.count, 1))
         var reasons: [String: String] = [:]
         var failure: String?
@@ -478,7 +520,7 @@ extension LibraryPanels {
             undoSteps.removeAll { $0 === step }
         }
         if let failure {
-            problem = "\(title) wasn't made: \(failure)"
+            problem = String(localized: "\(String(describing: title)) wasn't made: \(String(describing: failure))")
             model.activity.record(.error, problem ?? "")
             if making == .change, step.batches.allSatisfy({ $0 == nil }) {
                 undoSteps.removeAll { $0 === step }
@@ -486,7 +528,12 @@ extension LibraryPanels {
         }
         if !reasons.isEmpty {
             let why = Set(reasons.values).sorted().joined(separator: "; ")
-            model.activity.record(.error, "\(title) wasn't saved to \(Self.count(reasons.count)): \(why)")
+            model.activity.record(
+                .error,
+                String(
+                    localized: "\(String(describing: title)) wasn't saved to \(String(describing: Self.count(reasons.count))): \(String(describing: why))",
+                ),
+            )
         }
         await service.settled()
         overlays.removeAll { $0.step === step }
@@ -541,7 +588,7 @@ extension LibraryPanels {
 
     func reportFailure(_ outcome: PanelOutcome, of title: String) {
         guard let error = outcome.error else { return }
-        problem = "\(title) wasn't made: \(error)"
+        problem = String(localized: "\(String(describing: title)) wasn't made: \(String(describing: error))")
         model?.activity.record(.error, problem ?? "")
     }
 
@@ -549,26 +596,31 @@ extension LibraryPanels {
 
     /// `Add “Places › Portugal › Lisbon” to 120 photos`, `Remove 3 keywords from a photo`.
     static func title(_ verb: String, _ keywords: [KeywordPath], _ photos: Int?, from: Bool = false) -> String {
-        let what = keywords.count == 1 ? "“\(keywords[0].displayName)”" : "\(keywords.count) keywords"
+        let what = keywords
+            .count == 1 ? "“\(keywords[0].displayName)”" :
+            String(localized: "\(String(describing: keywords.count)) keywords")
         guard let photos else { return "\(verb) \(what)" }
         return "\(verb) \(what) \(from ? "from" : "to") \(count(photos))"
     }
 
     /// `12 photos`, `a photo`.
     static func count(_ photos: Int) -> String {
-        photos == 1 ? "a photo" : "\(photos.formatted(.number.locale(Locale(identifier: "en_US")))) photos"
+        photos == 1 ? String(localized: "a photo") :
+            String(
+                localized: "\(String(describing: photos.formatted(.number.locale(Locale(identifier: "en_US"))))) photos",
+            )
     }
 
     static func name(of field: MetadataPreset.Field) -> String {
         switch field {
-        case .title: "the title"
-        case .caption: "the caption"
-        case .creator: "the creator"
-        case .copyright: "the copyright"
-        case .sublocation: "the sublocation"
-        case .city: "the city"
-        case .state: "the state or province"
-        case .country: "the country"
+        case .title: String(localized: "the title")
+        case .caption: String(localized: "the caption")
+        case .creator: String(localized: "the creator")
+        case .copyright: String(localized: "the copyright")
+        case .sublocation: String(localized: "the sublocation")
+        case .city: String(localized: "the city")
+        case .state: String(localized: "the state or province")
+        case .country: String(localized: "the country")
         case .countryCode: "the country code"
         }
     }

@@ -9,12 +9,12 @@ public enum DevelopBackground: String, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .white: "White"
-        case .lightGray: "Light Gray"
-        case .gray: "Gray"
-        case .mediumGray: "Medium Gray"
-        case .darkGray: "Dark Gray"
-        case .black: "Black"
+        case .white: String(localized: "White")
+        case .lightGray: String(localized: "Light Gray")
+        case .gray: String(localized: "Gray")
+        case .mediumGray: String(localized: "Medium Gray")
+        case .darkGray: String(localized: "Dark Gray")
+        case .black: String(localized: "Black")
         }
     }
 
@@ -59,7 +59,7 @@ final class DevelopBackgroundPreference: NSObject {
 
     /// The menu a right-click on the canvas outside the photo opens.
     func menu() -> NSMenu {
-        let menu = NSMenu(title: "Background")
+        let menu = NSMenu(title: String(localized: "Background"))
         for (index, choice) in DevelopBackground.allCases.enumerated() {
             let item = NSMenuItem(title: choice.title, action: #selector(choose(_:)), keyEquivalent: "")
             item.target = self

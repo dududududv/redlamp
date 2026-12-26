@@ -11,7 +11,7 @@ import SwiftUI
     public var body: some View {
         PanelSection(panel: .detail) {
             SubsectionHeader(
-                title: "Sharpening",
+                title: String(localized: "Sharpening"),
                 parameters: [.sharpenAmount, .sharpenRadius, .sharpenDetail, .sharpenMasking],
             )
             ParameterSlider(parameter: .sharpenAmount)
@@ -19,7 +19,7 @@ import SwiftUI
             ParameterSlider(parameter: .sharpenDetail)
             ParameterSlider(parameter: .sharpenMasking)
             SubsectionHeader(
-                title: "Noise Reduction",
+                title: String(localized: "Noise Reduction"),
                 parameters: [.noiseLuminance, .noiseLuminanceDetail, .noiseLuminanceContrast],
             )
             ParameterSlider(parameter: .noiseLuminance)
@@ -45,19 +45,27 @@ import SwiftUI
         PanelSection(panel: .lens) {
             ParameterToggle(
                 parameter: .lensRemoveChromaticAberration,
-                help: "Realign red and blue fringes at edges, from the lens profile or measured from the photo",
+                help: String(
+                    localized: "Realign red and blue fringes at edges, from the lens profile or measured from the photo",
+                ),
             )
             ProfileCorrectionsToggle()
-            SubsectionHeader(title: "Profile", parameters: [.lensProfileDistortion, .lensProfileVignetting])
-            ControlRow(label: "Setup") { LensProfileSetupPicker() }
-            ControlRow(label: "Make") { LensProfilePicker(level: .make) }
-            ControlRow(label: "Model") { LensProfilePicker(level: .model) }
-            ControlRow(label: "Profile") { LensProfilePicker(level: .profile) }
+            SubsectionHeader(
+                title: String(localized: "Profile"),
+                parameters: [.lensProfileDistortion, .lensProfileVignetting],
+            )
+            ControlRow(label: String(localized: "Setup")) { LensProfileSetupPicker() }
+            ControlRow(label: String(localized: "Make")) { LensProfilePicker(level: .make) }
+            ControlRow(label: String(localized: "Model")) { LensProfilePicker(level: .model) }
+            ControlRow(label: String(localized: "Profile")) { LensProfilePicker(level: .profile) }
             ParameterSlider(parameter: .lensProfileDistortion)
             ParameterSlider(parameter: .lensProfileVignetting)
-            SubsectionHeader(title: "Defringe", parameters: Self.defringe)
+            SubsectionHeader(title: String(localized: "Defringe"), parameters: Self.defringe)
             ForEach(Self.defringe, id: \.self) { ParameterSlider(parameter: $0) }
-            SubsectionHeader(title: "Manual", parameters: [.lensDistortion, .lensVignetting, .lensVignettingMidpoint])
+            SubsectionHeader(
+                title: String(localized: "Manual"),
+                parameters: [.lensDistortion, .lensVignetting, .lensVignettingMidpoint],
+            )
             ParameterSlider(parameter: .lensDistortion)
             ParameterSlider(parameter: .lensVignetting)
             ParameterSlider(parameter: .lensVignettingMidpoint)
@@ -136,7 +144,7 @@ struct ProfileCorrectionsToggle: View {
     }
 
     private func toggle(_ lens: LensCorrection?, applies: Bool) -> some View {
-        Toggle("Enable Profile Corrections", isOn: Binding(
+        Toggle(String(localized: "Enable Profile Corrections"), isOn: Binding(
             get: { Self.isOn(in: model) },
             set: { model.setValue(.lensProfile, $0 ? 1 : 0) },
         ))
@@ -157,18 +165,24 @@ enum LensPanelText {
 
     /// Enable Profile Corrections' help: where the correction comes from, or why there is none.
     static func help(_ lens: LensCorrection?, applies: Bool) -> String {
-        guard let lens else { return "This photo carries no lens correction" }
+        guard let lens else { return String(localized: "This photo carries no lens correction") }
         guard applies else {
-            return "Edits made before process \(lens.process) render without this lens correction"
+            return String(
+                localized: "Edits made before process \(String(describing: lens.process)) render without this lens correction",
+            )
         }
         let folder = (lens.profileFolder ?? .redlamp).name
         let origin = switch (lens.source, lens.profileName) {
-        case let (.profile, name?): "the lens profile for \(name) in \(folder)" + madeOn(lens)
-        case (.profile, nil): "a lens profile in \(folder)" + madeOn(lens)
-        default: "the \(lens.source.name) file itself"
+        case let (
+            .profile,
+            name?,
+        ): String(localized: "the lens profile for \(String(describing: name)) in \(String(describing: folder))") +
+            madeOn(lens)
+        case (.profile, nil): String(localized: "a lens profile in \(String(describing: folder))") + madeOn(lens)
+        default: String(localized: "the \(String(describing: lens.source.name)) file itself")
         }
-        return "Distortion and vignetting corrections from \(origin)"
-            + (lens.correctsColorFringes ? ", with its colour fringe correction" : "")
+        return String(localized: "Distortion and vignetting corrections from \(String(describing: origin))")
+            + (lens.correctsColorFringes ? String(localized: ", with its colour fringe correction") : "")
     }
 
     /// The lens a matched profile is for, and the folder it's in when that isn't Redlamp's; nil
@@ -177,30 +191,44 @@ enum LensPanelText {
         guard let lens, lens.source == .profile, let name = lens.profileName else { return nil }
         let folder = lens.profileFolder ?? .redlamp
         return Note(
-            text: "Profile: \(name)" + (folder == .redlamp ? "" : " (\(folder.shortName))"),
-            help: "The lens profile in \(folder.name) for \(name)" + madeOn(lens),
+            text: String(localized: "Profile: \(String(describing: name))") +
+                (folder == .redlamp ? "" : " (\(folder.shortName))"),
+            help: String(
+                localized: "The lens profile in \(String(describing: folder.name)) for \(String(describing: name))",
+            ) +
+                madeOn(lens),
         )
     }
 
     /// The profile an edit names that it can't use, and what stands in for it (LNS-15).
     static func missing(_ choice: LensProfileChoice, onMac: Bool, standIn: LensCorrection?) -> Note {
-        let name = choice.name ?? choice.fileName ?? "the lens profile"
+        let name = choice.name ?? choice.fileName ?? String(localized: "the lens profile")
         let using = switch standIn {
-        case nil: "no lens correction"
-        case let lens? where lens.source == .profile: "the lens profile for \(lens.profileName ?? "its lens")"
-        case let lens?: "the lens correction the \(lens.source.name) file carries"
+        case nil: String(localized: "no lens correction")
+        case let lens?
+            where lens
+            .source ==
+            .profile: String(
+                localized: "the lens profile for \(String(describing: lens.profileName ?? String(localized: "its lens")))",
+            )
+        case let lens?: String(
+                localized: "the lens correction the \(String(describing: lens.source.name)) file carries",
+            )
         }
         return Note(
-            text: onMac ? "Profile can't be used: \(name)" : "Profile not on this Mac: \(name)",
-            help: "The lens profile “\(name)” " + (onMac ? "can't be used on this photo" : "isn't on this Mac")
-                + "; using \(using)",
+            text: onMac ? String(localized: "Profile can't be used: \(String(describing: name))") :
+                String(localized: "Profile not on this Mac: \(String(describing: name))"),
+            help: String(localized: "The lens profile “\(String(describing: name))” ") +
+                (onMac ? String(localized: "can't be used on this photo") : String(localized: "isn't on this Mac"))
+                + String(localized: "; using \(String(describing: using))"),
         )
     }
 
     /// ", made on a Canon EOS 5D Mark III" for a profile made on another body than the photo's.
     private static func madeOn(_ lens: LensCorrection) -> String {
         lens.profileCamera.map { camera in
-            ", made on " + ("AEIOU".contains(camera.prefix(1).uppercased()) ? "an " : "a ") + camera
+            String(localized: ", made on ") +
+                ("AEIOU".contains(camera.prefix(1).uppercased()) ? String(localized: "an ") : "a ") + camera
         } ?? ""
     }
 
@@ -210,8 +238,9 @@ enum LensPanelText {
         let files = issues.map { url, reasons in "\(url.lastPathComponent): \(reasons.joined(separator: "; "))" }
         return Note(
             text: issues
-                .count == 1 ? "1 lens profile couldn't be read" : "\(issues.count) lens profiles couldn't be read",
-            help: (["In your Lens Profiles folder:"] + files.sorted()).joined(separator: "\n"),
+                .count == 1 ? String(localized: "1 lens profile couldn't be read") :
+                String(localized: "\(String(describing: issues.count)) lens profiles couldn't be read"),
+            help: ([String(localized: "In your Lens Profiles folder:")] + files.sorted()).joined(separator: "\n"),
         )
     }
 }
@@ -225,17 +254,25 @@ struct UprightButtons: View {
     var body: some View {
         Grid(horizontalSpacing: 4, verticalSpacing: 4) {
             GridRow {
-                button("Off", "Remove Upright's perspective and rotation") { model.clearUpright() }
-                mode(.auto, "Level, verticals and perspective, balanced so the result still looks natural")
-                button("Guided", "Draw up to four guides along edges that should be vertical or horizontal") {
+                button(String(localized: "Off"), String(localized: "Remove Upright's perspective and rotation")) {
+                    model.clearUpright()
+                }
+                mode(
+                    .auto,
+                    String(localized: "Level, verticals and perspective, balanced so the result still looks natural"),
+                )
+                button(
+                    String(localized: "Guided"),
+                    String(localized: "Draw up to four guides along edges that should be vertical or horizontal"),
+                ) {
                     model.isPlacingGuides.toggle()
                 }
                 .tint(model.isPlacingGuides ? Color.accentColor : nil)
             }
             GridRow {
-                mode(.level, "Level the photo by its horizontal and vertical edges")
-                mode(.vertical, "Level the photo and make converging verticals parallel")
-                mode(.full, "Level the photo, make verticals parallel and horizontals level")
+                mode(.level, String(localized: "Level the photo by its horizontal and vertical edges"))
+                mode(.vertical, String(localized: "Level the photo and make converging verticals parallel"))
+                mode(.full, String(localized: "Level the photo, make verticals parallel and horizontals level"))
             }
         }
     }
@@ -257,8 +294,8 @@ struct UprightButtons: View {
 
 struct VignetteStylePicker: View {
     var body: some View {
-        Picker("Style", selection: .constant(0)) {
-            Text("Highlight Priority").tag(0)
+        Picker(String(localized: "Style"), selection: .constant(0)) {
+            Text(String(localized: "Highlight Priority")).tag(0)
         }
         .labelsHidden()
         .controlSize(.small)
@@ -275,7 +312,7 @@ struct FrameStylePicker: View {
     }
 
     var body: some View {
-        Picker("Style", selection: Binding(
+        Picker(String(localized: "Style"), selection: Binding(
             get: { Self.style(in: model) },
             set: { model.setValue(.frameStyle, Double($0)) },
         )) {
@@ -299,17 +336,26 @@ struct ProcessVersion: View {
         let current = EditRecipe.currentProcessVersion
         let version = Self.version(in: model)
         if version > current {
-            Text("Version \(version) (newer Redlamp)").font(Theme.labelFont).foregroundStyle(Theme.value)
+            Text(String(localized: "Version \(String(describing: version)) (newer Redlamp)")).font(Theme.labelFont)
+                .foregroundStyle(Theme.value)
         } else {
-            Picker("Process", selection: Binding(get: { version }, set: { model.setProcessVersion($0) })) {
+            Picker(
+                String(localized: "Process"),
+                selection: Binding(get: { version }, set: { model.setProcessVersion($0) }),
+            ) {
                 ForEach((1 ... current).reversed(), id: \.self) { number in
-                    Text(number == current ? "Version \(number) (Current)" : "Version \(number)").tag(number)
+                    Text(number == current ? String(localized: "Version \(String(describing: number)) (Current)") :
+                        String(localized: "Version \(String(describing: number))")).tag(number)
                 }
             }
             .labelsHidden()
             .controlSize(.small)
             .disabled(model.info == nil)
-            .help("How the photo renders. Edits keep the version they were made with; newer versions render better")
+            .help(
+                String(
+                    localized: "How the photo renders. Edits keep the version they were made with; newer versions render better",
+                ),
+            )
         }
     }
 }
@@ -320,7 +366,7 @@ struct ProcessVersion: View {
     public var body: some View {
         PanelSection(panel: .transform) {
             ControlRow(label: "Upright") { UprightButtons() }
-            SubsectionHeader(title: "Manual", parameters: PanelID.transform.parameters)
+            SubsectionHeader(title: String(localized: "Manual"), parameters: PanelID.transform.parameters)
             ForEach(PanelID.transform.parameters, id: \.self) { ParameterSlider(parameter: $0) }
         }
     }
@@ -331,35 +377,41 @@ struct ProcessVersion: View {
 
     public var body: some View {
         PanelSection(panel: .effects) {
-            SubsectionHeader(title: "Post-Crop Vignetting", parameters: [
+            SubsectionHeader(title: String(localized: "Post-Crop Vignetting"), parameters: [
                 .vignetteAmount, .vignetteMidpoint, .vignetteRoundness, .vignetteFeather, .vignetteHighlights,
             ])
-            ControlRow(label: "Style") { VignetteStylePicker() }
+            ControlRow(label: String(localized: "Style")) { VignetteStylePicker() }
             ParameterSlider(parameter: .vignetteAmount)
             ParameterSlider(parameter: .vignetteMidpoint)
             ParameterSlider(parameter: .vignetteRoundness)
             ParameterSlider(parameter: .vignetteFeather)
             ParameterSlider(parameter: .vignetteHighlights)
-            SubsectionHeader(title: "Grain", parameters: [.grainAmount, .grainSize, .grainRoughness, .grainColor])
+            SubsectionHeader(
+                title: String(localized: "Grain"),
+                parameters: [.grainAmount, .grainSize, .grainRoughness, .grainColor],
+            )
             ParameterSlider(parameter: .grainAmount)
             ParameterSlider(parameter: .grainSize)
             ParameterSlider(parameter: .grainRoughness)
             ParameterSlider(parameter: .grainColor)
-            SubsectionHeader(title: "Halation", parameters: [.halationAmount, .halationSize])
+            SubsectionHeader(title: String(localized: "Halation"), parameters: [.halationAmount, .halationSize])
             ParameterSlider(parameter: .halationAmount)
             ParameterSlider(parameter: .halationSize)
-            SubsectionHeader(title: "Bloom", parameters: [.bloomAmount, .bloomSize])
+            SubsectionHeader(title: String(localized: "Bloom"), parameters: [.bloomAmount, .bloomSize])
             ParameterSlider(parameter: .bloomAmount)
             ParameterSlider(parameter: .bloomSize)
-            SubsectionHeader(title: "Light Leak", parameters: [.leakAmount, .leakWarmth, .leakVariation])
+            SubsectionHeader(
+                title: String(localized: "Light Leak"),
+                parameters: [.leakAmount, .leakWarmth, .leakVariation],
+            )
             ParameterSlider(parameter: .leakAmount)
             ParameterSlider(parameter: .leakWarmth)
             ParameterSlider(parameter: .leakVariation)
-            SubsectionHeader(title: "Dust & Scratches", parameters: [.dustAmount, .scratchAmount])
+            SubsectionHeader(title: String(localized: "Dust & Scratches"), parameters: [.dustAmount, .scratchAmount])
             ParameterSlider(parameter: .dustAmount)
             ParameterSlider(parameter: .scratchAmount)
             FrameOverPhotoSection()
-            SubsectionHeader(title: "Camera Recipe", parameters: PanelID.cameraRecipeParameters)
+            SubsectionHeader(title: String(localized: "Camera Recipe"), parameters: PanelID.cameraRecipeParameters)
             FirmwareModelControls()
             ForEach(PanelID.cameraRecipeParameters, id: \.self) { ParameterSlider(parameter: $0) }
         }
@@ -371,16 +423,25 @@ struct ProcessVersion: View {
 
     public var body: some View {
         PanelSection(panel: .calibration) {
-            ControlRow(label: "Process") { ProcessVersion() }
-            SubsectionHeader(title: "Shadows", parameters: [.calibrationShadowsTint])
+            ControlRow(label: String(localized: "Process")) { ProcessVersion() }
+            SubsectionHeader(title: String(localized: "Shadows"), parameters: [.calibrationShadowsTint])
             ParameterSlider(parameter: .calibrationShadowsTint)
-            SubsectionHeader(title: "Red Primary", parameters: [.calibrationRedHue, .calibrationRedSaturation])
+            SubsectionHeader(
+                title: String(localized: "Red Primary"),
+                parameters: [.calibrationRedHue, .calibrationRedSaturation],
+            )
             ParameterSlider(parameter: .calibrationRedHue)
             ParameterSlider(parameter: .calibrationRedSaturation)
-            SubsectionHeader(title: "Green Primary", parameters: [.calibrationGreenHue, .calibrationGreenSaturation])
+            SubsectionHeader(
+                title: String(localized: "Green Primary"),
+                parameters: [.calibrationGreenHue, .calibrationGreenSaturation],
+            )
             ParameterSlider(parameter: .calibrationGreenHue)
             ParameterSlider(parameter: .calibrationGreenSaturation)
-            SubsectionHeader(title: "Blue Primary", parameters: [.calibrationBlueHue, .calibrationBlueSaturation])
+            SubsectionHeader(
+                title: String(localized: "Blue Primary"),
+                parameters: [.calibrationBlueHue, .calibrationBlueSaturation],
+            )
             ParameterSlider(parameter: .calibrationBlueHue)
             ParameterSlider(parameter: .calibrationBlueSaturation)
         }
@@ -464,13 +525,13 @@ struct InspectorFooter: View {
 
     var body: some View {
         HStack {
-            Button("Previous") { model.pasteFromPrevious() }
+            Button(String(localized: "Previous")) { model.pasteFromPrevious() }
                 .disabled(model.previousSelection == nil || model.info == nil)
-                .help("Apply the previously viewed photo's settings (⌥⌘V)")
+                .help(String(localized: "Apply the previously viewed photo's settings (⌥⌘V)"))
             Spacer()
-            Button("Reset") { model.resetAll() }
+            Button(String(localized: "Reset")) { model.resetAll() }
                 .disabled(model.info == nil)
-                .help("Reset all settings (⇧⌘R)")
+                .help(String(localized: "Reset all settings (⇧⌘R)"))
         }
         .controlSize(.small)
         .padding(10)

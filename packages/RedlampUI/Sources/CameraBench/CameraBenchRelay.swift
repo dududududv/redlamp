@@ -17,9 +17,16 @@ public enum CameraBenchSendError: LocalizedError, Equatable {
 
     public var errorDescription: String? {
         switch self {
-        case let .relay(status, message): "The results couldn't be sent (\(status)): \(message)"
-        case .unreadableReply: "The results were sent, but the reply couldn't be read."
-        case let .unreachable(reason): "Redlamp couldn't reach redlamp.app: \(reason)"
+        case let .relay(
+            status,
+            message,
+        ): String(
+                localized: "The results couldn't be sent (\(String(describing: status))): \(String(describing: message))",
+            )
+        case .unreadableReply: String(localized: "The results were sent, but the reply couldn't be read.")
+        case let .unreachable(reason): String(
+                localized: "Redlamp couldn't reach redlamp.app: \(String(describing: reason))",
+            )
         }
     }
 }

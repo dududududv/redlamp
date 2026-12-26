@@ -256,7 +256,8 @@ final class SourceListHeaderView: NSView {
 
     private func updateChevron() {
         let name = title.stringValue
-        let help = isExpanded ? "Hide \(name)" : "Show \(name)"
+        let help = isExpanded ? String(localized: "Hide \(String(describing: name))") :
+            String(localized: "Show \(String(describing: name))")
         chevron.image = Self.image(isExpanded ? "chevron.down" : "chevron.right")
         chevron.toolTip = help
         chevron.setAccessibilityLabel(help)

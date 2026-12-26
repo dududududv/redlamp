@@ -168,10 +168,16 @@ public final class ShortcutEditor {
     /// What a conflict says, for the row it's under.
     public static func describe(_ conflict: KeyConflict, combo: KeyCombo) -> String {
         switch conflict {
-        case let .taken(other): "\(combo.display) is \(other.title)’s key."
+        case let .taken(other): String(
+                localized: "\(String(describing: combo.display)) is \(String(describing: other.title))’s key.",
+            )
         case let .shiftVariant(other):
-            "\(combo.display) also runs \(other.title), as its key with ⇧ held; taking it ends that."
-        case let .reserved(use): "\(combo.display) is the Mac’s or Redlamp’s own key for \(use)."
+            String(
+                localized: "\(String(describing: combo.display)) also runs \(String(describing: other.title)), as its key with ⇧ held; taking it ends that.",
+            )
+        case let .reserved(use): String(
+                localized: "\(String(describing: combo.display)) is the Mac’s or Redlamp’s own key for \(String(describing: use)).",
+            )
         }
     }
 }

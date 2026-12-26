@@ -29,7 +29,7 @@ public struct CFAPattern: Codable, Sendable, Hashable {
             return "X-Trans"
         }
         let letters = colors.map { ["R", "G", "B"][Int($0)] }.joined()
-        return "Bayer \(letters)"
+        return String(localized: "Bayer \(String(describing: letters))")
     }
 }
 

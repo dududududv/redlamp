@@ -1,3 +1,5 @@
+import Foundation
+
 /// The window's modules, as in Lightroom Classic (DEC-49): Library to browse the current source and choose
 /// photos, Develop to edit the active one. Each is built once and kept; a switch shows one and hides the other.
 public enum AppModule: String, CaseIterable, Identifiable, Sendable {
@@ -9,8 +11,8 @@ public enum AppModule: String, CaseIterable, Identifiable, Sendable {
 
     public var title: String {
         switch self {
-        case .library: "Library"
-        case .develop: "Develop"
+        case .library: String(localized: "Library")
+        case .develop: String(localized: "Develop")
         }
     }
 

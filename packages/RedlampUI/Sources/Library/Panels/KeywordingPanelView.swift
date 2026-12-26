@@ -14,7 +14,7 @@ final class KeywordingPanelView: PanelStackView, NSTextFieldDelegate {
     private let tokens = KeywordTokensView()
     /// Below the tokens, how many keywords they leave out.
     private let more = PanelControls.note("")
-    private let entry = PanelControls.field(placeholder: "Add Keywords")
+    private let entry = PanelControls.field(placeholder: String(localized: "Add Keywords"))
     private let completions = KeywordCompletionList()
     private let sets = NSPopUpButton()
     private let setButtons: [ActionButton]
@@ -51,7 +51,7 @@ final class KeywordingPanelView: PanelStackView, NSTextFieldDelegate {
         tokens.onHeightChange = { [weak self] delta in self?.rowsChanged(by: delta) }
         entry.delegate = self
         entry.setAccessibilityIdentifier("keywording.entry")
-        entry.toolTip = "Keywords separated by commas; a keyword inside another as Places > Portugal"
+        entry.toolTip = String(localized: "Keywords separated by commas; a keyword inside another as Places > Portugal")
         completions.isHidden = true
         completions.onChoose = { [weak self] place in
             guard let self, matches.indices.contains(place) else { return }
@@ -82,7 +82,7 @@ final class KeywordingPanelView: PanelStackView, NSTextFieldDelegate {
         sets.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         painter.setContentCompressionResistancePriority(.required, for: .horizontal)
         painter.setContentHuggingPriority(.required, for: .horizontal)
-        addFullWidth(PanelControls.form([("Keyword Set", PanelControls.row([sets, painter]))]))
+        addFullWidth(PanelControls.form([(String(localized: "Keyword Set"), PanelControls.row([sets, painter]))]))
         addFullWidth(grid)
         stack.setCustomSpacing(4, after: progress)
         stack.setCustomSpacing(4, after: tokens)
@@ -135,7 +135,9 @@ final class KeywordingPanelView: PanelStackView, NSTextFieldDelegate {
         guard rows != shown.rows else { return }
         shown.rows = rows
         tokens.show(ordered, of: selection.ids.count)
-        more.stringValue = "and \(all.count - ordered.count) more, in the Keyword List"
+        more
+            .stringValue =
+            String(localized: "and \(String(describing: all.count - ordered.count)) more, in the Keyword List")
         let hidesMore = all.count <= ordered.count
         if more.isHidden != hidesMore {
             more.isHidden = hidesMore
@@ -148,13 +150,19 @@ final class KeywordingPanelView: PanelStackView, NSTextFieldDelegate {
 
     static func summary(of selection: PanelSelection) -> String {
         if !selection.isAvailable {
-            return selection.count == 0 ? "No photo selected" : "Keywords need the folder in the library"
+            return selection
+                .count == 0 ? String(localized: "No photo selected") :
+                String(localized: "Keywords need the folder in the library")
         }
         let count = selection.ids.count
         switch count {
-        case 0: return "No photo selected"
-        case 1: return selection.count > 1 ? "On 1 of \(selection.count) selected photos" : "On the active photo"
-        default: return "On \(count.formatted(.number.locale(Locale(identifier: "en_US")))) selected photos"
+        case 0: return String(localized: "No photo selected")
+        case 1: return selection
+            .count > 1 ? String(localized: "On 1 of \(String(describing: selection.count)) selected photos") :
+            String(localized: "On the active photo")
+        default: return String(
+                localized: "On \(String(describing: count.formatted(.number.locale(Locale(identifier: "en_US"))))) selected photos",
+            )
         }
     }
 
@@ -204,7 +212,11 @@ final class KeywordingPanelView: PanelStackView, NSTextFieldDelegate {
         if let shown {
             progress.maxValue = Double(max(shown.total, 1))
             progress.doubleValue = Double(shown.done)
-            progress.toolTip = "\(shown.title): \(shown.done) of \(shown.total)"
+            progress
+                .toolTip =
+                String(
+                    localized: "\(String(describing: shown.title)): \(String(describing: shown.done)) of \(String(describing: shown.total))",
+                )
         }
     }
 

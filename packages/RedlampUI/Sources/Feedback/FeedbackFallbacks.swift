@@ -14,7 +14,8 @@ public enum FeedbackFallbacks {
         var length = body.count
         while true {
             let shown = length < body.count
-                ? String(body.prefix(length)) + "\n\n*(Shortened: paste the full report from your clipboard here.)*"
+                ? String(body.prefix(length)) +
+                String(localized: "\n\n*(Shortened: paste the full report from your clipboard here.)*")
                 : body
             var components = URLComponents(url: newIssue, resolvingAgainstBaseURL: false)!
             components.queryItems = [
@@ -46,6 +47,9 @@ public enum FeedbackFallbacks {
     }
 
     private static func linkingNothing(_ body: String) -> String {
-        body.replacing(/!?\[([^\]]*)\]\(attachment:([A-Za-z0-9._-]+)\)/) { "\($0.1) (attach \($0.2) here)" }
+        body
+            .replacing(/!?\[([^\]]*)\]\(attachment:([A-Za-z0-9._-]+)\)/) {
+                String(localized: "\(String(describing: $0.1)) (attach \(String(describing: $0.2)) here)")
+            }
     }
 }

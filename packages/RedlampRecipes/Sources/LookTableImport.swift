@@ -26,10 +26,17 @@ public enum LookTableImportError: Error, CustomStringConvertible, Equatable {
 
     public var description: String {
         switch self {
-        case let .notACube(reason): "not a .cube file: \(reason)"
-        case let .notA3DL(reason): "not a .3dl file: \(reason)"
-        case let .unsupportedSize(size): "tables of \(size) points aren't supported (2 to 65)"
-        case let .notAHaldImage(width, height): "a \(width)×\(height) image isn't a HaldCLUT (it must be level³ square)"
+        case let .notACube(reason): String(localized: "not a .cube file: \(String(describing: reason))")
+        case let .notA3DL(reason): String(localized: "not a .3dl file: \(String(describing: reason))")
+        case let .unsupportedSize(size): String(
+                localized: "tables of \(String(describing: size)) points aren't supported (2 to 65)",
+            )
+        case let .notAHaldImage(
+            width,
+            height,
+        ): String(
+                localized: "a \(String(describing: width))×\(String(describing: height)) image isn't a HaldCLUT (it must be level³ square)",
+            )
         case .unreadableImage: "the image can't be read"
         }
     }

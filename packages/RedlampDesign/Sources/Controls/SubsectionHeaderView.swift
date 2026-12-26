@@ -38,7 +38,7 @@ public final class SubsectionHeaderView: NSView {
         if let accessory {
             addSubview(accessory)
         }
-        toolTip = "Double-click, or Option-click, to reset \(title)"
+        toolTip = String(localized: "Double-click, or Option-click, to reset \(String(describing: title))")
     }
 
     @available(*, unavailable)
@@ -91,14 +91,14 @@ public final class SubsectionHeaderView: NSView {
     }
 
     override public func draw(_: NSRect) {
-        let text = resetMode ? "RESET \(title.uppercased())" : title.uppercased()
+        let text = resetMode ? String(localized: "RESET \(String(describing: title.uppercased()))") : title.uppercased()
         let color = resetMode ? Palette.accent : Palette.secondaryLabel.nsColor
         TextLine.draw(text, font: Typography.section, color: color, in: contentRect, scale: backingScale)
     }
 
     override public func mouseDown(with event: NSEvent) {
         if event.clickCount >= 2 || resetMode {
-            editor.resetParameters(parameters, name: "Reset \(title)")
+            editor.resetParameters(parameters, name: String(localized: "Reset \(String(describing: title))"))
         }
     }
 }

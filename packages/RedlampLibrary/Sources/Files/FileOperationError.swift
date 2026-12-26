@@ -50,10 +50,10 @@ public struct FileConflict: Sendable, Hashable, CustomStringConvertible {
 
     public var description: String {
         switch reason {
-        case .taken: "\(path) is already there"
-        case .gone: "\(path) isn't there any more"
-        case .changed: "\(path) has changed since the batch was planned"
-        case .noFolder: "\(path) has no folder to go in"
+        case .taken: String(localized: "\(String(describing: path)) is already there")
+        case .gone: String(localized: "\(String(describing: path)) isn't there any more")
+        case .changed: String(localized: "\(String(describing: path)) has changed since the batch was planned")
+        case .noFolder: String(localized: "\(String(describing: path)) has no folder to go in")
         }
     }
 }

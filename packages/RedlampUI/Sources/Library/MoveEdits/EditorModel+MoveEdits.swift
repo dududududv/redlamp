@@ -58,7 +58,7 @@ extension EditorModel {
     /// their progress in the sheet. True once it's over with nothing more to say, so the sheet can close.
     func moveEdits(_ sheet: MoveEditsModel) async -> Bool {
         guard let service = library.service, let core = service.core else {
-            sheet.setPhase(.failed("The library isn't open"))
+            sheet.setPhase(.failed(String(localized: "The library isn't open")))
             return false
         }
         let root = sheet.root
@@ -160,11 +160,18 @@ extension EditorModel {
     /// something to say. True when there isn't.
     private func report(_ result: SidecarMoveJob.Result?, of sheet: MoveEditsModel) -> Bool {
         let root = sheet.root
-        let title = "Move Edits and Metadata of \(root.name)"
+        let title = String(localized: "Move Edits and Metadata of \(String(describing: root.name))")
         let (here, there) = (MoveEditsModel.place(sheet.source), MoveEditsModel.place(sheet.destination))
         guard let result else {
             activity.record(.error, "\(title) wasn't done: the folder isn't in the library any more")
-            sheet.setPhase(.failed("“\(root.name)” isn't in the library any more, so nothing was moved"))
+            sheet
+                .setPhase(
+                    .failed(
+                        String(
+                            localized: "“\(String(describing: root.name))” isn't in the library any more, so nothing was moved",
+                        ),
+                    ),
+                )
             return false
         }
         let settled = result.outcome.settled
@@ -179,7 +186,9 @@ extension EditorModel {
         if let error = result.error {
             activity.record(.error, "\(title) stopped: \(error)")
             sheet.setPhase(.failed(
-                "The move stopped: \(error). What it moved is \(there), the rest \(here), and Redlamp reads both.",
+                String(
+                    localized: "The move stopped: \(String(describing: error)). What it moved is \(String(describing: there)), the rest \(String(describing: here)), and Redlamp reads both.",
+                ),
             ))
             return false
         }
@@ -191,7 +200,14 @@ extension EditorModel {
             let settling = settled.isEmpty ? "" : " " + MoveEditsModel.settled(settled.count, keptIn: sheet.source)
             guard !putBack.failed.isEmpty else {
                 guard !settled.isEmpty else { return true }
-                sheet.setPhase(.settled("Cancel put back \(MoveEditsModel.photos(putBack.moved)).\(settling)"))
+                sheet
+                    .setPhase(
+                        .settled(
+                            String(
+                                localized: "Cancel put back \(String(describing: MoveEditsModel.photos(putBack.moved))).\(String(describing: settling))",
+                            ),
+                        ),
+                    )
                 return false
             }
             let failed = putBack.failed.keys.sorted()
@@ -200,9 +216,14 @@ extension EditorModel {
                 "\(title) couldn't put back \(who(failed, in: root)): \(reasons(putBack.failed)); they stay \(there)",
             )
             sheet.setPhase(.done(
-                "Cancel put back \(MoveEditsModel.photos(putBack.moved)), but \(failed.count) couldn't be put back "
-                    + "and stay \(there), where Redlamp still reads them: \(reasons(putBack.failed)).\(settling) The "
-                    + "activity log names them.",
+                String(
+                    localized: "Cancel put back \(String(describing: MoveEditsModel.photos(putBack.moved))), but \(String(describing: failed.count)) couldn't be put back ",
+                )
+                    +
+                    String(
+                        localized: "and stay \(String(describing: there)), where Redlamp still reads them: \(String(describing: reasons(putBack.failed))).\(String(describing: settling)) The ",
+                    )
+                    + String(localized: "activity log names them."),
             ))
             return false
         }
@@ -213,16 +234,21 @@ extension EditorModel {
                 "\(title) moved nothing: \(who(failed, in: root)): \(reasons(result.outcome.failed))",
             )
             sheet.setPhase(.done(
-                "Nothing was moved: \(reasons(result.outcome.failed)). The edits and metadata stay \(here).",
+                String(
+                    localized: "Nothing was moved: \(String(describing: reasons(result.outcome.failed))). The edits and metadata stay \(String(describing: here)).",
+                ),
             ))
             return false
         }
         let moved = result.outcome.moved
-        let finished = sheet.unfinished.map { $0.puttingBack ? "Finished putting back" : "Finished moving" }
+        let finished = sheet.unfinished
+            .map { $0.puttingBack ? String(localized: "Finished putting back") : String(localized: "Finished moving") }
         activity.record(
             .action,
-            (finished.map { "\($0) the edits and metadata of" } ?? "Moved the edits and metadata of")
-                + " \(MoveEditsModel.photos(moved)) in \(root.name) \(sheet.destination == .onThisMac ? "to Redlamp on this Mac" : "beside the photos")"
+            (finished
+                .map { String(localized: "\(String(describing: $0)) the edits and metadata of") } ??
+                "Moved the edits and metadata of")
+                + " \(MoveEditsModel.photos(moved)) in \(root.name) \(sheet.destination == .onThisMac ? String(localized: "to Redlamp on this Mac") : String(localized: "beside the photos"))"
                 + (finished == nil ? "" : ", which a quit interrupted"),
         )
         var problems: [String] = []
@@ -233,7 +259,9 @@ extension EditorModel {
                 "\(title) couldn't move \(who(failed, in: root)): \(reasons(result.outcome.failed)); they stay \(here)",
             )
             problems.append(
-                "\(failed.count) couldn't be moved and stay \(here), where Redlamp still reads them: "
+                String(
+                    localized: "\(String(describing: failed.count)) couldn't be moved and stay \(String(describing: here)), where Redlamp still reads them: ",
+                )
                     + "\(reasons(result.outcome.failed)).",
             )
         }
@@ -244,7 +272,9 @@ extension EditorModel {
                     + "turned up in both places while they moved",
             )
             problems.append(
-                "\(result.outcome.conflicts.count) turned up in both places while they moved and were left as they are.",
+                String(
+                    localized: "\(String(describing: result.outcome.conflicts.count)) turned up in both places while they moved and were left as they are.",
+                ),
             )
         }
         if result.outcome.gone > 0 {
@@ -253,7 +283,10 @@ extension EditorModel {
                 "\(title): \(MoveEditsModel.photos(result.outcome.gone))' edits and metadata were gone before they moved",
             )
         }
-        let movedSentence = "Moved \(MoveEditsModel.photos(moved))' edits and metadata \(sheet.destination == .onThisMac ? "to Redlamp on this Mac" : "beside the photos")."
+        let movedSentence =
+            String(
+                localized: "Moved \(String(describing: MoveEditsModel.photos(moved)))' edits and metadata \(String(describing: sheet.destination == .onThisMac ? String(localized: "to Redlamp on this Mac") : String(localized: "beside the photos"))).",
+            )
         let settledSentence = MoveEditsModel.settled(settled.count, keptIn: sheet.destination)
         guard !problems.isEmpty else {
             guard !settled.isEmpty else { return true }
@@ -262,7 +295,7 @@ extension EditorModel {
         }
         sheet.setPhase(.done(
             ([movedSentence] + (settled.isEmpty ? [] : [settledSentence]) + problems).joined(separator: " ")
-                + " The activity log names them.",
+                + String(localized: " The activity log names them."),
         ))
         return false
     }
@@ -272,18 +305,20 @@ extension EditorModel {
     private func who(_ paths: [String], in root: WorkingFolder) -> String {
         let named = paths.prefix(10).map { activity.alias(for: root.url.appending(path: $0)) }
         let rest = paths.count - named.count
-        guard named.count > 1 else { return named.first ?? "no photo" }
+        guard named.count > 1 else { return named.first ?? String(localized: "no photo") }
         if rest > 0 {
-            return named.joined(separator: ", ") + " and \(rest) more"
+            return named.joined(separator: ", ") + String(localized: " and \(String(describing: rest)) more")
         }
-        return named.dropLast().joined(separator: ", ") + " and " + (named.last ?? "")
+        return named.dropLast().joined(separator: ", ") + String(localized: " and ") + (named.last ?? "")
     }
 
     /// Why sidecars weren't moved: each reason once, up to three.
     private func reasons(_ failed: [String: String]) -> String {
         let reasons = Set(failed.values.map(SidecarMoveJob.reason)).sorted()
         let shown = reasons.prefix(3).joined(separator: "; ")
-        return reasons.count > 3 ? shown + "; and \(reasons.count - 3) more reasons" : shown
+        return reasons
+            .count > 3 ? shown + String(localized: "; and \(String(describing: reasons.count - 3)) more reasons") :
+            shown
     }
 }
 

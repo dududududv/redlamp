@@ -13,15 +13,15 @@ struct PointColorGroup: Identifiable {
 
     static let all = [
         PointColorGroup(
-            title: "Shift",
+            title: String(localized: "Shift"),
             parameters: [.pointColorHueShift, .pointColorSaturationShift, .pointColorLuminanceShift],
         ),
         PointColorGroup(
-            title: "Uniformity",
+            title: String(localized: "Uniformity"),
             parameters: [.pointColorHueUniformity, .pointColorSaturationUniformity, .pointColorLuminanceUniformity],
         ),
         PointColorGroup(
-            title: "Range",
+            title: String(localized: "Range"),
             parameters: [
                 .pointColorHueRange, .pointColorSaturationRange, .pointColorLuminanceRange, .pointColorSmoothness,
             ],
@@ -31,9 +31,11 @@ struct PointColorGroup: Identifiable {
     /// A slider's label under its group's header: "Hue" under Shift.
     static func label(_ parameter: ParameterID) -> String {
         switch parameter {
-        case .pointColorHueShift, .pointColorHueUniformity, .pointColorHueRange: "Hue"
-        case .pointColorSaturationShift, .pointColorSaturationUniformity, .pointColorSaturationRange: "Saturation"
-        case .pointColorLuminanceShift, .pointColorLuminanceUniformity, .pointColorLuminanceRange: "Luminance"
+        case .pointColorHueShift, .pointColorHueUniformity, .pointColorHueRange: String(localized: "Hue")
+        case .pointColorSaturationShift, .pointColorSaturationUniformity,
+             .pointColorSaturationRange: String(localized: "Saturation")
+        case .pointColorLuminanceShift, .pointColorLuminanceUniformity,
+             .pointColorLuminanceRange: String(localized: "Luminance")
         default: parameter.spec.label
         }
     }
@@ -63,8 +65,8 @@ struct PointColorSwatches: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("pointColor.eyedropper")
             .help(full
-                ? "Point Color Selector: click the photo to pick the selected swatch's colour again"
-                : "Point Color Selector: click a colour on the photo to add a swatch")
+                ? String(localized: "Point Color Selector: click the photo to pick the selected swatch's colour again")
+                : String(localized: "Point Color Selector: click a colour on the photo to add a swatch"))
 
             if ownColor {
                 Button {
@@ -78,7 +80,11 @@ struct PointColorSwatches: View {
                 .buttonStyle(.plain)
                 .disabled(full)
                 .accessibilityIdentifier("pointColor.maskColor")
-                .help("Add a swatch of the mask's own colour: the median of the colours under it, for each photo")
+                .help(
+                    String(
+                        localized: "Add a swatch of the mask's own colour: the median of the colours under it, for each photo",
+                    ),
+                )
             }
 
             ForEach(swatches) { swatch in
@@ -96,7 +102,7 @@ struct PointColorSwatches: View {
                         .frame(width: 22, height: 22)
                 }
                 .buttonStyle(.plain)
-                .help("A Point Color swatch: click to edit it")
+                .help(String(localized: "A Point Color swatch: click to edit it"))
             }
 
             Spacer(minLength: 0)
@@ -114,7 +120,7 @@ struct PointColorSwatches: View {
             .buttonStyle(.plain)
             .disabled(selected == nil)
             .accessibilityIdentifier("pointColor.delete")
-            .help("Delete the selected swatch")
+            .help(String(localized: "Delete the selected swatch"))
         }
         .frame(minHeight: 26)
     }
@@ -126,7 +132,7 @@ struct MaskPointColor: View {
     let mask: MaskOutline
 
     var body: some View {
-        SubsectionHeader(title: "Point Color", parameters: ParameterID.pointColorParameters)
+        SubsectionHeader(title: String(localized: "Point Color"), parameters: ParameterID.pointColorParameters)
         PointColorSwatches(ownColor: true)
             .padding(.bottom, 2)
         if mask.hasPointColor {
@@ -147,11 +153,13 @@ struct PointColorVisualizeToggle: View {
 
     var body: some View {
         @Bindable var model = model
-        Toggle("Visualize Range", isOn: $model.visualizePointColorRange)
+        Toggle(String(localized: "Visualize Range"), isOn: $model.visualizePointColorRange)
             .toggleStyle(.checkbox)
             .font(Theme.labelFont)
             .disabled(model.selectedPointColorSwatch == nil)
-            .help("Show what the selected swatch selects in colour, and the rest of the photo in grey")
+            .help(
+                String(localized: "Show what the selected swatch selects in colour, and the rest of the photo in grey"),
+            )
     }
 }
 

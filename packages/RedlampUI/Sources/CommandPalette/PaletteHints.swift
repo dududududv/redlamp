@@ -27,23 +27,23 @@ import Foundation
         case let .slider(_, typed):
             return [
                 PaletteHint("×10", ["⇧"], isActive: heldModifiers.contains(.shift)),
-                PaletteHint("Fine", ["⌥"], isActive: heldModifiers.contains(.option)),
-                PaletteHint("Reset", ["⌘", "⌫"]),
-                PaletteHint(typed.isEmpty ? "Done" : "Set", ["↵"]),
-                PaletteHint("Back", ["Esc"]),
+                PaletteHint(String(localized: "Fine"), ["⌥"], isActive: heldModifiers.contains(.option)),
+                PaletteHint(String(localized: "Reset"), ["⌘", "⌫"]),
+                PaletteHint(typed.isEmpty ? String(localized: "Done") : String(localized: "Set"), ["↵"]),
+                PaletteHint(String(localized: "Back"), ["Esc"]),
             ]
         case let .list(page, _, _):
             var hints: [PaletteHint] = []
             if let page, page.previews, !rows.isEmpty {
-                hints.append(PaletteHint("Preview", ["↑", "↓"]))
+                hints.append(PaletteHint(String(localized: "Preview"), ["↑", "↓"]))
             }
             if let item = selectedItem {
                 hints.append(PaletteHint(item.kind.verb, ["↵"]))
                 if page != .actions, rowActions(for: item).count > 1 {
-                    hints.append(PaletteHint("Actions", ["⌘", "↵"]))
+                    hints.append(PaletteHint(String(localized: "Actions"), ["⌘", "↵"]))
                 }
             }
-            hints.append(PaletteHint(isNested ? "Back" : "Close", ["Esc"]))
+            hints.append(PaletteHint(isNested ? String(localized: "Back") : String(localized: "Close"), ["Esc"]))
             return hints
         }
     }
@@ -55,12 +55,22 @@ import Foundation
             return []
         case let .list(page?, _, _):
             if let title = previewingTitle {
-                return [.text("\(page.title) · Previewing \(title)")]
+                return [
+                    .text(
+                        String(
+                            localized: "\(String(describing: page.title)) · Previewing \(String(describing: title))",
+                        ),
+                    ),
+                ]
             }
             return [.text(page.title)]
         case let .list(nil, query, _):
             if scope == .sliders, query.isEmpty {
-                return [.text("Sliders only ·"), .keys(["⌫"]), .text("searches everything")]
+                return [
+                    .text(String(localized: "Sliders only ·")),
+                    .keys(["⌫"]),
+                    .text(String(localized: "searches everything")),
+                ]
             }
             return PaletteTips.all[tip % PaletteTips.all.count]
         }
@@ -72,13 +82,22 @@ import Foundation
 @_spi(Harness) public enum PaletteTips {
     public static var all: [[PaletteTipPart]] {
         [
-            [.text("Type a value after a name:"), .keys(["exposure 0.7"])],
-            [.keys(ShortcutAction.findAdjustment.combos.first?.keys ?? ["⌘", "F"]), .text("searches sliders only")],
-            [.text("In a slider, type a name to jump to another")],
-            [.text("Arrow through looks and recipes to preview them")],
-            [.text("The keys beside a command work without the palette")],
-            [.text("Hold"), .keys(["⇧"]), .text("or"), .keys(["⌥"]), .text("for bigger or finer steps")],
-            [.keys(["⌘", "↵"]), .text("shows what else a row can do")],
+            [.text(String(localized: "Type a value after a name:")), .keys([String(localized: "exposure 0.7")])],
+            [
+                .keys(ShortcutAction.findAdjustment.combos.first?.keys ?? ["⌘", "F"]),
+                .text(String(localized: "searches sliders only")),
+            ],
+            [.text(String(localized: "In a slider, type a name to jump to another"))],
+            [.text(String(localized: "Arrow through looks and recipes to preview them"))],
+            [.text(String(localized: "The keys beside a command work without the palette"))],
+            [
+                .text(String(localized: "Hold")),
+                .keys(["⇧"]),
+                .text(String(localized: "or")),
+                .keys(["⌥"]),
+                .text(String(localized: "for bigger or finer steps")),
+            ],
+            [.keys(["⌘", "↵"]), .text(String(localized: "shows what else a row can do"))],
         ]
     }
 
@@ -101,20 +120,26 @@ import Foundation
 @_spi(Harness) public enum PaletteKeyReference {
     public static var keys: [PaletteHint] {
         [
-            PaletteHint("Open the command palette", ShortcutAction.commandPalette.combos.first?.keys ?? []),
-            PaletteHint("Search sliders only", ShortcutAction.findAdjustment.combos.first?.keys ?? []),
+            PaletteHint(
+                String(localized: "Open the command palette"),
+                ShortcutAction.commandPalette.combos.first?.keys ?? [],
+            ),
+            PaletteHint(
+                String(localized: "Search sliders only"),
+                ShortcutAction.findAdjustment.combos.first?.keys ?? [],
+            ),
         ].filter { !$0.keys.isEmpty } + fixed
     }
 
     private static let fixed: [PaletteHint] = [
-        PaletteHint("Move the highlight, or preview a choice", ["↑", "↓"]),
-        PaletteHint("Adjust, run, open or apply", ["↵"]),
-        PaletteHint("What else the row can do", ["⌘", "↵"]),
-        PaletteHint("Back, or close", ["Esc"]),
-        PaletteHint("Slider: step", ["←", "→"]),
-        PaletteHint("Slider: ×10 or finer steps", ["⇧", "⌥"]),
-        PaletteHint("Slider: previous or next slider", ["↑", "↓"]),
-        PaletteHint("Slider: reset", ["⌘", "⌫"]),
-        PaletteHint("Slider: done", ["↵"]),
+        PaletteHint(String(localized: "Move the highlight, or preview a choice"), ["↑", "↓"]),
+        PaletteHint(String(localized: "Adjust, run, open or apply"), ["↵"]),
+        PaletteHint(String(localized: "What else the row can do"), ["⌘", "↵"]),
+        PaletteHint(String(localized: "Back, or close"), ["Esc"]),
+        PaletteHint(String(localized: "Slider: step"), ["←", "→"]),
+        PaletteHint(String(localized: "Slider: ×10 or finer steps"), ["⇧", "⌥"]),
+        PaletteHint(String(localized: "Slider: previous or next slider"), ["↑", "↓"]),
+        PaletteHint(String(localized: "Slider: reset"), ["⌘", "⌫"]),
+        PaletteHint(String(localized: "Slider: done"), ["↵"]),
     ]
 }

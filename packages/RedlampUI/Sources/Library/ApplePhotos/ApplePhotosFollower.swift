@@ -159,8 +159,11 @@ public final class ApplePhotosFollower {
         let titles = news.census.albums.map { "“\($0.title)”" }.joined(separator: ", ")
         model.activity.record(
             .action,
-            "Import from Apple Photos, automatically: "
-                + "\(ProgressText.count(news.census.report.photos, "new photo")) in \(titles)",
+            String(localized: "Import from Apple Photos, automatically: ")
+                +
+                String(
+                    localized: "\(String(describing: ProgressText.count(news.census.report.photos, "new photo"))) in \(String(describing: titles))",
+                ),
         )
         let result = await Task.detached(priority: .utility) { () -> Result<ApplePhotosImport.Outcome, any Error> in
             do {
@@ -173,11 +176,16 @@ public final class ApplePhotosFollower {
         case let .success(outcome):
             model.activity.record(
                 .action,
-                "Imported \(ProgressText.count(outcome.imported, "new photo")) from followed Apple Photos albums"
-                    + (outcome.state == .stopped ? ", stopped before the end" : ""),
+                String(
+                    localized: "Imported \(String(describing: ProgressText.count(outcome.imported, "new photo"))) from followed Apple Photos albums",
+                )
+                    + (outcome.state == .stopped ? String(localized: ", stopped before the end") : ""),
             )
         case let .failure(error):
-            model.activity.record(.error, "The automatic import from Apple Photos stopped: \(error)")
+            model.activity.record(
+                .error,
+                String(localized: "The automatic import from Apple Photos stopped: \(String(describing: error))"),
+            )
         }
         model.libraryPanels.refresh()
         await count()

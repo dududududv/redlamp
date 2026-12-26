@@ -322,14 +322,20 @@ final class PanelHeaderView: NSView, NSViewToolTipOwner {
     /// What VoiceOver hears: "Detail has 2 edited settings: Sharpening, Noise Reduction".
     static func editedHelp(_ title: String, isEdited: Bool, items: [String]) -> String? {
         guard isEdited else { return nil }
-        guard !items.isEmpty else { return "\(title) has edits" }
-        let count = items.count == 1 ? "1 edited setting" : "\(items.count) edited settings"
-        return "\(title) has \(count): \(items.joined(separator: ", "))"
+        guard !items.isEmpty else { return String(localized: "\(String(describing: title)) has edits") }
+        let count = items
+            .count == 1 ? String(localized: "1 edited setting") :
+            String(localized: "\(String(describing: items.count)) edited settings")
+        return String(
+            localized: "\(String(describing: title)) has \(String(describing: count)): \(String(describing: items.joined(separator: ", ")))",
+        )
     }
 
     /// The chip's text: "Edited · 2", with thin spaces around the dot.
     var editedChipTitle: String {
-        editedItems.isEmpty ? "Edited" : "Edited\u{2009}·\u{2009}\(editedItems.count)"
+        editedItems
+            .isEmpty ? String(localized: "Edited") :
+            String(localized: "Edited\u{2009}·\u{2009}\(String(describing: editedItems.count))")
     }
 
     /// The chip's place: its right edge where the dot's was, so the chips of a column line up
@@ -567,7 +573,9 @@ final class PanelEyeView: NSView {
     }
 
     static func toolTip(_ title: String, on: Bool) -> String {
-        "Turn \(title) \(on ? "off" : "on")"
+        String(
+            localized: "Turn \(String(describing: title)) \(String(describing: on ? String(localized: "off") : String(localized: "on")))",
+        )
     }
 
     override var isFlipped: Bool {

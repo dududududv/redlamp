@@ -44,8 +44,14 @@ import AppKit
 
         public var description: String {
             first.flags == later.flags
-                ? "\(later.path) and \(first.path) both answer \(later.display); \(first.path) comes first"
-                : "\(first.path) (\(first.display)) answers \(later.display) before \(later.path) does"
+                ?
+                String(
+                    localized: "\(String(describing: later.path)) and \(String(describing: first.path)) both answer \(String(describing: later.display)); \(String(describing: first.path)) comes first",
+                )
+                :
+                String(
+                    localized: "\(String(describing: first.path)) (\(String(describing: first.display))) answers \(String(describing: later.display)) before \(String(describing: later.path)) does",
+                )
         }
     }
 

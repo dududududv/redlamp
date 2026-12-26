@@ -30,8 +30,8 @@ struct AppCommands: Commands {
     @CommandsBuilder private var menus: some Commands {
         appAndFileMenus
         editMenu
-        CommandMenu("Library") { libraryItems }
-        CommandMenu("Photo") {
+        CommandMenu(String(localized: "Library")) { libraryItems }
+        CommandMenu(String(localized: "Photo")) {
             photoFileItems
             Divider()
             photoSettingsItems
@@ -47,7 +47,7 @@ struct AppCommands: Commands {
     @CommandsBuilder private var appAndFileMenus: some Commands {
         CommandGroup(after: .appInfo) {
             if let updates {
-                Button("Check for Updates…") { updates.check() }
+                Button(String(localized: "Check for Updates…")) { updates.check() }
                     .disabled(!updates.canCheck)
             }
         }
@@ -154,7 +154,7 @@ struct AppCommands: Commands {
     /// in Library, the active photo renamed when it's a version (LIB-48).
     @ViewBuilder private var versionItems: some View {
         let shown = menu.shown
-        Menu("Versions") {
+        Menu(String(localized: "Versions")) {
             if shown.canOpenVersions {
                 Toggle(EditorModel.originalName, isOn: Binding(
                     get: { menu.shown.openVersion == nil },
@@ -176,9 +176,9 @@ struct AppCommands: Commands {
                 }
                 Divider()
             }
-            Button("Rename Version…") { model.chooseVersionName() }
+            Button(String(localized: "Rename Version…")) { model.chooseVersionName() }
                 .disabled(!shown.canRenameVersion)
-            Button("Remove Version…") {
+            Button(String(localized: "Remove Version…")) {
                 if let open = menu.shown.openVersion {
                     model.confirmRemovingVersion(open)
                 }
@@ -194,7 +194,7 @@ struct AppCommands: Commands {
         item(.mergeFocusStack)
         item(.editFocusStack)
         // Lightroom Classic's Photo ▸ Stacking (LIB-28).
-        Menu("Stacking") {
+        Menu(String(localized: "Stacking")) {
             item(.stackPhotos)
             item(.unstackPhotos)
             item(.removeFromStack)
@@ -222,16 +222,16 @@ struct AppCommands: Commands {
     /// photo (LIB-15).
     @ViewBuilder private var photoMarkingItems: some View {
         let shown = menu.shown
-        Menu("Set Rating") {
+        Menu(String(localized: "Set Rating")) {
             ForEach([ShortcutAction.rating0, .rating1, .rating2, .rating3, .rating4, .rating5]) { item($0) }
             Divider()
             item(.decreaseRating)
             item(.increaseRating)
         }
-        Menu("Set Flag") {
+        Menu(String(localized: "Set Flag")) {
             ForEach([ShortcutAction.flagPick, .flagReject, .unflag]) { item($0) }
         }
-        Menu("Set Color Label") {
+        Menu(String(localized: "Set Color Label")) {
             ForEach([ShortcutAction.labelRed, .labelYellow, .labelGreen, .labelBlue]) { item($0) }
             item(.labelPurple)
             if !shown.customLabels.isEmpty {
@@ -247,20 +247,23 @@ struct AppCommands: Commands {
             }
             Divider()
             item(.clearLabel)
-            Button("Custom Labels…") { model.showCustomLabels() }
+            Button(String(localized: "Custom Labels…")) { model.showCustomLabels() }
                 .disabled(shown.module != .library || shown.isModalDialogOpen)
         }
         item(.toggleMark)
         keywordSetMenu
         item(.editCaptureTime)
-        toggle(.autoAdvance, titled: "Auto Advance in \(menu.shown.autoAdvancePlace.title)")
+        toggle(
+            .autoAdvance,
+            titled: String(localized: "Auto Advance in \(String(describing: menu.shown.autoAdvancePlace.title))"),
+        )
     }
 
     /// Library's keyword set (LIB-21): its nine keywords on the selection, toggled, and the set chosen.
     private var keywordSetMenu: some View {
         let shown = menu.shown
-        return Menu("Keyword Set") {
-            Picker("Keyword Set", selection: Binding(
+        return Menu(String(localized: "Keyword Set")) {
+            Picker(String(localized: "Keyword Set"), selection: Binding(
                 get: { menu.shown.activeKeywordSet },
                 set: { model.libraryPanels.chooseKeywordSet($0) },
             )) {
@@ -299,8 +302,8 @@ struct AppCommands: Commands {
             item($0)
         }
         Divider()
-        Menu("Grid View Style") {
-            Picker("Grid View Style", selection: Binding(
+        Menu(String(localized: "Grid View Style")) {
+            Picker(String(localized: "Grid View Style"), selection: Binding(
                 get: { menu.shown.cellStyle },
                 set: { model.setCellStyle($0) },
             )) {
@@ -312,7 +315,7 @@ struct AppCommands: Commands {
             Divider()
             item(.cycleGridStyle)
         }
-        Menu("Group By") {
+        Menu(String(localized: "Group By")) {
             ForEach(ShortcutAction.allCases.filter { $0.groupKey != nil }) { toggle($0) }
             Divider()
             item(.tighterMoments)
@@ -333,7 +336,7 @@ struct AppCommands: Commands {
         item(.toggleFilterBar)
         toggle(.toggleFilters)
         toggle(.lockFilters)
-        Menu("Filter Presets") {
+        Menu(String(localized: "Filter Presets")) {
             ForEach(shown.filterPresets) { preset in
                 Toggle(preset.name, isOn: Binding(
                     get: { menu.shown.filterPreset == preset },
@@ -342,7 +345,7 @@ struct AppCommands: Commands {
             }
         }
         .disabled(!shown.hasFilters || shown.isModalDialogOpen)
-        Menu("Sort") {
+        Menu(String(localized: "Sort")) {
             ForEach(ShortcutAction.allCases.filter { $0.sortField != nil }) { toggle($0) }
             Divider()
             item(.reverseSort)
@@ -353,10 +356,10 @@ struct AppCommands: Commands {
     /// Before and after, the zoom, the panels, the sources shown and the filmstrip.
     @ViewBuilder private var viewPhotoItems: some View {
         let shown = menu.shown
-        Menu("Before / After") {
+        Menu(String(localized: "Before / After")) {
             item(.beforeAfter)
             Divider()
-            Picker("Layout", selection: Binding(
+            Picker(String(localized: "Layout"), selection: Binding(
                 get: { menu.shown.compareLayout },
                 set: { model.showComparison(in: $0) },
             )) {
@@ -376,17 +379,17 @@ struct AppCommands: Commands {
         item(.showRecentlyTrashed)
         // The Library panel's entries (LIB-23).
         ForEach([ShortcutAction.showAllPhotographs, .showPreviousImport, .showMarked, .showRejected]) { item($0) }
-        Menu("Develop Panels") {
+        Menu(String(localized: "Develop Panels")) {
             ForEach(Self.developPanels) { item($0) }
         }
-        Menu("Filmstrip") {
+        Menu(String(localized: "Filmstrip")) {
             item(.toggleFilmstrip)
-            Toggle("Hide Automatically", isOn: Binding(
+            Toggle(String(localized: "Hide Automatically"), isOn: Binding(
                 get: { menu.shown.filmstripHidesAutomatically },
                 set: { model.filmstripHidesAutomatically = $0 },
             ))
             .disabled(shown.isModalDialogOpen)
-            Toggle("Show Info Line", isOn: Binding(
+            Toggle(String(localized: "Show Info Line"), isOn: Binding(
                 get: { menu.shown.filmstripShowsInfoLine },
                 set: { model.filmstripShowsInfoLine = $0 },
             ))
@@ -404,7 +407,7 @@ struct AppCommands: Commands {
                 .disabled(shown.isModalDialogOpen)
             }
         }
-        Menu("Background Color") {
+        Menu(String(localized: "Background Color")) {
             item(.cycleDevelopBackground)
             item(.cycleDevelopBackgroundBack)
             Divider()
@@ -431,10 +434,10 @@ struct AppCommands: Commands {
         }
 
         CommandGroup(after: .help) {
-            Button("Welcome to Redlamp", action: onWelcome)
+            Button(String(localized: "Welcome to Redlamp"), action: onWelcome)
             Button(WhatsNewWindowController.title, action: onWhatsNew)
             item(.sendFeedback)
-            Button("Your Reports…") { FeedbackActions.presentReports(model: model) }
+            Button(String(localized: "Your Reports…")) { FeedbackActions.presentReports(model: model) }
                 .disabled(shown.isModalDialogOpen)
             item(.showShortcuts)
             item(.testCamera)
@@ -442,7 +445,7 @@ struct AppCommands: Commands {
             Button(AcknowledgementsWindowController.menuTitle) {
                 AcknowledgementsWindowController.show(engine: model.engine)
             }
-            Button("Support Redlamp") { openURL(SettingsView.supportURL) }
+            Button(String(localized: "Support Redlamp")) { openURL(SettingsView.supportURL) }
         }
     }
 

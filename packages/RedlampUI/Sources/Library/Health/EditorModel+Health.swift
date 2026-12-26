@@ -56,7 +56,7 @@ public extension EditorModel {
         }
         let photos = indexIDsActedOn(from: photo)
         let health = healthProposals.library(core)
-        let step = HealthStep(.keptAnyway([]), title: "Keep Anyway")
+        let step = HealthStep(.keptAnyway([]), title: String(localized: "Keep Anyway"))
         pushHealthStep(step)
         healthSteps.enqueue { [weak self] in
             guard let self else { return }
@@ -99,7 +99,7 @@ public extension EditorModel {
         guard canListAgain, let core = library.service?.core else { return false }
         let photos = indexIDsActedOn(from: photo)
         let health = healthProposals.library(core)
-        let step = HealthStep(.listedAgain([]), title: "List Again")
+        let step = HealthStep(.listedAgain([]), title: String(localized: "List Again"))
         pushHealthStep(step)
         healthSteps.enqueue { [weak self] in
             guard let self else { return }

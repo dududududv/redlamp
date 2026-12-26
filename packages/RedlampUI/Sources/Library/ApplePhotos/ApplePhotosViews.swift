@@ -138,7 +138,7 @@ struct ApplePhotosAlbumsView: View {
         let screen = shown.screen
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("From")
+                Text(String(localized: "From"))
                     .font(.system(size: NSFont.smallSystemFontSize, weight: .semibold))
                     .foregroundStyle(Theme.secondaryLabel)
                 ForEach(screen.groups) { group in
@@ -150,7 +150,7 @@ struct ApplePhotosAlbumsView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         if group.albums.isEmpty {
-                            Text("None in Photos")
+                            Text(String(localized: "None in Photos"))
                                 .font(Typography.caption.font)
                                 .foregroundStyle(Theme.tertiaryLabel)
                         }
@@ -163,7 +163,7 @@ struct ApplePhotosAlbumsView: View {
                                     .padding(.leading, CGFloat(album.depth) * 18)
                                 Spacer(minLength: 8)
                                 if album.isKept {
-                                    Text("In Library")
+                                    Text(String(localized: "In Library"))
                                         .font(Typography.caption.font)
                                         .foregroundStyle(Theme.tertiaryLabel)
                                 }
@@ -183,14 +183,17 @@ struct ApplePhotosAlbumsView: View {
                     .accessibilityIdentifier("photos.chosen")
                 if screen.options {
                     ApplePhotosCheckbox(
-                        title: "Include hidden photos", check: screen.includesHidden ? .on : .off,
-                        identifier: "photos.hidden", help: "Photos’ Hidden album’s photos come too",
+                        title: String(localized: "Include hidden photos"), check: screen.includesHidden ? .on : .off,
+                        identifier: "photos.hidden", help: String(localized: "Photos’ Hidden album’s photos come too"),
                     ) { actions.includeHidden($0) }
                     ApplePhotosCheckbox(
-                        title: "Follow these albums", check: screen.follows ? .on : .off, identifier: "photos.follow",
-                        help: "The Library panel’s From Apple Photos offers the new photos that arrive in them",
+                        title: String(localized: "Follow these albums"), check: screen.follows ? .on : .off,
+                        identifier: "photos.follow",
+                        help: String(
+                            localized: "The Library panel’s From Apple Photos offers the new photos that arrive in them",
+                        ),
                     ) { actions.follow($0) }
-                    Text("The Library panel offers the new photos that arrive in albums you follow.")
+                    Text(String(localized: "The Library panel offers the new photos that arrive in albums you follow."))
                         .font(Typography.caption.font)
                         .foregroundStyle(Theme.tertiaryLabel)
                         .fixedSize(horizontal: false, vertical: true)
@@ -229,7 +232,7 @@ struct ApplePhotosProgressView: View {
                     Text(ProgressText.count(progress.done))
                         .font(ProgressTypography.figure.font)
                         .foregroundStyle(Theme.value)
-                    Text("of \(ProgressText.count(progress.total, "photo"))")
+                    Text(String(localized: "of \(String(describing: ProgressText.count(progress.total, "photo")))"))
                         .font(Typography.label.font)
                         .foregroundStyle(Theme.secondaryLabel)
                     Spacer(minLength: 4)
@@ -241,7 +244,11 @@ struct ApplePhotosProgressView: View {
                 PartsBar(fraction: progress.fraction, height: 8)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(progress.title)
-                    .accessibilityValue("\(progress.done) of \(progress.total) photos")
+                    .accessibilityValue(
+                        String(
+                            localized: "\(String(describing: progress.done)) of \(String(describing: progress.total)) photos",
+                        ),
+                    )
                     .accessibilityIdentifier("photos.progress")
                 ForEach(progress.lines, id: \.self) { line in
                     Text(line)

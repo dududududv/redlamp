@@ -9,6 +9,35 @@ import SwiftUI
 struct BaseLookGroups {
     var sections: [(name: String, looks: [BaseLookPackage])]
 
+    /// Group names identify saved expansion and visibility settings. Translate only for display.
+    static func displayName(_ name: String) -> String {
+        switch name {
+        case "Favorites": String(localized: "Favorites")
+        case "My Recipes": String(localized: "My Recipes")
+        case "Essentials": String(localized: "Essentials")
+        case "In This Photo": String(localized: "In This Photo")
+        case "Camera Matching": String(localized: "Camera Matching")
+        case "Creative": String(localized: "Creative")
+        case "Film Styles": String(localized: "Film Styles")
+        case "Installed": String(localized: "Installed")
+        case "Reproduction": String(localized: "Reproduction")
+        case "In Use": String(localized: "In Use")
+        case "Film Stocks": String(localized: "Film Stocks")
+        case "Firmware Model": String(localized: "Firmware Model")
+        case "Imported": String(localized: "Imported")
+        case "Borders": String(localized: "Borders")
+        case "Black & White": String(localized: "Black & White")
+        case "Film-inspired": String(localized: "Film-inspired")
+        case "Camera Recipes": String(localized: "Camera Recipes")
+        case "Landscape": String(localized: "Landscape")
+        case "Mood": String(localized: "Mood")
+        case "Night": String(localized: "Night")
+        case "Portrait": String(localized: "Portrait")
+        case "Street": String(localized: "Street")
+        default: name
+        }
+    }
+
     static let redlamp = "Redlamp"
     static let filmStyles = "Film Styles"
     /// Installed looks no recipe uses.
@@ -91,7 +120,7 @@ struct BaseLookBrowser: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 ForEach(sections, id: \.name) { section in
-                    Text(section.name).font(.headline)
+                    Text(BaseLookGroups.displayName(section.name)).font(.headline)
                     LazyVGrid(columns: Self.columns, alignment: .leading, spacing: 10) {
                         ForEach(section.looks, id: \.self) { look in
                             tile(look)
@@ -101,12 +130,17 @@ struct BaseLookBrowser: View {
                 slotSwitches
                 Divider()
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Fujifilm's own film-simulation LUTs import from the Base Looks panel and work on any photo.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(
+                        String(
+                            localized: "Fujifilm's own film-simulation LUTs import from the Base Looks panel and work on any photo.",
+                        ),
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                     Spacer()
-                    Link("Get Them from Fujifilm…", destination: FujifilmLUT.downloadPage).font(.caption)
+                    Link(String(localized: "Get Them from Fujifilm…"), destination: FujifilmLUT.downloadPage)
+                        .font(.caption)
                 }
             }
             .padding(14)
@@ -126,11 +160,15 @@ struct BaseLookBrowser: View {
         let imported = library.importedSlotLooks
         let slots = FilmSlot.allCases.filter { imported[$0] != nil }
         if !slots.isEmpty {
-            Text("Recipe Cards").font(.headline)
-            Text("Cards that name these slots use the LUTs you imported. Turn one off to use Redlamp's own look.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            Text(String(localized: "Recipe Cards")).font(.headline)
+            Text(
+                String(
+                    localized: "Cards that name these slots use the LUTs you imported. Turn one off to use Redlamp's own look.",
+                ),
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
             ForEach(slots, id: \.self) { slot in
                 Toggle(isOn: Binding(
                     get: { !library.slotsKeepingRedlampLooks.contains(slot) },

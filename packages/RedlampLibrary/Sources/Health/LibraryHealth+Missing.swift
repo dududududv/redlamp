@@ -19,12 +19,14 @@ public struct MissingLocation: Sendable, Hashable {
 
         public var description: String {
             switch self {
-            case .notInLibrary: "it isn't in any of the library's folders"
-            case .differs: "it isn't the same photo: its content differs"
-            case .unknownContent: "the photo was never read, so it can't be matched"
-            case .anotherPhoto: "another missing photo was there, and is found there again"
-            case .found: "the photo has been found already"
-            case .inApplePhotos: "the photo is no longer in Apple Photos, and only Photos can give it back"
+            case .notInLibrary: String(localized: "it isn't in any of the library's folders")
+            case .differs: String(localized: "it isn't the same photo: its content differs")
+            case .unknownContent: String(localized: "the photo was never read, so it can't be matched")
+            case .anotherPhoto: String(localized: "another missing photo was there, and is found there again")
+            case .found: String(localized: "the photo has been found already")
+            case .inApplePhotos: String(
+                    localized: "the photo is no longer in Apple Photos, and only Photos can give it back",
+                )
             }
         }
     }

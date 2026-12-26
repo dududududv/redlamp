@@ -84,20 +84,20 @@ public enum MetadataField: Sendable, Hashable {
     /// `the rating`, `the caption`, as a batch's title names it.
     var name: String {
         switch self {
-        case .rating: "the rating"
-        case .flag: "the flag"
-        case .label, .namedLabel: "the label"
-        case .customLabelColor: "the label's color"
-        case .mark: "the mark"
-        case .title: "the title"
-        case .caption: "the caption"
-        case .creator: "the creator"
-        case .copyright: "the copyright"
-        case .location: "the location"
-        case .sublocation: "the sublocation"
-        case .city: "the city"
-        case .state: "the state"
-        case .country: "the country"
+        case .rating: String(localized: "the rating")
+        case .flag: String(localized: "the flag")
+        case .label, .namedLabel: String(localized: "the label")
+        case .customLabelColor: String(localized: "the label's color")
+        case .mark: String(localized: "the mark")
+        case .title: String(localized: "the title")
+        case .caption: String(localized: "the caption")
+        case .creator: String(localized: "the creator")
+        case .copyright: String(localized: "the copyright")
+        case .location: String(localized: "the location")
+        case .sublocation: String(localized: "the sublocation")
+        case .city: String(localized: "the city")
+        case .state: String(localized: "the state")
+        case .country: String(localized: "the country")
         case .countryCode: "the country code"
         }
     }

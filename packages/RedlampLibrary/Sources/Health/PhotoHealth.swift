@@ -82,11 +82,15 @@ extension PhotoHealth.Damage: CustomStringConvertible {
     /// data does".
     public var description: String {
         switch self {
-        case let .unreadable(reason): reason.isEmpty ? "can't be read" : "can't be read: \(reason)"
+        case let .unreadable(reason): reason
+            .isEmpty ? String(localized: "can't be read") :
+            String(localized: "can't be read: \(String(describing: reason))")
         case .empty: "empty"
-        case .unrecognised: "doesn't start as any image does"
-        case .endsEarly(missing: nil): "ends before its data does"
-        case let .endsEarly(missing?): "ends \(Self.bytes(missing)) before its data does"
+        case .unrecognised: String(localized: "doesn't start as any image does")
+        case .endsEarly(missing: nil): String(localized: "ends before its data does")
+        case let .endsEarly(missing?): String(
+                localized: "ends \(String(describing: Self.bytes(missing))) before its data does",
+            )
         }
     }
 

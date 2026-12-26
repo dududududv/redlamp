@@ -188,7 +188,7 @@ final class PutBackSteps {
 @MainActor
 final class PutBackStep {
     /// As the journal and the activity log name it, "Put back 2 photos", once its batch has run.
-    var title = "Put Back"
+    var title = String(localized: "Put Back")
     /// Where its photos were put back, whose saves Undo waits for.
     let photos: [URL]
     /// The batch that put them back last, which Undo takes back; nil until it has run.

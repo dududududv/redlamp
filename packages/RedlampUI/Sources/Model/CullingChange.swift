@@ -70,17 +70,28 @@ public enum CullingChange: Sendable, Hashable {
     /// `Rating`, `Red Label`, `Label “Urgent”`, as Undo and the activity log name it.
     var title: String {
         switch self {
-        case let .rating(stars): stars == 0 ? "Clear Rating" : stars == 1 ? "1 Star" : "\(stars) Stars"
-        case let .ratingStep(step): step > 0 ? "Increase Rating" : "Decrease Rating"
-        case .flag(nil): "Unflag"
-        case .flag(.pick), .toggleFlag(.pick): "Flag as Pick"
-        case .flag(.reject), .toggleFlag(.reject): "Flag as Rejected"
-        case let .label(label): label.map { "\($0.rawValue.capitalized) Label" } ?? "No Label"
-        case let .toggleLabel(label): "\(label.rawValue.capitalized) Label"
-        case let .toggleCustomLabel(name), let .customLabel(name): "Label “\(name)”"
-        case .toggleMark: "Mark / Unmark"
-        case let .mark(marked): marked ? "Mark" : "Unmark"
-        case .flags: "Accept Proposals"
+        case let .rating(stars): stars == 0 ? String(localized: "Clear Rating") : stars == 1 ?
+            String(localized: "1 Star") : String(localized: "\(String(describing: stars)) Stars")
+        case let .ratingStep(step): step > 0 ? String(localized: "Increase Rating") :
+            String(localized: "Decrease Rating")
+        case .flag(nil): String(localized: "Unflag")
+        case .flag(.pick), .toggleFlag(.pick): String(localized: "Flag as Pick")
+        case .flag(.reject), .toggleFlag(.reject): String(localized: "Flag as Rejected")
+        case let .label(label): label
+            .map {
+                String(
+                    localized: "\(String(describing: NSLocalizedString($0.rawValue.capitalized, comment: ""))) Label",
+                )
+            } ??
+            String(localized: "No Label")
+        case let .toggleLabel(label): String(
+                localized: "\(String(describing: NSLocalizedString(label.rawValue.capitalized, comment: ""))) Label",
+            )
+        case let .toggleCustomLabel(name),
+             let .customLabel(name): String(localized: "Label “\(String(describing: name))”")
+        case .toggleMark: String(localized: "Mark / Unmark")
+        case let .mark(marked): marked ? String(localized: "Mark") : String(localized: "Unmark")
+        case .flags: String(localized: "Accept Proposals")
         }
     }
 
@@ -253,10 +264,14 @@ public struct CullingProblem: Sendable, Hashable {
         let names = photos.prefix(3).map(\.url.lastPathComponent)
         let who = switch photos.count {
         case 1: names[0]
-        case 2, 3: names.dropLast().joined(separator: ", ") + " and " + (names.last ?? "")
-        default: "\(photos.count) photos (\(names.joined(separator: ", ")) and \(photos.count - names.count) more)"
+        case 2, 3: names.dropLast().joined(separator: ", ") + String(localized: " and ") + (names.last ?? "")
+        default: String(
+                localized: "\(String(describing: photos.count)) photos (\(String(describing: names.joined(separator: ", "))) and \(String(describing: photos.count - names.count)) more)",
+            )
         }
         let why = reasons.isEmpty ? "" : ": " + reasons.joined(separator: "; ")
-        return "\(title) wasn't saved to \(who)\(why)."
+        return String(
+            localized: "\(String(describing: title)) wasn't saved to \(String(describing: who))\(String(describing: why)).",
+        )
     }
 }

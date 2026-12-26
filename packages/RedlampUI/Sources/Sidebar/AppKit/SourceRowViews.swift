@@ -45,11 +45,13 @@ struct SourceRow: Equatable {
 
 /// What the Library and Collections sections say when they have nothing to list.
 @_spi(Harness) public enum LibrarySourcesText {
-    public static let off = "The library is off, so Folders lists folders itself"
-    public static let opening = "Opening the library…"
-    public static let empty = "Photos show here once the library has indexed a folder"
-    public static let noCollections = "Collections you make show here: + in this panel's header makes one"
-    public static let targetHelp = "The target collection (+): Photo › Add to Target Collection puts photos in it"
+    public static let off = String(localized: "The library is off, so Folders lists folders itself")
+    public static let opening = String(localized: "Opening the library…")
+    public static let empty = String(localized: "Photos show here once the library has indexed a folder")
+    public static let noCollections =
+        String(localized: "Collections you make show here: + in this panel's header makes one")
+    public static let targetHelp =
+        String(localized: "The target collection (+): Photo › Add to Target Collection puts photos in it")
 }
 
 extension SidebarCellView {
@@ -74,8 +76,8 @@ extension SidebarCellView {
             name: row.title + (row.isTarget ? " +" : ""),
             nameTone: row.isShown ? .emphasized : .primary,
             help: help,
-            accessibilityLabel: row.title + count + (row.isTarget ? ", target collection" : "")
-                + (row.isShown ? ", shown" : ""),
+            accessibilityLabel: row.title + count + (row.isTarget ? String(localized: ", target collection") : "")
+                + (row.isShown ? String(localized: ", shown") : ""),
             symbol: symbol,
             iconTone: .primary,
             count: row.count?.formatted(),
@@ -84,9 +86,11 @@ extension SidebarCellView {
 
     /// Library Health's group: its checks are inside it.
     static let healthDecoration = FolderDecoration(
-        name: "Library Health", nameTone: .group,
-        help: "Checks that each list the photos needing a decision; each shows only while it finds something",
-        accessibilityLabel: "Library Health", symbol: "stethoscope", iconTone: .primary,
+        name: String(localized: "Library Health"), nameTone: .group,
+        help: String(
+            localized: "Checks that each list the photos needing a decision; each shows only while it finds something",
+        ),
+        accessibilityLabel: String(localized: "Library Health"), symbol: "stethoscope", iconTone: .primary,
     )
 
     /// A source's menu: its summary beside `anchor`, its row; choosing it as the target; and for the collection
@@ -94,8 +98,8 @@ extension SidebarCellView {
     static func sourceMenu(_ row: SourceRow, model: EditorModel, anchor: NSView) -> NSMenu {
         let sources = model.librarySources
         let menu = NSMenu()
-        menu.addItem(NSMenuItem(title: "Show") { sources.show(row.source) })
-        menu.addItem(afterMenu("Show Summary…") { [weak anchor] in
+        menu.addItem(NSMenuItem(title: String(localized: "Show")) { sources.show(row.source) })
+        menu.addItem(afterMenu(String(localized: "Show Summary…")) { [weak anchor] in
             guard let anchor else { return }
             sources.showSummary(of: row.source, relativeTo: anchor)
         })
@@ -109,38 +113,44 @@ extension SidebarCellView {
             } else {
                 nil
             }
-            let item = NSMenuItem(title: "Set as Target Collection") { sources.setTarget(target) }
+            let item = NSMenuItem(title: String(localized: "Set as Target Collection")) { sources.setTarget(target) }
             item.state = row.isTarget ? .on : .off
             menu.addItem(item)
         }
         guard case let .collection(path) = row.source, let kind = row.kind else { return menu }
         menu.addItem(.separator())
         if kind == .set {
-            menu.addItem(afterMenu("New Collection Inside…") {
+            menu.addItem(afterMenu(String(localized: "New Collection Inside…")) {
                 CollectionSheets.create(.collection, inside: path, model: model)
             })
-            menu.addItem(afterMenu("New Smart Collection Inside…") {
+            menu.addItem(afterMenu(String(localized: "New Smart Collection Inside…")) {
                 SmartCollectionSheet.create(inside: path, model: model)
             })
-            menu.addItem(afterMenu("New Collection Set Inside…") {
+            menu.addItem(afterMenu(String(localized: "New Collection Set Inside…")) {
                 CollectionSheets.create(.set, inside: path, model: model)
             })
             menu.addItem(.separator())
         }
         if kind == .smart {
-            menu.addItem(afterMenu("Edit Smart Collection…") { SmartCollectionSheet.edit(path, model: model) })
+            menu.addItem(afterMenu(String(localized: "Edit Smart Collection…")) { SmartCollectionSheet.edit(
+                path,
+                model: model,
+            ) })
         }
-        menu.addItem(afterMenu("Rename…") { CollectionSheets.rename(path, model: model) })
-        let move = NSMenuItem(title: "Move To", action: nil, keyEquivalent: "")
+        menu.addItem(afterMenu(String(localized: "Rename…")) { CollectionSheets.rename(path, model: model) })
+        let move = NSMenuItem(title: String(localized: "Move To"), action: nil, keyEquivalent: "")
         let places = NSMenu()
         for set in [nil] + sources.sets.map(Optional.some) where set != path.parent && !(set?.isWithin(path) ?? false) {
-            places.addItem(NSMenuItem(title: set?.displayName ?? "Top Level") { sources.move(path, into: set) })
+            places.addItem(NSMenuItem(title: set?.displayName ?? String(localized: "Top Level")) { sources.move(
+                path,
+                into: set,
+            ) })
         }
         move.submenu = places
         move.isEnabled = !places.items.isEmpty
         menu.addItem(move)
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Delete") { sources.delete(path) })
+        menu.addItem(NSMenuItem(title: String(localized: "Delete")) { sources.delete(path) })
         return menu
     }
 
@@ -158,13 +168,13 @@ extension SidebarCellView {
     static func healthMenu(model: EditorModel) -> NSMenu {
         let sources = model.librarySources
         let menu = NSMenu()
-        let title = NSMenuItem(title: "Raw and JPEG Pairs", action: nil, keyEquivalent: "")
+        let title = NSMenuItem(title: String(localized: "Raw and JPEG Pairs"), action: nil, keyEquivalent: "")
         title.isEnabled = false
         menu.addItem(title)
         for (rule, name) in [
-            (PairRule.keepBoth, "Keep Both"),
-            (.keepRaw, "Keep the Raw"),
-            (.keepJPEG, "Keep the JPEG"),
+            (PairRule.keepBoth, String(localized: "Keep Both")),
+            (.keepRaw, String(localized: "Keep the Raw")),
+            (.keepJPEG, String(localized: "Keep the JPEG")),
         ] {
             let item = NSMenuItem(title: name) { sources.setPairRule(rule) }
             item.state = sources.pairRule == rule ? .on : .off

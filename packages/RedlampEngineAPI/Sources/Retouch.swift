@@ -17,9 +17,9 @@ public struct RetouchSpot: Codable, Sendable, Hashable, Identifiable {
 
         public var name: String {
             switch self {
-            case .remove: "Remove"
-            case .heal: "Heal"
-            case .clone: "Clone"
+            case .remove: String(localized: "Remove")
+            case .heal: String(localized: "Heal")
+            case .clone: String(localized: "Clone")
             }
         }
 

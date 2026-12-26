@@ -84,7 +84,12 @@ public extension EditorModel {
                 if case var .ai(current) = component(target)?.shape {
                     current.bitmap = refined
                     current.refinements = (current.refinements ?? []) + [next.stroke]
-                    updateComponent(target.component, in: target.mask, shape: .ai(current), name: "Refine Edge Brush")
+                    updateComponent(
+                        target.component,
+                        in: target.mask,
+                        shape: .ai(current),
+                        name: String(localized: "Refine Edge Brush"),
+                    )
                 }
             } catch {
                 guard currentVisit == visit else {
@@ -92,7 +97,7 @@ public extension EditorModel {
                     visit = now
                     continue
                 }
-                maskMessage = "The edge couldn't be refined: \(error)"
+                maskMessage = String(localized: "The edge couldn't be refined: \(String(describing: error))")
                 edgeBrushStrokes.removeAll { $0.finished }
                 return
             }

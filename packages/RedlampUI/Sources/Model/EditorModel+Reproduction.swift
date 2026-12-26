@@ -52,17 +52,21 @@ public extension EditorModel {
 
     /// The status line under the Base Look: how the edit's exposure is anchored.
     var calibrationStatus: String {
-        guard let info, info.isRaw else { return "Not a raw photo: shown in its file's own light" }
+        guard let info, info.isRaw else { return String(localized: "Not a raw photo: shown in its file's own light") }
         let anchor = renderedAnchor(of: recipe, info)
         guard anchor.source == .target else {
-            guard anchor.source == .estimated else { return "Not calibrated: typical exposure" }
-            return "Not calibrated: exposure estimated for \(info.cameraName ?? "this camera")"
+            guard anchor.source == .estimated else { return String(localized: "Not calibrated: typical exposure") }
+            return String(
+                localized: "Not calibrated: exposure estimated for \(String(describing: info.cameraName ?? String(localized: "this camera")))",
+            )
         }
-        let camera = anchor.camera ?? info.cameraName ?? "this camera"
+        let camera = anchor.camera ?? info.cameraName ?? String(localized: "this camera")
         guard let entry = cameras.entry(for: anchor.camera), abs(entry.stops - anchor.stops) < 1e-9 else {
-            return "Calibrated for \(camera) from a target"
+            return String(localized: "Calibrated for \(String(describing: camera)) from a target")
         }
-        return "Calibrated for \(camera) from a target, \(entry.date.formatted(.dateTime.day().month(.abbreviated)))"
+        return String(
+            localized: "Calibrated for \(String(describing: camera)) from a target, \(String(describing: entry.date.formatted(.dateTime.day().month(.abbreviated))))",
+        )
     }
 
     /// What bends the rendering away from the scene's own values, for the status line; nil when
@@ -70,9 +74,11 @@ public extension EditorModel {
     var reproductionChanges: String? {
         let names = Self.bendingControls(in: recipe)
         guard !names.isEmpty else { return nil }
-        let shown = names.count > 3 ? Array(names.prefix(2)) + ["\(names.count - 2) more"] : names
+        let shown = names
+            .count > 3 ? Array(names.prefix(2)) + [String(localized: "\(String(describing: names.count - 2)) more")] :
+            names
         let list = ListFormatter.localizedString(byJoining: shown)
-        return "\(list) changed: tones no longer as measured"
+        return String(localized: "\(String(describing: list)) changed: tones no longer as measured")
     }
 
     /// The reference L* the popover offers: the last one used.
@@ -93,7 +99,8 @@ public extension EditorModel {
             ))
             calibrationMessage = nil
         } catch {
-            calibrationMessage = "The calibration couldn't be kept: \(error.localizedDescription)"
+            calibrationMessage =
+                String(localized: "The calibration couldn't be kept: \(String(describing: error.localizedDescription))")
             return
         }
         calibrationReference = lstar
@@ -101,7 +108,7 @@ public extension EditorModel {
         var next = recipe
         next.exposureAnchor = ExposureAnchor(stops: stops, source: .target, camera: camera)
         next[.exposure] = 0
-        commit(next, .baseLook, "Calibrate from Target")
+        commit(next, .baseLook, String(localized: "Calibrate from Target"))
     }
 
     /// Set This Photo's Exposure: the Exposure that puts the measured patch at `lstar`. Nothing is
@@ -123,7 +130,7 @@ public extension EditorModel {
         guard canUpdateCalibration, let photo = photoAnchor else { return }
         var next = recipe
         next.exposureAnchor = photo
-        commit(next, .baseLook, "Update Calibration")
+        commit(next, .baseLook, String(localized: "Update Calibration"))
     }
 
     /// Forgets the camera's calibration. Edits keep the anchor they have.
@@ -133,7 +140,10 @@ public extension EditorModel {
             try cameras.forget(camera)
             calibrationMessage = nil
         } catch {
-            calibrationMessage = "The calibration couldn't be forgotten: \(error.localizedDescription)"
+            calibrationMessage =
+                String(
+                    localized: "The calibration couldn't be forgotten: \(String(describing: error.localizedDescription))",
+                )
         }
     }
 }
@@ -213,7 +223,7 @@ extension EditorModel {
     static func bendingControls(in recipe: EditRecipe) -> [String] {
         var names: [String] = []
         if recipe.baseLook.amount < 100 {
-            names.append("Base Look Amount")
+            names.append(String(localized: "Base Look Amount"))
         }
         let sliders: [ParameterID] = [
             .contrast, .highlights, .shadows, .whites, .blacks, .texture, .clarity, .dehaze, .vibrance, .saturation,
@@ -232,13 +242,13 @@ extension EditorModel {
             names.append(PanelID.colorGrading.title)
         }
         if !recipe.pointColor.isEmpty {
-            names.append("Point Color")
+            names.append(String(localized: "Point Color"))
         }
         if PanelID.calibration.parameters.contains(where: { !recipe.isDefault($0) }) {
             names.append(PanelID.calibration.title)
         }
         if recipe.treatment == .blackAndWhite {
-            names.append("Black & White")
+            names.append(String(localized: "Black & White"))
         }
         let effects: [ParameterID] = [
             .vignetteAmount, .grainAmount, .halationAmount, .bloomAmount, .leakAmount, .dustAmount, .scratchAmount,
@@ -251,7 +261,7 @@ extension EditorModel {
             layer.isVisible && layer.amount > 0
                 && (!layer.adjustments.isEmpty || layer.curves != nil || !layer.pointColor.isEmpty)
         }) {
-            names.append("Masks")
+            names.append(String(localized: "Masks"))
         }
         return names
     }

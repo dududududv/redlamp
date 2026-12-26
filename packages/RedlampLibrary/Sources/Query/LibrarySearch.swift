@@ -58,15 +58,21 @@ public struct LibrarySearch: Sendable {
     /// How many photos were found, for which query, in which order and how soon.
     public var summary: String {
         let photos = count == 1 ? "1 photo" : "\(Self.grouped(count)) photos"
-        var summary = "\(photos) for \(query.description.isEmpty ? "everything" : query.description)"
-            + (collection.map { " in “\($0.displayName)”" } ?? "")
-            + ", sorted by \(sort.key.rawValue)\(sort.ascending ? "" : ", descending"), in "
+        var summary =
+            String(
+                localized: "\(String(describing: photos)) for \(String(describing: query.description.isEmpty ? "everything" : query.description))",
+            )
+            + (collection.map { String(localized: " in “\(String(describing: $0.displayName))”") } ?? "")
+            +
+            String(
+                localized: ", sorted by \(String(describing: sort.key.rawValue))\(String(describing: sort.ascending ? "" : ", descending")), in ",
+            )
             + String(
                 format: "%.1f ms (first page in %.1f ms; column store built in %.0f ms)",
                 Self.milliseconds(elapsed), Self.milliseconds(firstPage), Self.milliseconds(loaded),
             )
         if paths.count < count {
-            summary += "; the first \(Self.grouped(paths.count)) shown"
+            summary += String(localized: "; the first \(String(describing: Self.grouped(paths.count))) shown")
         }
         return summary
     }

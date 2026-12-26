@@ -6,7 +6,7 @@ public enum Treatment: String, Codable, Sendable, Hashable, CaseIterable {
 
     public var name: String {
         switch self {
-        case .color: "Color"
+        case .color: String(localized: "Color")
         case .blackAndWhite: "B&W"
         }
     }
@@ -34,9 +34,9 @@ public enum CurveChannel: String, CaseIterable, Sendable {
     public var name: String {
         switch self {
         case .rgb: "RGB"
-        case .red: "Red"
-        case .green: "Green"
-        case .blue: "Blue"
+        case .red: String(localized: "Red")
+        case .green: String(localized: "Green")
+        case .blue: String(localized: "Blue")
         }
     }
 }

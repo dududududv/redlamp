@@ -33,8 +33,12 @@ public extension EditorModel {
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = false
-        panel.prompt = "Locate"
-        panel.message = "Choose the file of “\(target.lastPathComponent)” in the library's folders."
+        panel.prompt = String(localized: "Locate")
+        panel
+            .message =
+            String(
+                localized: "Choose the file of “\(String(describing: target.lastPathComponent))” in the library's folders.",
+            )
         panel.directoryURL = Self.nearestFolder(to: target.deletingLastPathComponent())
         let delegate = LocatePanel(roots: library.roots.map(\.url))
         panel.delegate = delegate
@@ -166,8 +170,8 @@ extension EditorModel {
         alert.informativeText = HealthWords.foundBeside(
             names, from: from, in: url.deletingLastPathComponent().lastPathComponent,
         )
-        alert.addButton(withTitle: "Relink All").setAccessibilityIdentifier("missing.relinkAll")
-        alert.addButton(withTitle: "Only This One").setAccessibilityIdentifier("missing.relinkOne")
+        alert.addButton(withTitle: String(localized: "Relink All")).setAccessibilityIdentifier("missing.relinkAll")
+        alert.addButton(withTitle: String(localized: "Only This One")).setAccessibilityIdentifier("missing.relinkOne")
         isModalDialogOpen = true
         defer { isModalDialogOpen = false }
         return await alert.beginSheetModal(for: window) == .alertFirstButtonReturn
@@ -240,8 +244,12 @@ final class LocatePanel: NSObject, NSOpenSavePanelDelegate {
     func panel(_: Any, validate url: URL) throws {
         guard MoveFolderPanel.isInLibrary(url, roots: roots) else {
             throw CocoaError(.fileReadNoPermission, userInfo: [
-                NSLocalizedDescriptionKey: "\(url.lastPathComponent) isn't in the library's folders",
-                NSLocalizedRecoverySuggestionErrorKey: "Choose a file in Folders, or add its folder there first.",
+                NSLocalizedDescriptionKey: String(
+                    localized: "\(String(describing: url.lastPathComponent)) isn't in the library's folders",
+                ),
+                NSLocalizedRecoverySuggestionErrorKey: String(
+                    localized: "Choose a file in Folders, or add its folder there first.",
+                ),
             ])
         }
     }

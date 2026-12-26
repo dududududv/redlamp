@@ -19,13 +19,18 @@ struct CopySettingsSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(chooser.purpose == .sync ? "Synchronize Settings" : "Copy Settings")
+            Text(chooser
+                .purpose == .sync ? String(localized: "Synchronize Settings") : String(localized: "Copy Settings"))
                 .font(.headline)
             if chooser.purpose == .sync {
-                Text("From this photo onto the \(model.selectedCount - 1) other selected photos.")
-                    .foregroundStyle(.secondary)
+                Text(
+                    String(
+                        localized: "From this photo onto the \(String(describing: model.selectedCount - 1)) other selected photos.",
+                    ),
+                )
+                .foregroundStyle(.secondary)
             } else if let source = chooser.sourceURL, source != model.selection {
-                Text("From \(source.lastPathComponent).")
+                Text(String(localized: "From \(String(describing: source.lastPathComponent))."))
                     .foregroundStyle(.secondary)
             }
             ScrollView {
@@ -43,13 +48,15 @@ struct CopySettingsSheet: View {
             .overlayScrollers()
             .frame(minHeight: 380)
             HStack {
-                Button("Check All") { selection = .everything }
-                Button("Check None") { selection = .nothing }
+                Button(String(localized: "Check All")) { selection = .everything }
+                Button(String(localized: "Check None")) { selection = .nothing }
                 Spacer()
-                Button("Cancel", role: .cancel) { model.settingsChooser = nil }
+                Button(String(localized: "Cancel"), role: .cancel) { model.settingsChooser = nil }
                     .keyboardShortcut(.cancelAction)
-                Button(chooser.purpose == .sync ? "Synchronize" : "Copy") { model.confirmSettingsChoice(selection) }
-                    .keyboardShortcut(.defaultAction)
+                Button(chooser.purpose == .sync ? String(localized: "Synchronize") : String(localized: "Copy")) {
+                    model.confirmSettingsChoice(selection)
+                }
+                .keyboardShortcut(.defaultAction)
             }
         }
         .padding(20)
@@ -73,7 +80,7 @@ struct CopySettingsSheet: View {
     private var masksChecklist: some View {
         let masks = chooser.source.masks
         return VStack(alignment: .leading, spacing: 4) {
-            Toggle(sources: masks.map { ticked($0, of: masks) }, isOn: \.self) { Text("Masks") }
+            Toggle(sources: masks.map { ticked($0, of: masks) }, isOn: \.self) { Text(String(localized: "Masks")) }
             ForEach(masks) { mask in
                 Toggle(mask.name, isOn: ticked(mask, of: masks))
                     .padding(.leading, 18)

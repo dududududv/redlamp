@@ -33,7 +33,11 @@ struct RecipeImportSheet: View {
                         PresetReportRow(file: preset.file, imported: preset.imported, isExpanded: presets.count == 1)
                     }
                     if !summary.failures.isEmpty {
-                        Text("Couldn't import").font(.subheadline).foregroundStyle(.secondary).padding(.top, 6)
+                        Text(String(localized: "Couldn't import")).font(.subheadline).foregroundStyle(.secondary)
+                            .padding(
+                                .top,
+                                6,
+                            )
                         ForEach(Array(summary.failures.enumerated()), id: \.offset) { _, failure in
                             Label(failure, systemImage: "exclamationmark.triangle").font(.caption)
                         }
@@ -45,7 +49,7 @@ struct RecipeImportSheet: View {
             .overlayScrollers()
             HStack {
                 Spacer()
-                Button("OK", action: dismiss).keyboardShortcut(.defaultAction)
+                Button(String(localized: "OK"), action: dismiss).keyboardShortcut(.defaultAction)
             }
         }
         .padding(20)
@@ -65,7 +69,7 @@ private struct PresetReportRow: View {
         DisclosureGroup(isExpanded: $isExpanded) {
             VStack(alignment: .leading, spacing: 6) {
                 if !imported.issues.isEmpty {
-                    section("Notes", lines: imported.issues.map(\.message))
+                    section(String(localized: "Notes"), lines: imported.issues.map(\.message))
                 }
                 ForEach(report?.sections ?? [], id: \.title) { section in
                     self.section(section.title, lines: section.lines)

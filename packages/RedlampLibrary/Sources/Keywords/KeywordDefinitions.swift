@@ -280,17 +280,25 @@ public enum KeywordError: Error, Sendable, Hashable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case let .newerDefinitions(url): "\(url.path) was written by a newer Redlamp: it's left as it is"
-        case .unreadableDefinitions: "the keyword definitions can't be read"
-        case let .emptyKeyword(text): "“\(text)” has no keyword in it"
-        case let .noSuchKeyword(path): "there's no keyword \(path.text)"
-        case let .insideItself(path): "\(path.text) can't go inside itself"
-        case .unreadableFile: "the file isn't a keyword list"
-        case let .noSuchBatch(id): "no keyword change \(id) in the journal"
-        case let .damagedJournal(id): "the keyword change \(id) in the journal can't be read"
-        case let .newerJournal(id): "the keyword change \(id) was written by a newer Redlamp"
-        case let .unfinished(id): "a keyword change a forced quit interrupted (\(id)) is unfinished"
-        case .nothingToUndo: "no keyword change to undo"
+        case let .newerDefinitions(url): String(
+                localized: "\(String(describing: url.path)) was written by a newer Redlamp: it's left as it is",
+            )
+        case .unreadableDefinitions: String(localized: "the keyword definitions can't be read")
+        case let .emptyKeyword(text): String(localized: "“\(String(describing: text))” has no keyword in it")
+        case let .noSuchKeyword(path): String(localized: "there's no keyword \(String(describing: path.text))")
+        case let .insideItself(path): String(localized: "\(String(describing: path.text)) can't go inside itself")
+        case .unreadableFile: String(localized: "the file isn't a keyword list")
+        case let .noSuchBatch(id): String(localized: "no keyword change \(String(describing: id)) in the journal")
+        case let .damagedJournal(id): String(
+                localized: "the keyword change \(String(describing: id)) in the journal can't be read",
+            )
+        case let .newerJournal(id): String(
+                localized: "the keyword change \(String(describing: id)) was written by a newer Redlamp",
+            )
+        case let .unfinished(id): String(
+                localized: "a keyword change a forced quit interrupted (\(String(describing: id))) is unfinished",
+            )
+        case .nothingToUndo: String(localized: "no keyword change to undo")
         }
     }
 }

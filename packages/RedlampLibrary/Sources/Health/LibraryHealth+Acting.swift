@@ -223,10 +223,14 @@ public enum HealthError: Error, Sendable, Hashable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case let .newerDefinitions(url): "\(url.path) was written by a newer Redlamp: it's left as it is"
-        case .unreadableDefinitions: "Library Health's definitions can't be read"
-        case let .changed(paths): "\(paths.joined(separator: ", ")) changed since the check: nothing was done"
-        case .nothingToDo: "nothing to do"
+        case let .newerDefinitions(url): String(
+                localized: "\(String(describing: url.path)) was written by a newer Redlamp: it's left as it is",
+            )
+        case .unreadableDefinitions: String(localized: "Library Health's definitions can't be read")
+        case let .changed(paths): String(
+                localized: "\(String(describing: paths.joined(separator: ", "))) changed since the check: nothing was done",
+            )
+        case .nothingToDo: String(localized: "nothing to do")
         }
     }
 }

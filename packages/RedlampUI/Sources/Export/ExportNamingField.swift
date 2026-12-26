@@ -11,9 +11,10 @@ struct ExportNamingField: NSViewRepresentable {
     let problem: String?
 
     /// Redlamp's own name for an export first, then the templates renaming and importing offer.
-    static let presets: [(String, NamingTemplate)] = [("Filename with Suffix", ExportNaming.standard)].compactMap {
-        name, text in (try? NamingTemplate(parsing: text)).map { (name, $0) }
-    } + NamingPreset.builtIn.map { ($0.name, $0.template) }
+    static let presets: [(String, NamingTemplate)] =
+        [(String(localized: "Filename with Suffix"), ExportNaming.standard)].compactMap {
+            name, text in (try? NamingTemplate(parsing: text)).map { (name, $0) }
+        } + NamingPreset.builtIn.map { ($0.name, $0.template) }
 
     final class Coordinator {
         var naming: Binding<ExportNaming>

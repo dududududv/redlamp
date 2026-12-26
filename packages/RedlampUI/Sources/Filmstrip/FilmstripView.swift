@@ -40,7 +40,7 @@ struct FilmstripView: View {
 
             if model.library.isOpenFolderUnavailable {
                 Label(
-                    "This folder isn't available. Is its disk connected?",
+                    String(localized: "This folder isn't available. Is its disk connected?"),
                     systemImage: "externaldrive.badge.questionmark",
                 )
                 .font(Theme.captionFont)
@@ -94,9 +94,9 @@ struct FilmstripMenuItems: View {
     var body: some View {
         @Bindable var model = model
         if floating {
-            Toggle("Hide Automatically", isOn: $model.filmstripHidesAutomatically)
+            Toggle(String(localized: "Hide Automatically"), isOn: $model.filmstripHidesAutomatically)
         }
-        Toggle("Show Info Line", isOn: $model.filmstripShowsInfoLine)
+        Toggle(String(localized: "Show Info Line"), isOn: $model.filmstripShowsInfoLine)
         Divider()
         ForEach(FilmstripSize.allCases, id: \.self) { size in
             Toggle(size.title, isOn: Binding(
@@ -168,13 +168,20 @@ private struct FilmstripCount: View {
         Text(photoCount)
             .foregroundStyle(Theme.tertiaryLabel)
             .help(filteredTotal == nil ? "" :
-                "A filter hides some photos: \\ shows the filter bar in Library, ⌘L turns it off")
+                String(localized: "A filter hides some photos: \\ shows the filter bar in Library, ⌘L turns it off"))
     }
 
     private var photoCount: String {
-        let subfolders = model.library.includesSubfolders ? ", with subfolders" : ""
-        guard let total = filteredTotal else { return "\(model.library.count) photos\(subfolders)" }
-        return "\(model.library.count) of \(total) photos\(subfolders)"
+        let subfolders = model.library.includesSubfolders ? String(localized: ", with subfolders") : ""
+        guard let total = filteredTotal
+        else {
+            return String(
+                localized: "\(String(describing: model.library.count)) photos\(String(describing: subfolders))",
+            )
+        }
+        return String(
+            localized: "\(String(describing: model.library.count)) of \(String(describing: total)) photos\(String(describing: subfolders))",
+        )
     }
 
     /// The source's photos while a filter leaves some out.
@@ -193,14 +200,22 @@ private struct FilmstripExport: View {
         if let progress = model.batchExport.progress {
             ProgressView(value: Double(progress.done), total: Double(max(progress.total, 1)))
                 .frame(width: 80)
-            Text("Exporting: \(progress.done) of \(progress.total)")
+            Text(
+                String(
+                    localized: "Exporting: \(String(describing: progress.done)) of \(String(describing: progress.total))",
+                ),
+            )
             if let downloads = model.batchExport.downloads, downloads.done < downloads.total {
-                Text("Downloading \(downloads.done + 1) of \(downloads.total) from iCloud")
-                    .automationIdentifier("filmstrip.export.downloads")
+                Text(
+                    String(
+                        localized: "Downloading \(String(describing: downloads.done + 1)) of \(String(describing: downloads.total)) from iCloud",
+                    ),
+                )
+                .automationIdentifier("filmstrip.export.downloads")
             }
-            Button("Cancel") { model.batchExport.cancel() }
+            Button(String(localized: "Cancel")) { model.batchExport.cancel() }
                 .buttonStyle(.link)
-                .help("Stop after the photo being written; the files written stay")
+                .help(String(localized: "Stop after the photo being written; the files written stay"))
                 .automationIdentifier("filmstrip.export.cancel")
         } else if let summary = model.batchExport.summary {
             Text(summary)
@@ -219,11 +234,12 @@ private struct FilmstripDownloads: View {
         if count > 0 {
             ProgressView(value: model.downloads.fraction)
                 .frame(width: 80)
-            Text(count == 1 ? "Downloading 1 original from iCloud" : "Downloading \(count) originals from iCloud")
+            Text(count == 1 ? String(localized: "Downloading 1 original from iCloud") :
+                String(localized: "Downloading \(String(describing: count)) originals from iCloud"))
                 .automationIdentifier("filmstrip.downloads")
-            Button("Cancel All") { model.downloads.cancelAll() }
+            Button(String(localized: "Cancel All")) { model.downloads.cancelAll() }
                 .buttonStyle(.link)
-                .help("Stop downloading originals from iCloud; those downloaded stay")
+                .help(String(localized: "Stop downloading originals from iCloud; those downloaded stay"))
                 .automationIdentifier("filmstrip.downloads.cancel")
         }
     }
@@ -237,20 +253,28 @@ private struct FilmstripSync: View {
         if let progress = model.settingsSync.progress {
             ProgressView(value: Double(progress.done), total: Double(max(progress.total, 1)))
                 .frame(width: 80)
-            Text("\(progress.title): \(progress.done) of \(progress.total)")
-            Button("Cancel") { model.settingsSync.cancel() }
+            Text(
+                String(
+                    localized: "\(String(describing: progress.title)): \(String(describing: progress.done)) of \(String(describing: progress.total))",
+                ),
+            )
+            Button(String(localized: "Cancel")) { model.settingsSync.cancel() }
                 .buttonStyle(.link)
         } else if model.isMultiSelecting {
-            Text("\(model.photoSelection.count) selected")
-                .help("⌘-click adds or removes a photo, ⇧-click selects a range; ⌥⌘D keeps only this one")
-            Button("Sync…") { model.chooseSettingsToSync() }
+            Text(String(localized: "\(String(describing: model.photoSelection.count)) selected"))
+                .help(
+                    String(
+                        localized: "⌘-click adds or removes a photo, ⇧-click selects a range; ⌥⌘D keeps only this one",
+                    ),
+                )
+            Button(String(localized: "Sync…")) { model.chooseSettingsToSync() }
                 .buttonStyle(.link)
-                .help("This photo's settings onto the other selected photos (⇧⌘S)")
+                .help(String(localized: "This photo's settings onto the other selected photos (⇧⌘S)"))
                 .automationIdentifier("filmstrip.sync")
-            Toggle("Auto Sync", isOn: Bindable(model.settingsSync).isAutoSyncing)
+            Toggle(String(localized: "Auto Sync"), isOn: Bindable(model.settingsSync).isAutoSyncing)
                 .toggleStyle(.checkbox)
                 .controlSize(.mini)
-                .help("Every change to this photo repeats on the other selected photos (⌥⇧⌘A)")
+                .help(String(localized: "Every change to this photo repeats on the other selected photos (⌥⇧⌘A)"))
         }
         if let report = model.settingsSync.report {
             Text(report)
@@ -278,9 +302,9 @@ private struct FilmstripStackButton: View {
 
     var body: some View {
         if let selection = model.selection, SupportedFormats.isStack(selection) {
-            Button("Stack…") { model.openStackWorkspace(selection) }
+            Button(String(localized: "Stack…")) { model.openStackWorkspace(selection) }
                 .buttonStyle(.link)
-                .help("Change the stack's frames or method")
+                .help(String(localized: "Change the stack's frames or method"))
         }
     }
 }
@@ -298,12 +322,12 @@ private struct FilmstripVersions: View {
                     Toggle(version.name, isOn: shown(version.id))
                 }
                 Divider()
-                Button("Create Version") { model.createVersion() }
+                Button(String(localized: "Create Version")) { model.createVersion() }
                     .disabled(!model.canChangeVersions)
                 if let open = model.openVersion {
-                    Button("Rename Version…") { model.chooseVersionName(open) }
+                    Button(String(localized: "Rename Version…")) { model.chooseVersionName(open) }
                         .disabled(!model.canChangeVersions)
-                    Button("Remove Version…") { model.confirmRemovingVersion(open) }
+                    Button(String(localized: "Remove Version…")) { model.confirmRemovingVersion(open) }
                         .disabled(!model.canChangeVersions)
                 }
             } label: {
@@ -312,7 +336,11 @@ private struct FilmstripVersions: View {
             .menuStyle(.borderlessButton)
             .fixedSize()
             .disabled(!model.canOpenVersions)
-            .help("The photo's versions: each is another edit of it, with its own history and snapshots")
+            .help(
+                String(
+                    localized: "The photo's versions: each is another edit of it, with its own history and snapshots",
+                ),
+            )
             .automationIdentifier("filmstrip.versions")
         }
     }
@@ -357,9 +385,9 @@ private struct FilmstripPin: View {
         }
         .toggleStyle(.button)
         .buttonStyle(.plain)
-        .help(pinned ? "Hide the filmstrip automatically, once the pointer leaves it"
-            : "Keep the filmstrip shown, with the photo fitted above it")
-        .accessibilityLabel("Pin Filmstrip")
+        .help(pinned ? String(localized: "Hide the filmstrip automatically, once the pointer leaves it")
+            : String(localized: "Keep the filmstrip shown, with the photo fitted above it"))
+        .accessibilityLabel(String(localized: "Pin Filmstrip"))
         .automationIdentifier("filmstrip.pin")
     }
 }
@@ -372,10 +400,10 @@ private struct StackSuggestionBanner: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "square.stack.3d.down.right")
-            Text("Focus stack detected: \(suggestion.frames.count) frames")
+            Text(String(localized: "Focus stack detected: \(String(describing: suggestion.frames.count)) frames"))
                 .foregroundStyle(Theme.secondaryLabel)
                 .help(range)
-            Button("Merge") { model.mergeStack(suggestion) }
+            Button(String(localized: "Merge")) { model.mergeStack(suggestion) }
                 .buttonStyle(.link)
             Button {
                 model.dismissStack(suggestion)
@@ -383,7 +411,7 @@ private struct StackSuggestionBanner: View {
                 Image(systemName: "xmark")
             }
             .buttonStyle(.plain)
-            .help("Dismiss")
+            .help(String(localized: "Dismiss"))
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 2)
