@@ -4,6 +4,17 @@ import ImageIO
 import RedlampDocument
 import RedlampEngineAPI
 
+extension EditRecipe {
+    /// Dust detection sees the raw revision and the retouch stage, before local adjustments.
+    /// Keep the spots' fills but leave other masks, history and versions out of the batch.
+    var dustDetectionInput: EditRecipe {
+        var input = EditRecipe()
+        input.processVersion = processVersion
+        input.spots = spots
+        return input
+    }
+}
+
 /// The Healing tool's settings for the next spot, in the sliders' units.
 public struct SpotSettings: Hashable, Sendable {
     public var size: Double = ParameterID.spotSize.spec.defaultValue
@@ -546,7 +557,7 @@ public extension EditorModel {
             isFindingDust = false
             dustSearch = nil
         }
-        let openRecipe = recipe
+        let openRecipe = recipe.dustDetectionInput
         dustSearch = SettingsSync.Progress(title: String(localized: "Finding Dust"), done: 0, total: chosen.count)
         // A large source's photos are found by their IDs, off the main thread, their rows left unread.
         let selected = await chosen.all()
@@ -557,19 +568,24 @@ public extension EditorModel {
             await saves.wait(for: url)
         }
         let store = settingsSync.store
-        let reads = await Task.detached {
-            Dictionary(others.map { url in (url, Result { try store.loadThrowing(for: url) }) }) { first, _ in first }
+        let photos = await Task.detached {
+            files.compactMap { file -> (url: URL, recipe: EditRecipe)? in
+                guard file.url != open.url else { return (file.url, openRecipe) }
+                guard let first = file.photos.first else { return nil }
+                // Read one sidecar at a time. Only a missing sidecar permits a default edit.
+                return autoreleasepool {
+                    do {
+                        guard let sidecar = try store.loadThrowing(for: file.url) else {
+                            return first.version == nil ? (file.url, EditRecipe()) : nil
+                        }
+                        guard let edit = sidecar[edit: first.version] else { return nil }
+                        return (file.url, edit.recipe.dustDetectionInput)
+                    } catch {
+                        return nil
+                    }
+                }
+            }
         }.value
-        // A photo whose edit can't be read is left out: its dust would be looked for in the wrong
-        // edit, and the batch leaves it alone anyway.
-        let photos = files.compactMap { file -> (url: URL, recipe: EditRecipe)? in
-            guard file.url != open.url else { return (file.url, openRecipe) }
-            guard case let .success(sidecar)? = reads[file.url], let first = file.photos.first,
-                  let edit = sidecar.map({ $0[edit: first.version]?.recipe }) ?? (first.version == nil
-                      ? EditRecipe() : nil)
-            else { return nil }
-            return (file.url, edit)
-        }
         dustSearch = SettingsSync.Progress(title: String(localized: "Finding Dust"), done: 0, total: photos.count)
         let finder = makeWorkerEngine?() ?? engine
         let found = await finder.detectDust(in: photos, sensitivity: 50) { [weak self] done in

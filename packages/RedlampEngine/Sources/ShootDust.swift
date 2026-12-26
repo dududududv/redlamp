@@ -8,12 +8,29 @@ import simd
 /// Frames showing the same scene around a speck (a tripod, a burst) count once: a scene that
 /// doesn't move repeats its own specks as faithfully as dust.
 enum ShootDust {
+    /// Whole-shoot clustering needs only geometry and sightings. Keeping a session here
+    /// would pin every photo's GPU textures and raw samples past cache eviction.
     struct Frame {
-        var url: URL
-        var recipe: EditRecipe
-        var session: ImageSession
+        let url: URL
+        let sensorKey: String
+        let sensorSize: PixelSize
+        let orientation: Int
+        let aspect: Double
+        let coverage: [(points: [ImagePoint], radius: Double)]
         /// As `findSpecks` found them.
         var specks: [Sighting]
+
+        init(url: URL, recipe: EditRecipe, session: ImageSession, specks: [Sighting]) {
+            self.url = url
+            let pyramid = session.pyramid
+            sensorKey = "\(session.info.make ?? "")|\(session.info.model ?? "")|\(pyramid.width)x\(pyramid.height)"
+            sensorSize = PixelSize(width: pyramid.width, height: pyramid.height)
+            orientation = session.orientation
+            let size = session.orientedSize
+            aspect = Double(size.width) / Double(max(size.height, 1))
+            coverage = recipe.spots.map { ($0.points(), $0.radius) }
+            self.specks = specks
+        }
     }
 
     /// A speck one frame shows, in the photo as shown, and the photo around it
@@ -39,10 +56,7 @@ enum ShootDust {
     static func consistent(_ frames: [Frame]) -> [URL: [DetectedSpot]] {
         var result: [URL: [DetectedSpot]] = [:]
         // Frames from one sensor, and at one size, can be compared.
-        let groups = Dictionary(grouping: frames.indices) { index in
-            let pyramid = frames[index].session.pyramid
-            return "\(frames[index].session.info.make ?? "")|\(frames[index].session.info.model ?? "")|\(pyramid.width)x\(pyramid.height)"
-        }
+        let groups = Dictionary(grouping: frames.indices) { frames[$0].sensorKey }
         for indices in groups.values {
             let specks = indices.flatMap { index in
                 frames[index].specks.map { sensor($0, in: frames[index], frame: index) }
@@ -65,8 +79,8 @@ enum ShootDust {
     }
 
     private static func sensor(_ sighting: Sighting, in frame: Frame, frame index: Int) -> SensorSpeck {
-        let pyramid = frame.session.pyramid
-        let orientation = frame.session.orientation
+        let pyramid = frame.sensorSize
+        let orientation = frame.orientation
         let spot = sighting.spot
         let source = sourceCoordinate(SIMD2(spot.center.x, spot.center.y), orientation: orientation)
         let height = Double(orientation >= 5 ? pyramid.width : pyramid.height)
@@ -107,8 +121,8 @@ enum ShootDust {
         strength: Double,
         in frame: Frame,
     ) -> DetectedSpot? {
-        let pyramid = frame.session.pyramid
-        let orientation = frame.session.orientation
+        let pyramid = frame.sensorSize
+        let orientation = frame.orientation
         let point = orientedCoordinate(
             SIMD2(Double(center.x) / Double(pyramid.width), Double(center.y) / Double(pyramid.height)),
             orientation: orientation,
@@ -124,11 +138,10 @@ enum ShootDust {
 
     /// Whether the frame's own spots already cover the speck.
     private static func covered(_ spot: DetectedSpot, _ frame: Frame) -> Bool {
-        let size = frame.session.orientedSize
-        let aspect = Double(size.width) / Double(max(size.height, 1))
-        return frame.recipe.spots.contains { existing in
-            existing.points().contains { point in
-                hypot((point.x - spot.center.x) * aspect, point.y - spot.center.y) < existing.radius + spot.radius * 0.5
+        frame.coverage.contains { existing in
+            existing.points.contains { point in
+                hypot((point.x - spot.center.x) * frame.aspect, point.y - spot.center.y) < existing.radius + spot
+                    .radius * 0.5
             }
         }
     }

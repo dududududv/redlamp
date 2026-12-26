@@ -212,6 +212,29 @@ struct DustDetectorTests {
         #expect(dust[frames[4].url]?.count == Self.dust.count - 1, "the healed one is left")
     }
 
+    @Test func `a thousand dust summaries release the image and use the whole shoot threshold`() throws {
+        let sighting = ShootDust.Sighting(spot: DetectedSpot(
+            center: ImagePoint(x: 0.3, y: 0.3), radius: 0.01, strength: 20,
+        ))
+        weak var retained: ImageSession?
+        var frames: [ShootDust.Frame] = []
+        do {
+            let session = try scene()
+            retained = session
+            // The same geometry for every frame. Every fifth frame shows the speck.
+            for index in 0 ..< 1000 {
+                frames.append(ShootDust.Frame(
+                    url: URL(fileURLWithPath: "/frame\(index).dng"), recipe: EditRecipe(), session: session,
+                    specks: index.isMultiple(of: 5) ? [sighting] : [],
+                ))
+            }
+        }
+        #expect(retained == nil)
+        #expect(ShootDust.consistent(frames).count == 1000)
+        frames[0].specks = []
+        #expect(ShootDust.consistent(frames).isEmpty)
+    }
+
     @Test func `frames showing the same scene around a speck count once`() throws {
         let session = try scene()
         let spot = DetectedSpot(center: ImagePoint(x: 0.3, y: 0.3), radius: 0.01, strength: 20)

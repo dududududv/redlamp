@@ -31,7 +31,7 @@ struct BatchExportTests {
             let photo = folder.appending(path: String(format: "IMG_%04d.ARW", number))
             try Data("raw".utf8).write(to: photo)
             var recipe = EditRecipe()
-            recipe[.exposure] = Double(number) / 10
+            recipe[.exposure] = Double(number % 40) / 10
             try SidecarStore().save(Sidecar(recipe: recipe), for: photo)
             photos.append(photo)
         }
@@ -66,7 +66,7 @@ struct BatchExportTests {
             targets: targets, photos: photos, settings: settings, open: open,
         ) { report = $0 })
         try await running()
-        let deadline = ContinuousClock.now + .seconds(30)
+        let deadline = ContinuousClock.now + .seconds(targets.count >= 1000 ? 180 : 30)
         while report == nil, ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(5))
         }
@@ -95,6 +95,40 @@ struct BatchExportTests {
         #expect(fixture.model.batchExport.summary == "Exported 3 photos")
     }
 
+    /// Real sidecars and output files with a small deterministic renderer. Crosses three
+    /// 256-photo boundaries, including the final incomplete group.
+    @Test func `a thousand edits survive syncing, undoing and exporting in order`() async throws {
+        let fixture = try fixture(1000)
+        defer { fixture.cleanup() }
+        let model = fixture.model
+        let photos = fixture.photos
+        for photo in photos {
+            model.library.insert(LibraryItem(url: photo))
+        }
+        model.select(photos[0])
+        for _ in 0 ..< 500 where model.info?.url != photos[0] {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(model.info?.url == photos[0])
+        model.selectAllPhotos()
+        try #require(model.selectedPhotos.count == photos.count)
+        model.copySelection = .default
+        model.syncSettings()
+        await model.settingsSync.idle()
+        let store = SidecarStore()
+        let missed = photos.dropFirst().filter { store.load(for: $0)?.recipe[.exposure] != 0.1 }
+        #expect(missed.isEmpty)
+        try #require(model.canPerform(.undoSync))
+        model.undoSync()
+        await model.settingsSync.idle()
+        let targets = try targets(fixture)
+        let report = try await export(fixture, targets)
+        #expect(report.failures.isEmpty)
+        #expect(report.written == targets.map(\.url))
+        #expect(fixture.worker.stills.map { $0.recipe[.exposure] } == (1 ... 1000).map { Double($0 % 40) / 10 })
+        #expect(fixture.worker.releases.withLock { $0 } >= 1000)
+    }
+
     @Test func `a file and its versions export each with its own edit and metadata, its sidecar read once`(
     ) async throws {
         let fixture = try fixture(2)
@@ -110,7 +144,7 @@ struct BatchExportTests {
         var settings = ExportSettings()
         settings.naming = ExportNaming(template: "{name} {version}")
         let targets = try ExportNames(
-            [ExportNames.Photo(url: fixture.photos[0]), ExportNames.Photo(url: photo), version],
+            [ExportNames.Photo(url: photo), ExportNames.Photo(url: fixture.photos[0]), version],
             settings: settings, reading: UnreadableFiles(),
         ).targets
         var fields: [PhotoMetadata?] = []
@@ -122,15 +156,44 @@ struct BatchExportTests {
         let report = try await export(
             fixture, targets,
             photos: [
-                PhotoAddress(url: fixture.photos[0]),
                 PhotoAddress(url: photo),
+                PhotoAddress(url: fixture.photos[0]),
                 PhotoAddress(url: photo, version: copy),
             ],
         )
         #expect(report.written.count == 3 && Set(report.written).count == 3)
         #expect(report.written.last?.lastPathComponent.hasPrefix("IMG_0002 Copy 1") == true)
-        #expect(fixture.worker.stills.map { $0.recipe[.exposure] } == [0.1, 0.2, 0.9])
+        #expect(report.written == targets.map(\.url))
+        #expect(fixture.worker.stills.map { $0.recipe[.exposure] } == [0.2, 0.1, 0.9])
         #expect(fields.map { $0?.rating } == [nil, nil, 4], "the version's own metadata, the files' the library's")
+    }
+
+    @Test func `an open file and its saved version keep independent edits across interleaved targets`() async throws {
+        let fixture = try fixture(2)
+        defer { fixture.cleanup() }
+        let photo = fixture.photos[0]
+        var onScreen = EditRecipe()
+        onScreen[.exposure] = 1.5
+        var saved = EditRecipe()
+        saved[.exposure] = 0.8
+        let copy = PhotoVersion(id: UUID(), name: "Copy", recipe: saved)
+        var sidecar = try #require(SidecarStore().load(for: photo))
+        sidecar.versions = [copy]
+        try SidecarStore().save(sidecar, for: photo)
+        var version = ExportNames.Photo(url: photo)
+        version.fields.version = "Copy"
+        var settings = ExportSettings()
+        settings.naming = ExportNaming(template: "{name} {version}")
+        let targets = try ExportNames(
+            [version, ExportNames.Photo(url: fixture.photos[1]), ExportNames.Photo(url: photo)],
+            settings: settings, reading: UnreadableFiles(),
+        ).targets
+        let addresses = [
+            PhotoAddress(url: photo, version: copy.id), PhotoAddress(url: fixture.photos[1]), PhotoAddress(url: photo),
+        ]
+        let report = try await export(fixture, targets, photos: addresses, open: (photo, onScreen))
+        #expect(report.written == targets.map(\.url))
+        #expect(fixture.worker.stills.map { $0.recipe[.exposure] } == [0.8, 0.2, 1.5])
     }
 
     @Test func `each photo is built at its own edit's raw revision before it opens`() async throws {
@@ -205,6 +268,37 @@ struct BatchExportTests {
         #expect(report.cancelled == 1)
         #expect(!FileManager.default.fileExists(atPath: targets[2].url.path))
         #expect(fixture.model.batchExport.summary == "Export cancelled: 2 of 3 photos exported")
+    }
+
+    @Test func `cancel stops both active and queued snapshots without cancelling the next export`() async throws {
+        let fixture = try fixture()
+        defer { fixture.cleanup() }
+        let batch = fixture.model.batchExport
+        let targets = try targets(fixture)
+        let gate = Gate()
+        gate.hold()
+        defer { gate.release() }
+        var checked: [URL] = []
+        batch.saved = { url in
+            checked.append(url)
+            await gate.pass()
+        }
+        var cancelled: BatchExport.Report?
+        batch.run(BatchExport.Job(targets: targets, settings: ExportSettings()) { cancelled = $0 })
+        batch.run(BatchExport.Job(targets: targets, settings: ExportSettings()))
+        for _ in 0 ..< 400 where gate.arrived < 2 {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        try #require(gate.arrived == 2)
+        batch.cancel()
+        gate.release()
+        let report = try await export(fixture, [targets[2]])
+        await batch.wait(for: fixture.photos[0])
+        #expect(checked == [fixture.photos[0], fixture.photos[0], fixture.photos[2]])
+        #expect(cancelled?.cancelled == targets.count)
+        #expect(report.written == [targets[2].url])
+        #expect(fixture.worker.opened.withLock { $0 } == [fixture.photos[2]])
+        #expect(!batch.isRunning)
     }
 
     @Test func `a photo that fails is named with why, and the rest go on`() async throws {

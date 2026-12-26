@@ -533,6 +533,20 @@ struct HealToolTests {
         #expect(model.dustMessage == nil)
     }
 
+    @Test func `the dust search keeps the process and spots without holding unrelated masks`() {
+        var edit = EditRecipe()
+        edit.processVersion = 11
+        edit.spots = [RetouchSpot(
+            center: ImagePoint(x: 0.3, y: 0.2), source: ImagePoint(x: 0.4, y: 0.2), radius: 0.01,
+        )]
+        edit.masks = [MaskLayer(name: "Sky", components: [])]
+        let input = edit.dustDetectionInput
+        #expect(input.processVersion == edit.processVersion)
+        #expect(input.spots == edit.spots)
+        #expect(input.masks.isEmpty)
+        #expect(edit.masks.count == 1)
+    }
+
     @Test func `Remove Dust across a selection heals the dust its photos share`() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

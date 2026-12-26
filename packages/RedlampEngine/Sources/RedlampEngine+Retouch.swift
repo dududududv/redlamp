@@ -41,6 +41,7 @@ public extension RedlampEngine {
                     let open = currentSession()
                     if open !== session {
                         retouch.keepOnly(open)
+                        revisions.keepOnly(open)
                     }
                     continuation.resume(returning: specks ?? [])
                 }

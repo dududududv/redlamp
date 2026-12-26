@@ -105,13 +105,13 @@ public final class BatchExport {
     private struct Queued {
         var job: Job
         var photos: [ExportNames.Target]
-        var edits: Task<[Edit], Never>
+        var edits: Task<[Edit]?, Never>
     }
 
     @ObservationIgnored private var queue: [Queued] = []
     @ObservationIgnored private var task: Task<Void, Never>?
     /// The photos whose edits are being taken, and the tasks taking them, by batch.
-    @ObservationIgnored private var taking: [UUID: (photos: Set<URL>, task: Task<[Edit], Never>)] = [:]
+    @ObservationIgnored private var taking: [UUID: (photos: Set<URL>, task: Task<[Edit]?, Never>)] = [:]
 
     init() {}
 
@@ -125,18 +125,32 @@ public final class BatchExport {
         let edits = exported
             .map { job.photos.indices.contains($0) ? job.photos[$0] : PhotoAddress(url: job.targets[$0].photo) }
         queue.append(Queued(job: job, photos: exported.map { job.targets[$0] }, edits: take(edits, open: job.open)))
-        guard task == nil else { return }
+        if task == nil {
+            startNext()
+        }
+    }
+
+    /// A fresh task per batch so a new export requested while a cancelled write finishes
+    /// doesn't inherit the cancellation of its predecessor.
+    private func startNext() {
+        guard !queue.isEmpty else {
+            progress = nil
+            task = nil
+            return
+        }
+        let next = queue.removeFirst()
         task = Task { [weak self] in
-            while let self, !queue.isEmpty {
-                await export(queue.removeFirst())
-            }
-            self?.progress = nil
-            self?.task = nil
+            guard let self else { return }
+            await export(next)
+            startNext()
         }
     }
 
     /// Stops the batch after the photo being written, and drops those waiting, with the downloads from iCloud.
     public func cancel() {
+        for pending in taking.values {
+            pending.task.cancel()
+        }
         queue = []
         task?.cancel()
         cancelDownloads(downloading)
@@ -158,7 +172,16 @@ public final class BatchExport {
         downloading = photos.map(\.photo).filter(needsDownload)
         let waiting = Set(downloading)
         downloads = downloading.isEmpty ? nil : Progress(done: 0, total: downloading.count)
-        let edits = await queued.edits.value
+        defer {
+            downloading = []
+            downloads = nil
+            show(Self.summary(of: report))
+            job.done(report)
+        }
+        guard let edits = await queued.edits.value, !Task.isCancelled else {
+            report.cancelled = photos.count
+            return
+        }
         let engine = photos.isEmpty ? nil : makeEngine()
         for (index, target) in photos.enumerated() {
             if Task.isCancelled {
@@ -190,10 +213,6 @@ public final class BatchExport {
             await engine?.releaseResources()
             progress = Progress(done: index + 1, total: photos.count)
         }
-        downloading = []
-        downloads = nil
-        show(Self.summary(of: report))
-        job.done(report)
     }
 
     /// "Exported 12 photos", "Exported 10 of 12 photos", or what Cancel left.
@@ -234,43 +253,67 @@ public final class BatchExport {
 
     /// Each edit as it is now: `open`'s as given, the others' read from their photos' sidecars off the main thread,
     /// once a sidecar each, once their saves are on disk, without their masks' bitmaps.
-    private func take(_ photos: [PhotoAddress], open: Open?) -> Task<[Edit], Never> {
+    private func take(_ photos: [PhotoAddress], open: Open?) -> Task<[Edit]?, Never> {
         let id = UUID()
         let files = SelectedPhotos.files(of: photos.filter { $0 != open?.photo })
-        let task = Task { [weak self, sidecars, saved] () -> [Edit] in
+        let task = Task(priority: .userInitiated) { [weak self, sidecars, saved] () -> [Edit]? in
             defer { self?.taking[id] = nil }
             for url in files {
+                guard !Task.isCancelled else { return nil }
                 await saved(url)
             }
-            return await Task.detached(priority: .userInitiated) {
-                var reads: [URL: SidecarRead] = [:]
-                return photos.map { photo -> Edit in
-                    if let open, open.photo == photo {
-                        return .loaded(open.recipe, open.metadata)
-                    }
-                    let url = photo.url
-                    let read = reads[url] ?? sidecars.store(for: url).readForEditing(for: url)
-                    reads[url] = read
-                    guard !read.failed else { return .unreadable(String(localized: "Its edit couldn't be read.")) }
-                    if read.sidecar == nil, let protection = read.protection {
-                        return .unreadable(protection == .damaged
-                            ?
-                            String(
-                                localized: "Its edit is damaged. Open it in Develop, where Start Over sets the edit aside.",
-                            )
-                            : String(localized: "Its edit couldn't be read: a newer Redlamp may have written it."))
-                    }
-                    guard let edit = read.sidecar.map({ $0[edit: photo.version] })
-                        ?? (photo.version == nil ? SidecarEdit(recipe: EditRecipe()) : nil)
-                    else { return .unreadable(String(localized: "Its version was removed.")) }
-                    var recipe = edit.recipe
-                    recipe.unloadMaskBitmaps()
-                    return .unloaded(recipe, photo.version == nil ? nil : edit.metadata ?? PhotoMetadata())
-                }
-            }.value
+            guard !Task.isCancelled else { return nil }
+            return await Self.snapshot(photos, files: files, open: open, sidecars: sidecars)
         }
         taking[id] = (Set(photos.map(\.url)), task)
         return task
+    }
+
+    /// A SidecarRead owns the mask PNGs of the file, its snapshots and all versions. Take
+    /// every requested version in one pass and drop the read before opening the next file.
+    /// The export order is independent of the order in which versions are read.
+    @concurrent
+    private nonisolated static func snapshot(
+        _ photos: [PhotoAddress], files: [URL], open: Open?, sidecars: SidecarPlacement,
+    ) async -> [Edit]? {
+        let indices = Dictionary(grouping: photos.indices) { photos[$0].url }
+        var edits = Array(
+            repeating: Edit.unreadable(String(localized: "Its edit couldn't be read.")),
+            count: photos.count,
+        )
+        if let open {
+            for index in indices[open.photo.url] ?? [] where photos[index] == open.photo {
+                edits[index] = .loaded(open.recipe, open.metadata)
+            }
+        }
+        for url in files {
+            guard !Task.isCancelled else { return nil }
+            autoreleasepool {
+                let read = sidecars.store(for: url).readForEditing(for: url)
+                for index in indices[url] ?? [] where photos[index] != open?.photo {
+                    edits[index] = edit(of: photos[index], in: read)
+                }
+            }
+        }
+        return edits
+    }
+
+    private nonisolated static func edit(of photo: PhotoAddress, in read: SidecarRead) -> Edit {
+        guard !read.failed else { return .unreadable(String(localized: "Its edit couldn't be read.")) }
+        if read.sidecar == nil, let protection = read.protection {
+            return .unreadable(protection == .damaged
+                ?
+                String(
+                    localized: "Its edit is damaged. Open it in Develop, where Start Over sets the edit aside.",
+                )
+                : String(localized: "Its edit couldn't be read: a newer Redlamp may have written it."))
+        }
+        guard let edit = read.sidecar.map({ $0[edit: photo.version] })
+            ?? (photo.version == nil ? SidecarEdit(recipe: EditRecipe()) : nil)
+        else { return .unreadable(String(localized: "Its version was removed.")) }
+        var recipe = edit.recipe
+        recipe.unloadMaskBitmaps()
+        return .unloaded(recipe, photo.version == nil ? nil : edit.metadata ?? PhotoMetadata())
     }
 
     /// Opens `target`'s photo, renders it with `edit` and writes it, with a version's metadata when its edit is a
