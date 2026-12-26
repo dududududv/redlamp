@@ -80,7 +80,7 @@
 "%@ and %@ both answer %@; %@ comes first" = "%@ 和 %@ 都使用 %@，优先执行 %@";
 "%@ and %@ more" = "%@ 等，另有 %@ 项";
 "%@ and %@ other%@" = "%1$@和其他 %2$@ 项";
-"%@ approximated" = "%@近似转换";
+"%@ approximated" = "近似转换 %@";
 "%@ are " = "%@为";
 "%@ aren't supported yet." = "暂不支持%@。";
 "%@ arrived damaged" = "收到的 %@ 已损坏";
@@ -190,7 +190,7 @@
 "%@ left alone: edited since Auto Sync changed them." = "已跳过%@，自动同步后又有编辑。";
 "%@ left alone: edited while the batch ran." = "已跳过%@，批处理期间有编辑。";
 "%@ left in Photos, as Review said" = "按检查结果，%@留在「照片」中";
-"%@ left out" = "已略过%@";
+"%@ left out" = "已略过 %@";
 "%@ lens profiles couldn't be read" = "无法读取 %@ 个镜头配置文件";
 "%@ licence" = "%@ 许可协议";
 "%@ masks aren't available on this device yet." = "此设备暂不支持%@蒙版。";
@@ -305,6 +305,7 @@
 "%@, so its edits and metadata stay %@." = "%@，因此编辑和元数据仍在%@。";
 "%@, waiting" = "%@，等待中";
 "%@, with the same content." = "%@，内容相同。";
+"%@: %@" = "%1$@：%2$@";
 "%@: %@ of %@" = "%@：%@ / %@";
 "%@: %@ of %@ verified" = "%@：已验证 %@ / %@";
 "%@: %@ shown or picked in " = "%@：在以下位置显示或留用的%@";
@@ -1000,7 +1001,7 @@
 "Did you mean %@? %@" = "你是否想找 %@？%@";
 "Dismiss" = "关闭";
 "Display P3" = "显示器 P3";
-"Distortion" = "扭曲度";
+"Distortion" = "畸变";
 "Distortion and vignetting corrections from %@" = "根据 %@ 校正扭曲和暗角";
 "Don't Quit" = "不退出";
 "Don't ask again" = "不再询问";
@@ -1225,6 +1226,7 @@
 "Firmware film model" = "固件胶片模型";
 "First Photo" = "第一张照片";
 "Fit" = "适合窗口";
+"1:1 (%@ or a click)" = "1:1（%@ 或点按）";
 "Fit (%@ or a click)" = "适合窗口（%@ 或点按）";
 "Flag" = "旗标";
 "Flag as Pick" = "标记为留用";
@@ -1261,6 +1263,7 @@
 "From Apple Photos" = "来自 Apple「照片」";
 "From Apple Photos offers the new photos in them. Turned on, they’re imported with the last import’s " = "图库面板的“来自 Apple「照片」”会列出新增照片。打开此选项后，Redlamp 运行期间将沿用上次的导入设置，";
 "From Apple Photos, %@" = "来自 Apple「照片」，%@";
+", " = "，";
 "From Lightroom Classic" = "来自 Lightroom Classic";
 "From Lightroom’s XMP in the photo" = "来自照片中内嵌的 Lightroom XMP";
 "From Lightroom’s XMP sidecar" = "来自 Lightroom 的 XMP 附属文件";
@@ -1954,11 +1957,11 @@
 "Offline" = "离线";
 "On" = "开";
 "On %@ of %@ photos" = "%@ / %@ 张照片包含";
-"On %@ selected photos" = "所选 %@ 张照片包含";
-"On 1 of %@ selected photos" = "所选 %@ 张照片中有 1 张包含";
+"On %@ selected photos" = "已选 %@ 张照片";
+"On 1 of %@ selected photos" = "已选 %@ 张照片，仅编辑当前照片";
 "On a disk that isn't connected" = "位于未连接的磁盘上";
 "On every photo selected" = "所有所选照片上";
-"On the active photo" = "当前照片上";
+"On the active photo" = "当前照片";
 "On volumes not connected" = "位于未连接的宗卷上";
 "One per Moment" = "每个时刻 1 张";
 "One side can be at most %@ times the other." = "长边不能超过短边的 %@ 倍。";
@@ -2898,6 +2901,7 @@
 "Toggle Sidebar" = "切换边栏";
 "Toggle Zoom (Fit ↔ 100%)" = "切换缩放（适合窗口 ↔ 100%）";
 "Tone" = "色调";
+"inspector.tone" = "影调";
 "Tone Curve" = "色调曲线";
 "Tone Curve Panel" = "色调曲线面板";
 "Took back the copy to a folder: %@ to the Trash" = "已撤销拷贝到文件夹，将%@移到废纸篓";
@@ -3742,3 +3746,31 @@
 "“%@” wasn't removed from the library: %@" = "未能从图库中移除“%@”：%@";
 "• Each raw mode your camera offers, such as compressed, uncompressed or a crop mode" = "• 相机支持的各种 RAW 模式，例如压缩、未压缩和裁剪模式";
 "⌘-click adds or removes a photo, ⇧-click selects a range; ⌥⌘D keeps only this one" = "按住 ⌘ 点按可添加或取消选择，按住 ⇧ 点按可连续选择，按 ⌥⌘D 仅保留此照片";
+"Loading full resolution…" = "正在载入全尺寸图像…";
+"Full resolution unavailable. Click 1:1 to retry." = "全尺寸图像载入失败，点按 1:1 重试";
+
+"Fit active photo" = "使当前照片适合窗口";
+"Show active photo at 1:1" = "以 1:1 显示当前照片";
+
+"Recent Keywords" = "最近使用的关键字";
+"Outdoor Photography" = "户外摄影";
+"Portrait Photography" = "人像摄影";
+"Wedding Photography" = "婚礼摄影";
+"Applied" = "已应用";
+"Not applied" = "未应用";
+"Unknown lens" = "镜头型号未知";
+"Embedded profile" = "内嵌配置";
+"Hold to compare" = "按住对比";
+"Hold to preview without lens corrections. Release to restore." = "按住暂时关闭本面板的校正，松开恢复。";
+"Rendered image · Manual corrections only" = "已渲染图像 · 可手动校正";
+"XMP records lens corrections · Not reapplied" = "XMP 有记录 · 未重复校正";
+"No profile applied" = "未应用镜头配置";
+"Looking for a profile…" = "正在匹配镜头配置…";
+"Choose profile manually" = "手动选择配置文件";
+"inside Lightroom Classic" = "位于 Lightroom Classic 应用内";
+"Before correction" = "校正前";
+"Purple low" = "紫色下限";
+"Purple high" = "紫色上限";
+"Green low" = "绿色下限";
+"Green high" = "绿色上限";
+"Choose matched profile" = "选择匹配的配置";

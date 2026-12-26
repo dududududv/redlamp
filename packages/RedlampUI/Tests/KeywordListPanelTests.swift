@@ -193,3 +193,108 @@ struct KeywordListPanelTests {
         #expect(panel.height(forWidth: 280) < height)
     }
 }
+
+@MainActor
+struct LibraryPanelLayoutTests {
+    @Test func `toolbar icon waits for usable bounds`() throws {
+        let button = ToolbarButton(symbol: "photo", identifier: "test.photo")
+        let icon = try #require(button.subviews.first as? NSImageView)
+        for width: CGFloat in [0, 4, 8, 28, 0] {
+            button.frame.size = CGSize(width: width, height: width)
+            button.needsLayout = true
+            button.layoutSubtreeIfNeeded()
+            #expect(icon.frame.minX.isFinite && icon.frame.minY.isFinite)
+            #expect(width > 8 ? !icon.frame.isEmpty : icon.frame.isEmpty)
+        }
+    }
+
+    private func descendants(_ view: NSView) -> [NSView] {
+        [view] + view.subviews.flatMap { descendants($0) }
+    }
+
+    @Test func `empty list keeps actions and restores search with content`() async throws {
+        let panel = KeywordListPanelTests.Panel([])
+        defer { panel.window.contentView = nil }
+        let empty = panel.view.height(forWidth: 270)
+        #expect(empty < 55)
+        for name in ["keywordList.create", "keywordList.more", "keywordList.empty"] {
+            let control = try #require(descendants(panel.view).first { $0.accessibilityIdentifier() == name })
+            #expect(!control.isHiddenOrHasHiddenAncestor)
+        }
+        _ = await panel.change(to: ["Safari"], rows: 1)
+        let full = panel.view.height(forWidth: 270)
+        #expect(full > empty + 200)
+        let filter = try #require(descendants(panel.view)
+            .first { $0.accessibilityIdentifier() == "keywordList.filter" })
+        #expect(!filter.isHiddenOrHasHiddenAncestor)
+        _ = await panel.change(to: [], rows: 0)
+        #expect(panel.view.height(forWidth: 270) == empty)
+    }
+
+    @Test func `empty and sparse sets preserve keys across resizing`() async throws {
+        let model = EditorModel(engine: StubEngine())
+        model.showModule(.library)
+        let panels = model.libraryPanels
+        let recent = KeywordSet.recent([])
+        let sparse = KeywordSet(name: "My Set", keywords: [nil, KeywordPath("Coast"), nil, KeywordPath("Mountain")])
+        let stock = KeywordSet.builtIn[0]
+        let custom = KeywordSet(name: stock.name, keywords: sparse.keywords)
+        #expect(custom.displayTitle == custom.name)
+        var state = KeywordListPanelTests.Panel.keywords([])
+        state.sets = [recent, sparse, stock]
+        state.active = recent
+        panels.keywords = state
+        var selected = PanelSelection()
+        selected.isAvailable = true
+        selected.ids = [1]
+        selected.count = 1
+        selected.keywords = try [#require(KeywordPath("Coast")): 1]
+        panels.selection = selected
+        let panel = KeywordingPanelView(panels: panels)
+        let host = NSView(frame: CGRect(x: 0, y: 0, width: 340, height: 600))
+        let window = NSWindow(contentRect: host.bounds, styleMask: [.titled], backing: .buffered, defer: false)
+        defer { window.contentView = nil }
+        host.addSubview(panel)
+        window.contentView = host
+        func place(_ width: CGFloat) -> CGFloat {
+            let height = panel.height(forWidth: width)
+            panel.frame = CGRect(x: 0, y: 0, width: width, height: height)
+            host.layoutSubtreeIfNeeded()
+            return height
+        }
+        func buttons() -> [NSButton] {
+            descendants(panel).compactMap { $0 as? NSButton }.filter {
+                $0.accessibilityIdentifier().hasPrefix("keywording.set.") && !$0.isHiddenOrHasHiddenAncestor
+            }
+        }
+        let empty = place(268)
+        #expect(buttons().isEmpty)
+        let popup = try #require(descendants(panel).compactMap { $0 as? NSPopUpButton }.first)
+        #expect(popup.itemTitles == state.sets.map(\.displayTitle))
+        #expect(popup.selectedItem?.representedObject as? String == KeywordSet.recentName)
+        state.active = sparse
+        panels.keywords = state
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(place(268) > empty)
+        #expect(buttons().map { $0.accessibilityIdentifier() } == ["keywording.set.2", "keywording.set.4"])
+        #expect(buttons().first?.state == .on)
+        #expect(buttons().last?.state == .off)
+        #expect(popup.selectedItem?.representedObject as? String == sparse.name)
+        state.active = stock
+        panels.keywords = state
+        try await Task.sleep(for: .milliseconds(30))
+        for width: CGFloat in [268, 218.5, 340, 253.5] {
+            _ = place(width)
+            let frames = buttons().map { panel.convert($0.bounds, from: $0) }
+            #expect(frames.count == 9)
+            for (index, frame) in frames.enumerated() {
+                #expect(frame.width > 70 && frame.height > 20 && panel.bounds.contains(frame))
+                #expect(!frames.dropFirst(index + 1).contains { $0.intersects(frame) })
+            }
+        }
+        state.active = recent
+        panels.keywords = state
+        try await Task.sleep(for: .milliseconds(30))
+        #expect(place(268) == empty && buttons().isEmpty)
+    }
+}

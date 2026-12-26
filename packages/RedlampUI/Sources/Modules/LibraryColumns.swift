@@ -27,7 +27,7 @@ final class LibraryInfoColumn: PanelColumnScrollView {
         let panels = model.libraryPanels
         func section(_ panel: LibraryPanels.Panel, _ rows: [NSView]) -> PanelSectionView {
             let section = PanelSectionView(
-                title: panel.title, symbol: panel.symbol, rows: rows,
+                title: panel.title, symbol: panel.symbol, style: .card, rows: rows,
                 actions: PanelSectionView.Actions(
                     isExpanded: { panels.isExpanded(panel) },
                     isEdited: { false },
@@ -38,7 +38,7 @@ final class LibraryInfoColumn: PanelColumnScrollView {
             section.identify(as: "library.\(panel.rawValue)")
             return section
         }
-        super.init(views: [
+        super.init(spacing: Metrics.panelCardGap, insets: PanelSectionView.cardColumnInsets, views: [
             section(.photo, [PhotoPanelView(model: model)]),
             section(.keywording, [KeywordingPanelView(panels: panels)]),
             section(.keywordList, [KeywordListPanelView(model: model, panels: panels)]),

@@ -95,7 +95,7 @@ final class MetadataPanelView: PanelStackView, NSTextFieldDelegate {
         case .copyright: String(localized: "Copyright")
         case .sublocation: String(localized: "Sublocation")
         case .city: String(localized: "City")
-        case .state: String(localized: "State")
+        case .state: String(localized: "State / Province")
         case .country: String(localized: "Country")
         case .countryCode: String(localized: "ISO Code")
         }

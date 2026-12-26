@@ -84,11 +84,11 @@ class PanelStackView: NSView, HeightProviding {
 @MainActor
 enum PanelControls {
     /// The text of the panels' controls and labels.
-    static let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+    static let font = Typography.inspectorLabel.nsFont
     /// A note about a control or the selection.
-    static let noteFont = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+    static let noteFont = Typography.label.nsFont
     /// Between a form's rows, and between a label and its control.
-    static let rowSpacing: CGFloat = 7
+    static let rowSpacing = Metrics.rowSpacing
     static let columnSpacing: CGFloat = 8
 
     static func label(_ text: String, secondary: Bool = false) -> NSTextField {
@@ -110,18 +110,19 @@ enum PanelControls {
         return note
     }
 
-    /// A form's label: the name and a colon, its trailing edge against its control.
+    /// Labels share the inspector's leading edge, with a quieter colour than values.
     static func formLabel(_ text: String) -> NSTextField {
-        let label = NSTextField(labelWithString: text + ":")
+        let label = NSTextField(labelWithString: text)
         label.font = font
-        label.textColor = Palette.label.nsColor
-        label.alignment = .right
-        label.setContentCompressionResistancePriority(.required, for: .horizontal)
-        label.setContentHuggingPriority(.required, for: .horizontal)
+        label.textColor = Palette.secondaryLabel.nsColor
+        label.alignment = .left
+        label.lineBreakMode = .byTruncatingTail
+        label.toolTip = text
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return label
     }
 
-    /// Labels and their controls, as the system lays out a form: the labels' trailing edges in one column, the
+    /// Labels and their controls, as the system lays out a form: the labels' leading edges in one column, the
     /// controls' leading edges in the next, each row's on its first baseline. A row without a label has its control
     /// in the second column.
     static func form(_ rows: [(label: String?, control: NSView)]) -> NSGridView {
@@ -132,9 +133,9 @@ enum PanelControls {
         grid.rowSpacing = rowSpacing
         grid.columnSpacing = columnSpacing
         grid.rowAlignment = .firstBaseline
-        // As wide as its widest label, the controls taking the rest.
-        grid.column(at: 0).width = ceil(labels.compactMap { $0?.intrinsicContentSize.width }.max() ?? 0)
-        grid.column(at: 0).xPlacement = .trailing
+        // Use the same value origin in Photo, Keywording and Metadata.
+        grid.column(at: 0).width = Metrics.labelWidth
+        grid.column(at: 0).xPlacement = .fill
         grid.column(at: 1).xPlacement = .fill
         for row in rows {
             row.control.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -149,6 +150,9 @@ enum PanelControls {
         let field = NSTextField()
         field.font = font
         field.controlSize = .regular
+        field.bezelStyle = .roundedBezel
+        field.textColor = Palette.value.nsColor
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         field.placeholderString = placeholder
         field.lineBreakMode = .byTruncatingTail
         field.cell?.isScrollable = true

@@ -72,10 +72,14 @@ struct LibraryThemeTests {
         #expect(Self.matches(count.textColor, tokens.secondaryLabel), "and its count")
 
         let photo = try #require(Self.view("photo", in: window.contentView))
-        let formLabels = Self.labels(in: photo).filter { $0.stringValue.hasSuffix(":") }
+        let gridView = try #require(Self.find(NSGridView.self, in: photo))
+        let formLabels = (0 ..< gridView.numberOfRows).compactMap {
+            gridView.cell(atColumnIndex: 0, rowIndex: $0).contentView as? NSTextField
+        }
         let value = try #require(Self.view("photo.name", in: photo) as? NSTextField)
-        #expect(formLabels.count >= 5, "the Photo panel's form")
-        #expect(formLabels.allSatisfy { Self.matches($0.textColor, tokens.label) }, "its labels in the label colour")
+        #expect(formLabels.count == 9)
+        #expect(formLabels.allSatisfy { !$0.stringValue.hasSuffix(":") && $0.alignment == .left })
+        #expect(formLabels.allSatisfy { Self.matches($0.textColor, tokens.secondaryLabel) })
         #expect(Self.matches(value.textColor, tokens.value), "its values in the value colour")
     }
 

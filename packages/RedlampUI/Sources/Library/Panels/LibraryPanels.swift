@@ -5,6 +5,23 @@ import RedlampDocument
 import RedlampLibrary
 import Synchronization
 
+public extension KeywordSet {
+    /// Localize only the stock choices. Their stored names, shortcut positions
+    /// and the actual keywords written into a photo remain language-independent.
+    var displayTitle: String {
+        if name == Self.recentName {
+            return String(localized: "Recent Keywords")
+        }
+        guard Self.builtIn.contains(self) else { return name }
+        switch name {
+        case "Outdoor Photography": return String(localized: "Outdoor Photography")
+        case "Portrait Photography": return String(localized: "Portrait Photography")
+        case "Wedding Photography": return String(localized: "Wedding Photography")
+        default: return name
+        }
+    }
+}
+
 /// What the Library's panels show of the photos selected (LIB-21, LIB-22).
 public struct PanelSelection: Sendable, Equatable {
     /// The photos selected, or the active photo alone when nothing else is.

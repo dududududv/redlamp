@@ -61,7 +61,7 @@ final class KeywordTokensView: NSView {
     }
 
     /// Lays the tokens out across `width`, a line after another, and says when their height changes.
-    private func place(in width: CGFloat) {
+    func place(in width: CGFloat) {
         guard width > 0 else { return }
         laidOutWidth = width
         var (x, y): (CGFloat, CGFloat) = (0, 0)

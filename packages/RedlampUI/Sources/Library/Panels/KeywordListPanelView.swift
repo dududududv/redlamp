@@ -16,6 +16,7 @@ final class KeywordListPanelView: PanelStackView, NSOutlineViewDataSource, NSOut
     private let filter = NSSearchField()
     private let outline = KeywordOutlineView()
     private let scroll = OverlayScrollView()
+    private lazy var listHeight = scroll.heightAnchor.constraint(equalToConstant: 0)
     private let empty = PanelControls.note(String(localized: "No keywords yet"))
     /// The bar's −: deletes the keyword of the row chosen.
     private var remove = NSButton()
@@ -103,16 +104,19 @@ final class KeywordListPanelView: PanelStackView, NSOutlineViewDataSource, NSOut
         outline.menu = menu
         scroll.documentView = outline
         scroll.drawsBackground = false
-        scroll.heightAnchor.constraint(equalToConstant: Self.height).isActive = true
+        listHeight.isActive = true
+        filter.isHidden = true
+        scroll.isHidden = true
+        empty.setAccessibilityIdentifier("keywordList.empty")
+        empty.alignment = .center
         let spacer = NSView()
         spacer.setContentHuggingPriority(.init(1), for: .horizontal)
-        let bar = NSStackView(views: [create, remove, spacer, more])
+        let bar = NSStackView(views: [create, remove, empty, spacer, more])
         bar.orientation = .horizontal
         bar.spacing = 10
         bar.edgeInsets = NSEdgeInsets(top: 3, left: 8, bottom: 3, right: 4)
         let box = KeywordListBox(list: scroll, bar: bar)
         addFullWidth(filter)
-        addFullWidth(empty)
         addFullWidth(box)
     }
 
@@ -152,6 +156,13 @@ final class KeywordListPanelView: PanelStackView, NSOutlineViewDataSource, NSOut
             .stringValue = list == nil ? String(localized: "Reading the keyword list…") :
             String(localized: "No keywords yet")
         if empty.isHidden != wasEmpty {
+            filter.isHidden = !empty.isHidden
+            scroll.isHidden = !empty.isHidden
+            listHeight.constant = empty.isHidden ? Self.height : 0
+            if !empty.isHidden {
+                filter.stringValue = ""
+                visible = nil
+            }
             rowsChanged()
         }
         guard counts != shownList else { return }
@@ -500,9 +511,8 @@ final class KeywordListBox: NSView {
     init(list: NSScrollView, bar: NSView) {
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerRadius = 6
+        layer?.cornerRadius = Metrics.cardRadius
         layer?.cornerCurve = .continuous
-        layer?.borderWidth = 1
         layer?.masksToBounds = true
         let divider = NSBox()
         divider.boxType = .custom
@@ -538,8 +548,7 @@ final class KeywordListBox: NSView {
     }
 
     override func updateLayer() {
-        layer?.backgroundColor = Palette.well.cgColor
-        layer?.borderColor = Palette.divider.cgColor
+        layer?.backgroundColor = Palette.wellRest.cgColor
     }
 }
 

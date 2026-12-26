@@ -353,7 +353,7 @@
                 )
                 app.covered([.action(.undo), .action(.redo)], via: .key)
 
-                try app.choose("Wedding Photography")
+                try app.choose(String(localized: "Wedding Photography"))
                 try app.wait("the wedding set chosen") { $0.libraryPanels.activeSet?.name == "Wedding Photography" }
                 // The entry would type ⌥1 to ⌥9: a click in the grid, ⇧ keeping the three selected, takes the keyboard.
                 try app.click(.identifier("grid.\(cells[2][0])"), modifiers: .shift)
@@ -382,7 +382,7 @@
                 }
                 try app.waitForPanels()
                 try app.expect(try app.sidecarKeywords(cells[2][0]).contains("Bride"), "the button's keyword saved")
-                try app.choose(KeywordSet.recentName)
+                try app.choose(KeywordSet.recent([]).displayTitle)
                 try app.wait("Recent Keywords again") { $0.libraryPanels.activeSet?.name == KeywordSet.recentName }
                 app.covered(.feature("library.keywords"), via: .key)
             }

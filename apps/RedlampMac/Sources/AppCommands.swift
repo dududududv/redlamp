@@ -267,14 +267,18 @@ struct AppCommands: Commands {
                 get: { menu.shown.activeKeywordSet },
                 set: { model.libraryPanels.chooseKeywordSet($0) },
             )) {
-                ForEach(shown.keywordSets) { Text($0.name).tag($0.name) }
+                ForEach(shown.keywordSets) { Text($0.displayTitle).tag($0.name) }
             }
             .pickerStyle(.inline)
             .labelsHidden()
             .disabled(shown.module != .library || shown.isModalDialogOpen)
-            Divider()
-            ForEach(ShortcutAction.allCases.filter { $0.keywordSetNumber != nil }) { action in
-                item(action, titled: action.keywordSetNumber.flatMap { shown.keywords[$0 - 1] })
+            if shown.keywords.contains(where: { $0 != nil }) {
+                Divider()
+                ForEach(ShortcutAction.allCases.filter { $0.keywordSetNumber != nil }) { action in
+                    if let number = action.keywordSetNumber, let name = shown.keywords[number - 1] {
+                        item(action, titled: name)
+                    }
+                }
             }
         }
     }

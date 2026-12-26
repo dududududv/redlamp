@@ -186,7 +186,7 @@
                         model.libraryPanels.toggle(.metadata)
                     }
                 }
-                try? app.choose(KeywordSet.recentName)
+                try? app.choose(KeywordSet.recent([]).displayTitle)
                 try? app.showRunPhotos()
                 try? app
                     .wait("the scratch photos' saves", timeout: 30) { $0.unsavedPhotos(under: scratch.base).isEmpty }
@@ -235,7 +235,7 @@
             )
             try app.wait("the version marked", timeout: 30) { Self.item(version, in: $0)?.metadata.mark == true }
             app.covered(.action(.toggleMark), via: .mouse)
-            try app.choose("Wedding Photography")
+            try app.choose(String(localized: "Wedding Photography"))
             try app.wait("the wedding set chosen") { $0.libraryPanels.activeSet?.name == "Wedding Photography" }
             let keyword = try app.main { $0.libraryPanels.activeSet?.keyword(forShortcut: 1) }
             guard let keyword else { throw ScenarioFailure("The wedding set has no first keyword") }
