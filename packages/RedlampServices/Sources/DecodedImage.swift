@@ -52,7 +52,30 @@ public struct DecodedImage: Sendable {
     public let height: Int
     public let layout: Layout
     /// Raw samples; float16 bit patterns for `.linearSRGBHalf`.
-    public let samples: [UInt16]
+    public var samples: [UInt16] {
+        guard let bitmapReply else { return storedSamples }
+        return Self.copySamples(bitmapReply)
+    }
+
+    private let storedSamples: [UInt16]
+    /// A validated bitmap body can go straight to Metal. Keep the Data alive for
+    /// the upload and only materialise an array for callers that need one.
+    var bitmapReply: Data?
+
+    static func copySamples(_ bytes: Data) -> [UInt16] {
+        [UInt16](unsafeUninitializedCapacity: bytes.count / 2) { buffer, count in
+            bytes.withUnsafeBytes { UnsafeMutableRawBufferPointer(buffer).copyMemory(from: $0) }
+            count = buffer.count
+        }
+    }
+
+    public func withSampleBytes<Result>(_ body: (UnsafeRawBufferPointer) throws -> Result) rethrows -> Result {
+        if let bitmapReply {
+            return try bitmapReply.withUnsafeBytes(body)
+        }
+        return try storedSamples.withUnsafeBytes(body)
+    }
+
     /// Black level per CFA position (or per channel for linear RGB).
     public let blackLevels: [Float]
     public var whiteLevel: Float
@@ -110,7 +133,7 @@ public struct DecodedImage: Sendable {
         self.width = width
         self.height = height
         self.layout = layout
-        self.samples = samples
+        storedSamples = samples
         self.blackLevels = blackLevels
         self.whiteLevel = whiteLevel
         self.asShotMultipliers = asShotMultipliers

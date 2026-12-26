@@ -1,7 +1,9 @@
 import CoreGraphics
 import Foundation
+import ImageIO
 import RedlampEngineAPI
 import Testing
+import UniformTypeIdentifiers
 @testable import RedlampServices
 
 /// What the sandboxed decode service relies on: decoding from a file's bytes gives what decoding
@@ -22,11 +24,45 @@ struct DecodeServiceTests {
         #expect(String(describing: a.layout) == String(describing: b.layout), "\(name) layout")
     }
 
+    @Test func `drawing a bitmap into the reply preserves alpha, orientation and samples`() throws {
+        let space = try #require(CGColorSpace(name: CGColorSpace.displayP3))
+        let context = try #require(CGContext(
+            data: nil, width: 137, height: 91, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue,
+        ))
+        context.clear(CGRect(x: 0, y: 0, width: 137, height: 91))
+        context.setFillColor(red: 0.7, green: 0.2, blue: 0.4, alpha: 0.5)
+        context.fillEllipse(in: CGRect(x: 12, y: 5, width: 73, height: 62))
+        let image = try #require(context.makeImage())
+        for type in [UTType.png, .jpeg] {
+            let data = NSMutableData()
+            let target = try #require(CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil))
+            CGImageDestinationAddImage(target, image, [kCGImagePropertyOrientation: 6] as CFDictionary)
+            try #require(CGImageDestinationFinalize(target))
+            let url = URL(fileURLWithPath: "/image." + (type.preferredFilenameExtension ?? "png"))
+            let expected = try BitmapDecoder.decode(data as Data, url: url)
+            let archive = try BitmapDecoder.archive(data as Data, url: url)
+            let decoded = try DecodedImage(archive: archive)
+            expectSame(decoded, expected, type.identifier)
+            #expect(decoded.samples.count == 137 * 91 * 4)
+            #expect(decoded.bitmapReply != nil)
+            #expect(decoded.withSampleBytes { Data($0) } == decoded.samples.withUnsafeBytes { Data($0) })
+        }
+    }
+
+    @Test(.enabled(if: !DecodeRegressionTests.cameras.isEmpty), .serialized, arguments: DecodeRegressionTests.cameras)
+    func `the service preserves each available camera sample`(url: URL) throws {
+        let archive = try RawDecoder.archive(Data(contentsOf: url), url: url)
+        try expectSame(DecodedImage(archive: archive), RawDecoder.decode(url), url.lastPathComponent)
+    }
+
     @Test(.enabled(if: !DecodeRegressionTests.fixtures.isEmpty), arguments: DecodeRegressionTests.fixtures)
     func `decoding the bytes matches decoding the file`(url: URL) throws {
         let fromFile = try ImageDecoder.decode(url)
         let fromBytes = try ImageDecoder.decode(Data(contentsOf: url), url: url)
         expectSame(fromBytes, fromFile, url.lastPathComponent)
+        let direct = try RawDecoder.archive(Data(contentsOf: url), url: url)
+        try expectSame(DecodedImage(archive: direct), fromFile, url.lastPathComponent)
     }
 
     @Test(.enabled(if: !DecodeRegressionTests.fixtures.isEmpty), arguments: DecodeRegressionTests.fixtures)

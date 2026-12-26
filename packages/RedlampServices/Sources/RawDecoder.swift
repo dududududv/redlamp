@@ -7,25 +7,65 @@ import RedlampEngineAPI
 /// Only LibRaw's unpacking is used: black levels, white balance, demosaicing and color
 /// are all done by Redlamp's own GPU pipeline.
 enum RawDecoder {
-    static func decode(_ url: URL) throws -> DecodedImage {
-        try decode(url: url, data: nil) { raw in
-            url.withUnsafeFileSystemRepresentation { libraw_open_file(raw, $0) }
+    /// A view into LibRaw's unpacked sensor rows. It is consumed before libraw_close.
+    private struct Mosaic: RandomAccessCollection {
+        let first: UnsafePointer<UInt16>
+        let width: Int
+        let height: Int
+        let pitch: Int
+        var startIndex: Int {
+            0
+        }
+
+        var endIndex: Int {
+            width * height
+        }
+
+        subscript(index: Int) -> UInt16 {
+            first[(index / width) * pitch + index % width]
+        }
+
+        func write(to bytes: UnsafeMutableRawBufferPointer) {
+            for row in 0 ..< height {
+                bytes.baseAddress!.advanced(by: row * width * 2)
+                    .copyMemory(from: first + row * pitch, byteCount: width * 2)
+            }
         }
     }
 
-    /// The same from the file's bytes (as the decode service gets them), `url` naming the file.
+    static func decode(_ url: URL) throws -> DecodedImage {
+        try decode(url: url, data: nil, direct: false, open: { raw in
+            url.withUnsafeFileSystemRepresentation { libraw_open_file(raw, $0) }
+        }) { image, _ in image }
+    }
+
     static func decode(_ data: Data, url: URL) throws -> DecodedImage {
         try data.withUnsafeBytes { bytes in
-            try decode(url: url, data: data) { raw in libraw_open_buffer(raw, bytes.baseAddress, bytes.count) }
+            try decode(url: url, data: data, direct: false, open: { raw in
+                libraw_open_buffer(raw, bytes.baseAddress, bytes.count)
+            }) { image, _ in image }
         }
     }
 
-    /// `open` hands the file to LibRaw; `data` is the file's bytes when they're already in memory.
-    private static func decode(
-        url: URL,
-        data: Data?,
+    /// Copy ordinary Bayer and X-Trans rows straight to the XPC reply. Phase One
+    /// corrections, linear RGB and JPEG XL still use their processed samples.
+    static func archive(_ data: Data, url: URL) throws -> Data {
+        try data.withUnsafeBytes { bytes in
+            try decode(url: url, data: data, direct: true, open: { raw in
+                libraw_open_buffer(raw, bytes.baseAddress, bytes.count)
+            }) { image, rows in
+                guard let rows else { return try image.archived() }
+                return try image.archive(sampleCount: rows.count, fill: rows.write)
+            }
+        }
+    }
+
+    private static func decode<Result>(
+        url: URL, data: Data?, direct: Bool,
         open: (UnsafeMutablePointer<libraw_data_t>) -> Int32,
-    ) throws -> DecodedImage {
+        finish: (DecodedImage, Mosaic?) throws -> Result,
+    ) throws -> Result {
+        var rows: Mosaic?
         guard let raw = libraw_init(0) else { throw EngineError.decodeFailed("LibRaw failed to initialise") }
         defer { libraw_close(raw) }
 
@@ -63,12 +103,30 @@ enum RawDecoder {
             // LibRaw applies a Phase One back's black levels and calibration only in raw2image: its
             // unpacked data and margins still hold the black it reports as subtracted.
             let phaseOne = raw.pointee.color.phase_one_data.format != 0
-            samples = try phaseOne
-                ? correctedPhaseOneMosaic(raw, filters: filters, url: url, histogram: &histogram)
-                : copyMosaic(
-                    rawImage, width: width, height: height, top: top, left: left,
-                    pitchBytes: pitch, histogram: &histogram,
-                )
+            if direct, !phaseOne {
+                let stride = pitch / MemoryLayout<UInt16>.size
+                guard left + width <= stride, top + height <= Int(sizes.raw_height) else {
+                    throw EngineError.decodeFailed("invalid sensor dimensions")
+                }
+                let first = UnsafePointer(rawImage + top * stride + left)
+                rows = Mosaic(first: first, width: width, height: height, pitch: stride)
+                samples = []
+                histogram.withUnsafeMutableBufferPointer { counts in
+                    for y in 0 ..< height {
+                        let row = first + y * stride
+                        for x in 0 ..< width {
+                            counts[Int(row[x])] &+= 1
+                        }
+                    }
+                }
+            } else {
+                samples = try phaseOne
+                    ? correctedPhaseOneMosaic(raw, filters: filters, url: url, histogram: &histogram)
+                    : copyMosaic(
+                        rawImage, width: width, height: height, top: top, left: left,
+                        pitchBytes: pitch, histogram: &histogram,
+                    )
+            }
             whiteLevel = histogram.withUnsafeBufferPointer {
                 WhiteLevel.measured(histogram: $0, nominal: whiteLevel, total: width * height)
             }
@@ -85,13 +143,27 @@ enum RawDecoder {
                 raw: rawImage, pitch: pitch / MemoryLayout<UInt16>.size, top: top, left: left,
                 width: width, height: height, white: whiteLevel, black: patternBlack,
             )
-            mosaic = MosaicMeasures(
-                samples: samples, histogram: histogram, width: width, height: height, blackLevels: blackLevels,
-                white: whiteLevel, margin: phaseOne ? nil : OpticalBlack.marginLevel(
-                    raw: rawImage, pitch: pitch / MemoryLayout<UInt16>.size, top: top, left: left,
-                    width: width, height: height, white: whiteLevel, black: patternBlack,
-                ),
+            let margin = phaseOne ? nil : OpticalBlack.marginLevel(
+                raw: rawImage, pitch: pitch / MemoryLayout<UInt16>.size, top: top, left: left,
+                width: width, height: height, white: whiteLevel, black: patternBlack,
             )
+            func measure<Plane: RandomAccessCollection<UInt16>>(_ plane: Plane) -> MosaicMeasures
+                where Plane.Index == Int {
+                MosaicMeasures(
+                    samples: plane,
+                    histogram: histogram,
+                    width: width,
+                    height: height,
+                    blackLevels: blackLevels,
+                    white: whiteLevel,
+                    margin: margin,
+                )
+            }
+            if let rows {
+                mosaic = measure(rows)
+            } else {
+                mosaic = measure(samples)
+            }
         } else if colors >= 3, let pixels = raw.pointee.rawdata.color3_image {
             layout = .linearRGB
             samples = copyRGB(
@@ -198,7 +270,7 @@ enum RawDecoder {
         if case .linearRGB = layout, asShot.min() > 0 {
             decoded.balancedInCamera = raw.pointee.color.as_shot_wb_applied & Int32(LIBRAW_ASWB_APPLIED.rawValue) != 0
         }
-        return decoded
+        return try finish(decoded, rows)
     }
 
     // MARK: - Helpers

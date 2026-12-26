@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import ImageIO
 import RedlampEngineAPI
@@ -63,12 +64,38 @@ public struct InProcessDecoder: ImageDecoding {
 public final class DecodeService: NSObject, DecodeServiceProtocol {
     override public init() {}
 
+    /// XPC creates a service object per connection. Coalesce idle cleanup across all of them.
+    private static let decodes = Mutex((active: 0, generation: UInt64(0)))
+
+    private static func finishedDecode() {
+        let token = decodes.withLock { state -> UInt64? in
+            state.active -= 1
+            return state.active == 0 ? state.generation : nil
+        }
+        guard let token else { return }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 3) {
+            guard decodes.withLock({ $0.active == 0 && $0.generation == token }) else { return }
+            malloc_zone_pressure_relief(nil, 0)
+        }
+    }
+
     public func decode(_ file: Data, path: String, reply: @escaping @Sendable (Data?, Data?) -> Void) {
-        do {
-            try reply(ImageDecoder.decode(file, url: URL(fileURLWithPath: path)).archived(), nil)
-        } catch {
-            let failure = error as? EngineError ?? .decodeFailed(error.localizedDescription)
-            reply(nil, try? JSONEncoder().encode(failure))
+        Self.decodes.withLock { state in
+            state.active += 1
+            state.generation &+= 1
+        }
+        defer { Self.finishedDecode() }
+        autoreleasepool {
+            do {
+                let url = URL(fileURLWithPath: path)
+                let archive = try SupportedFormats.isRaw(url)
+                    ? RawDecoder.archive(file, url: url)
+                    : BitmapDecoder.archive(file, url: url)
+                reply(archive, nil)
+            } catch {
+                let failure = error as? EngineError ?? .decodeFailed(error.localizedDescription)
+                reply(nil, try? JSONEncoder().encode(failure))
+            }
         }
     }
 
@@ -219,8 +246,18 @@ public extension DecodedImage {
     /// A compact binary form for crossing process boundaries: a header length (8 bytes,
     /// little-endian), the header as JSON, then the samples.
     func archived() throws -> Data {
+        try archive(sampleCount: samples.count) { destination in
+            samples.withUnsafeBytes { destination.copyMemory(from: $0) }
+        }
+    }
+
+    /// A page-backed reply is zero-filled (also for transparent bitmaps) and returned
+    /// to the OS when XPC releases it. Pad the JSON with spaces to align the CGContext.
+    internal func archive(
+        sampleCount: Int, fill: (UnsafeMutableRawBufferPointer) throws -> Void,
+    ) throws -> Data {
         let header = try JSONEncoder().encode(Header(
-            width: width, height: height, layout: layout, sampleCount: samples.count, blackLevels: blackLevels,
+            width: width, height: height, layout: layout, sampleCount: sampleCount, blackLevels: blackLevels,
             whiteLevel: whiteLevel, asShotMultipliers: asShotMultipliers, cameraToSRGB: cameraToSRGB,
             xyzToCamera: xyzToCamera, orientation: orientation, baselineExposure: baselineExposure, info: info,
             noiseProfile: noiseProfile, gainMaps: gainMaps, dngColor: dngColor, dngProfile: dngProfile,
@@ -228,11 +265,23 @@ public extension DecodedImage {
             colorMatrixRevision: colorMatrixRevision, whiteLevelRevision: whiteLevelRevision,
             earlierWhiteLevel: earlierWhiteLevel,
         ))
-        var data = Data(capacity: 8 + header.count + samples.count * 2)
-        withUnsafeBytes(of: UInt64(header.count).littleEndian) { data.append(contentsOf: $0) }
-        data.append(header)
-        samples.withUnsafeBytes { data.append(contentsOf: $0) }
-        return data
+        let offset = (8 + header.count + 63) & ~63
+        guard sampleCount >= 0, sampleCount <= (Int.max - offset) / 2 else {
+            throw EngineError.decodeFailed("image too large")
+        }
+        let size = offset + sampleCount * 2
+        guard let bytes = mmap(nil, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0),
+              bytes != MAP_FAILED else { throw EngineError.decodeFailed("could not allocate the image reply") }
+        do {
+            bytes.storeBytes(of: UInt64(offset - 8).littleEndian, as: UInt64.self)
+            memset(bytes + 8, 0x20, offset - 8)
+            header.copyBytes(to: (bytes + 8).assumingMemoryBound(to: UInt8.self), count: header.count)
+            try fill(UnsafeMutableRawBufferPointer(start: bytes + offset, count: size - offset))
+            return Data(bytesNoCopy: bytes, count: size, deallocator: .unmap)
+        } catch {
+            munmap(bytes, size)
+            throw error
+        }
     }
 
     /// `url` replaces the archived photo's URL: the caller's own, rather than how the decode
@@ -254,13 +303,13 @@ public extension DecodedImage {
         guard header.isValid, bodyCount.isMultiple(of: 2), bodyCount / 2 == header.sampleCount else {
             throw EngineError.decodeFailed("the decode service sent a damaged image")
         }
-        let samples = [UInt16](unsafeUninitializedCapacity: header.sampleCount) { buffer, count in
-            data.withUnsafeBytes { bytes in
-                UnsafeMutableRawBufferPointer(buffer)
-                    .copyMemory(from: UnsafeRawBufferPointer(rebasing: bytes[(8 + length)...]))
-            }
-            count = header.sampleCount
+        let body = data.suffix(bodyCount)
+        let bitmap: Data? = if case .linearSRGBHalf = header.layout {
+            body
+        } else {
+            nil
         }
+        let samples = bitmap == nil ? Self.copySamples(body) : []
         self.init(
             width: header.width, height: header.height, layout: header.layout, samples: samples,
             blackLevels: header.blackLevels, whiteLevel: header.whiteLevel,
@@ -268,6 +317,7 @@ public extension DecodedImage {
             xyzToCamera: header.xyzToCamera, orientation: header.orientation,
             baselineExposure: header.baselineExposure, info: header.info,
         )
+        bitmapReply = bitmap
         noiseProfile = header.noiseProfile
         gainMaps = header.gainMaps
         dngColor = header.dngColor

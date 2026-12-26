@@ -648,7 +648,7 @@ struct SessionBuilder {
         commands: any MTLCommandBuffer,
     ) throws {
         let rowBytes = decoded.width * 8
-        guard let staging = decoded.samples.withUnsafeBytes({
+        guard let staging = decoded.withSampleBytes({
             device.makeBuffer(bytes: $0.baseAddress!, length: $0.count, options: .storageModeShared)
         }),
             let blit = commands.makeBlitCommandEncoder()

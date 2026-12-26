@@ -174,10 +174,10 @@ struct MosaicMeasures {
     /// The masked margins' offset from the black level and their noise.
     var margin: (offset: Float, noise: Float)?
 
-    init(
-        samples: [UInt16], histogram: [UInt32], width: Int, height: Int, blackLevels: [Float], white: Float,
+    init<Plane: RandomAccessCollection<UInt16>>(
+        samples: Plane, histogram: [UInt32], width: Int, height: Int, blackLevels: [Float], white: Float,
         margin: (offset: Float, noise: Float)?,
-    ) {
+    ) where Plane.Index == Int {
         (clippedShare, zeroShare) = histogram.withUnsafeBufferPointer { counts in
             (
                 RawMeasurement.clippedShare(counts, total: width * height, white: white),
@@ -201,17 +201,20 @@ enum RawMeasurement {
     /// The 0.1th percentile of a mosaic's photosites inside the reach of the edge strips, from every
     /// other row and column. Zeros are left out: a photosite at 0 is a dead one or padding (CHDK
     /// writes its bad pixels as 0), not a dark one.
-    static func darkPercentile(_ samples: [UInt16], width: Int, height: Int) -> Double? {
+    static func darkPercentile<Plane: RandomAccessCollection<UInt16>>(
+        _ samples: Plane,
+        width: Int,
+        height: Int,
+    ) -> Double? where Plane.Index == Int {
         let inset = edgeLimit
         guard width > 2 * inset + 2, height > 2 * inset + 2, samples.count >= width * height else { return nil }
         var counts = [UInt32](repeating: 0, count: 65536)
         var total = 0
-        samples.withUnsafeBufferPointer { values in
-            for y in stride(from: inset, to: height - inset, by: 2) {
-                for x in stride(from: inset, to: width - inset, by: 2) where values[y * width + x] != 0 {
-                    counts[Int(values[y * width + x])] &+= 1
-                    total += 1
-                }
+        let values = samples
+        for y in stride(from: inset, to: height - inset, by: 2) {
+            for x in stride(from: inset, to: width - inset, by: 2) where values[y * width + x] != 0 {
+                counts[Int(values[y * width + x])] &+= 1
+                total += 1
             }
         }
         guard total > 0 else { return nil }
@@ -242,44 +245,49 @@ enum RawMeasurement {
     /// Lines along each edge of a mosaic, up to `edgeLimit`, whose photosites all sit at the
     /// black level while the image's typical line is clearly brighter. Every third photosite
     /// along a line is read. A dark frame gives no strips: its edges can't be told from it.
-    static func darkEdges(_ samples: [UInt16], width: Int, height: Int, black: Float, white: Float) -> DarkEdges? {
+    static func darkEdges<Plane: RandomAccessCollection<UInt16>>(
+        _ samples: Plane,
+        width: Int,
+        height: Int,
+        black: Float,
+        white: Float,
+    ) -> DarkEdges? where Plane.Index == Int {
         let range = white - black
         guard width > 16, height > 16, range > 0, samples.count >= width * height else { return nil }
-        return samples.withUnsafeBufferPointer { values -> DarkEdges in
-            func line(_ indices: StrideTo<Int>) -> (mean: Float, peak: Float) {
-                var sum: Float = 0, peak: Float = 0, count: Float = 0
-                for index in indices {
-                    let value = Float(values[index])
-                    sum += value
-                    peak = max(peak, value)
-                    count += 1
-                }
-                return (sum / max(count, 1), peak)
+        let values = samples
+        func line(_ indices: StrideTo<Int>) -> (mean: Float, peak: Float) {
+            var sum: Float = 0, peak: Float = 0, count: Float = 0
+            for index in indices {
+                let value = Float(values[index])
+                sum += value
+                peak = max(peak, value)
+                count += 1
             }
-            func row(_ y: Int) -> (mean: Float, peak: Float) {
-                line(stride(from: y * width, to: (y + 1) * width, by: 3))
-            }
-            func column(_ x: Int) -> (mean: Float, peak: Float) {
-                line(stride(from: x, to: height * width, by: 3 * width))
-            }
-            let typical = stride(from: 0, to: height, by: max(1, height / 64)).map { row($0).mean }.sorted()
-            guard typical[typical.count / 2] - black > 0.02 * range else { return DarkEdges() }
-            func dark(_ lines: [Int], _ measure: (Int) -> (mean: Float, peak: Float)) -> Int {
-                var count = 0
-                for index in lines {
-                    let (mean, peak) = measure(index)
-                    guard mean - black < 0.002 * range, peak - black < 0.02 * range else { break }
-                    count += 1
-                }
-                return count
-            }
-            let rows = min(edgeLimit, height / 4), columns = min(edgeLimit, width / 4)
-            return DarkEdges(
-                top: dark(Array(0 ..< rows), row),
-                bottom: dark((0 ..< rows).map { height - 1 - $0 }, row),
-                left: dark(Array(0 ..< columns), column),
-                right: dark((0 ..< columns).map { width - 1 - $0 }, column),
-            )
+            return (sum / max(count, 1), peak)
         }
+        func row(_ y: Int) -> (mean: Float, peak: Float) {
+            line(stride(from: y * width, to: (y + 1) * width, by: 3))
+        }
+        func column(_ x: Int) -> (mean: Float, peak: Float) {
+            line(stride(from: x, to: height * width, by: 3 * width))
+        }
+        let typical = stride(from: 0, to: height, by: max(1, height / 64)).map { row($0).mean }.sorted()
+        guard typical[typical.count / 2] - black > 0.02 * range else { return DarkEdges() }
+        func dark(_ lines: [Int], _ measure: (Int) -> (mean: Float, peak: Float)) -> Int {
+            var count = 0
+            for index in lines {
+                let (mean, peak) = measure(index)
+                guard mean - black < 0.002 * range, peak - black < 0.02 * range else { break }
+                count += 1
+            }
+            return count
+        }
+        let rows = min(edgeLimit, height / 4), columns = min(edgeLimit, width / 4)
+        return DarkEdges(
+            top: dark(Array(0 ..< rows), row),
+            bottom: dark((0 ..< rows).map { height - 1 - $0 }, row),
+            left: dark(Array(0 ..< columns), column),
+            right: dark((0 ..< columns).map { width - 1 - $0 }, column),
+        )
     }
 }
