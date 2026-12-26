@@ -143,9 +143,9 @@ public final class EditorWindowController: NSWindowController, NSToolbarDelegate
 
     public func toolbarDefaultItemIdentifiers(_: NSToolbar) -> [NSToolbarItem.Identifier] {
         [
-            .leftPanel, .sidebarTrackingSeparator, .modules, .export, .space, .view,
-            .inspectorTrackingSeparator,
-            .theme, .feedback, .flexibleSpace, .rightPanel,
+            .flexibleSpace, .leftPanel, .sidebarTrackingSeparator,
+            .modules, .export, .space, .view,
+            .inspectorTrackingSeparator, .rightPanel, .flexibleSpace, .theme, .feedback,
         ]
     }
 

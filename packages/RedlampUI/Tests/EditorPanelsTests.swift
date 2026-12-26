@@ -271,12 +271,23 @@ struct EditorChromeTests {
         let window = try #require(controller.window)
         window.contentView?.superview?.layoutSubtreeIfNeeded()
         let green = try #require(window.standardWindowButton(.zoomButton))
-        let toggle = try #require(window.toolbar?.items.first?.view)
+        let items = try #require(window.toolbar?.items)
+        let toggle = try #require(items.first { $0.itemIdentifier.rawValue == "leftPanel" }?.view)
+        let inspector = try #require(items.first { $0.itemIdentifier.rawValue == "rightPanel" }?.view)
+        let root = try #require(window.contentViewController)
+        let split = try #require(root.children.compactMap { $0 as? NSSplitViewController }.first)
+        let left = try #require(split.splitViewItems.first?.viewController.view)
+        let right = try #require(split.splitViewItems.last?.viewController.view)
+        let leftEdge = left.convert(left.bounds, to: nil).maxX
+        let rightEdge = right.convert(right.bounds, to: nil).minX
+        let inspectorFrame = inspector.convert(inspector.bounds, to: nil)
         let greenFrame = green.convert(green.bounds, to: nil)
         let toggleFrame = toggle.convert(toggle.bounds, to: nil)
         #expect(window.toolbarStyle == .unifiedCompact)
         #expect(abs(greenFrame.midY - toggleFrame.midY) <= 1)
         #expect(toggleFrame.minX > greenFrame.maxX)
+        #expect((0 ... 40).contains(leftEdge - toggleFrame.midX))
+        #expect((0 ... 40).contains(inspectorFrame.midX - rightEdge))
         #expect(window.frame.height - greenFrame.midY <= 24)
     }
 }
