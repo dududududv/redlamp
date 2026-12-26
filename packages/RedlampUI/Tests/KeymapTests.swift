@@ -135,7 +135,7 @@ struct KeymapTests {
         #expect(keymap.resolve(.char("r", command: true), in: .library)?.action == .developModule)
         #expect(keymap.resolve(.char("r", shift: true, command: true), in: .library)?.action == .renamePhotos)
         #expect(keymap.resolve(KeyCombo(.space), in: .library)?.action == .fullScreenPreview)
-        #expect(keymap.resolve(.char("=", command: true), in: .library)?.action == .largerThumbnails)
+        #expect(keymap.resolve(.char("=", command: true), in: .library)?.action == .zoomIn)
         #expect(keymap.resolve(.char("=", command: true), in: .develop)?.action == .zoomIn)
         #expect(keymap.combos(for: .labelPurple).isEmpty, "Bridge has no key for purple")
     }
@@ -158,7 +158,9 @@ struct KeymapTests {
         #expect(Set(keymap.conflicts(assigning: .char("j"), to: .flagPick)) == [
             .taken(by: .clipping), .taken(by: .cycleGridStyle),
         ])
-        #expect(keymap.conflicts(assigning: .char("j"), to: .zoomIn) == [.taken(by: .clipping)], "Develop's only")
+        #expect(Set(keymap.conflicts(assigning: .char("j"), to: .zoomIn)) == [
+            .taken(by: .clipping), .taken(by: .cycleGridStyle),
+        ])
         #expect(keymap.conflicts(assigning: .char(";"), to: .flagPick).isEmpty)
         #expect(keymap.conflicts(assigning: .char("p"), to: .flagPick).isEmpty, "its own key")
     }
@@ -227,10 +229,17 @@ struct KeymapTests {
         #expect(Set(keymap.moduleKeyedActions) == [.newCollection, .newSnapshot])
 
         let bridge = Keymap(preset: .bridge)
-        #expect(bridge.menuCarriesKey(of: .largerThumbnails, in: .library))
+        #expect(!bridge.menuCarriesKey(of: .largerThumbnails, in: .library))
         #expect(!bridge.menuCarriesKey(of: .largerThumbnails, in: .develop))
         #expect(bridge.menuCarriesKey(of: .zoomIn, in: .develop))
-        #expect(!bridge.menuCarriesKey(of: .zoomIn, in: .library))
+        #expect(bridge.menuCarriesKey(of: .zoomIn, in: .library))
+        for preset in KeymapPreset.allCases {
+            let map = Keymap(preset: preset)
+            #expect(map.resolve(.char("=", command: true), in: .library)?.action == .zoomIn)
+            #expect(map.resolve(.char("=", shift: true, command: true), in: .library)?.action == .zoomIn)
+            #expect(map.resolve(.char("+", command: true), in: .library)?.action == .zoomIn)
+            #expect(map.resolve(.char("-", command: true), in: .library)?.action == .zoomOut)
+        }
     }
 
     @MainActor

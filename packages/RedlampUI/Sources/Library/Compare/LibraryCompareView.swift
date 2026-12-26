@@ -45,6 +45,27 @@ final class LibraryCompareView: NSView {
         layerContentsRedrawPolicy = .never
         for (side, half) in halves {
             addSubview(half)
+            half.photo.onResolution = { [weak self] resolution in
+                guard let self else { return }
+                self.model.libraryViews.compareResolution[side] = resolution
+                guard resolution == .failed, model.module == .library, model.libraryView == .compare else { return }
+                let compare = model.libraryCompare
+                if compare.isLinked || compare.activeSide == side {
+                    model.setLoupeZoom(.fit)
+                } else {
+                    compare.unlinked.zoom = .fit
+                }
+            }
+            half.photo.onZoom = { [weak self] _, zoom, focus in
+                guard let self, model.libraryView == .compare else { return }
+                if model.libraryCompare.activeSide != side {
+                    model.activateCompared(side)
+                }
+                model.setCompareFocus(focus)
+                model.setLoupeZoom(zoom)
+                // Consecutive pinch events can arrive before the tracker runs.
+                applyZoom()
+            }
             half.photo.onPress = { [weak self] _ in self?.pressed(side) }
             half.photo.onClick = { [weak self] _, point, _ in self?.clicked(at: point) }
             half.photo.onPan = { [weak self] _, focus in self?.model.setCompareFocus(focus) }
@@ -125,12 +146,16 @@ final class LibraryCompareView: NSView {
                 _ = (model.libraryViews.loupeZoom, compare.focus, compare.unlinked.zoom, compare.unlinked.focus)
                 link.isOn = compare.isLinked
                 guard model.module == .library, model.libraryView == .compare else { return }
-                for (side, half) in halves {
-                    let (zoom, focus) = model.compareZoom(of: side)
-                    half.photo.setZoom(zoom, focus: focus)
-                }
+                applyZoom()
             },
         ]
+    }
+
+    private func applyZoom() {
+        for (side, half) in halves {
+            let (zoom, focus) = model.compareZoom(of: side)
+            half.photo.setZoom(zoom, focus: focus)
+        }
     }
 
     private func show(select: PhotoAddress?, candidate: PhotoAddress?, active: CompareSide) {

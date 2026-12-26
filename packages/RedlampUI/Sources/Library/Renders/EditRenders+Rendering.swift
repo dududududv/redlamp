@@ -195,3 +195,128 @@ extension EditRenders {
         Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
     }
 }
+
+/// A full-resolution result carries the recipe that actually produced its pixels.
+/// A cropped or turned version can have different dimensions from its original.
+struct LibraryFullPhoto {
+    let image: CGImage
+    let edit: EditDigest?
+}
+
+extension EditorModel {
+    /// Loupe and Compare use the same loader. Never let a late original replace
+    /// an edited preview, and never open another file in Develop's engine.
+    func fullPhoto(
+        for item: LibraryItem, expectedSize: CGSize?, space: CGColorSpace?,
+    ) async -> LibraryFullPhoto? {
+        let url = item.url
+        if library.needsDownload(url) {
+            guard let originals, await (try? originals.local(url, priority: .open)) != nil else { return nil }
+        } else if !item.isLocal {
+            return nil
+        }
+        guard !Task.isCancelled else { return nil }
+        let scheduler = library.scheduler
+        // A disk listing can discover the sidecar before its edit badge arrives.
+        if item.hasEdits || item.hasSidecar || item.version != nil {
+            let sidecars = library.sidecars
+            let loaded = try? await scheduler.run(.onScreen) {
+                sidecars.store(for: url).load(for: url)?[edit: item.version]?.recipe
+            }
+            guard let recipe = loaded ?? nil, !recipe.requiresNewerProcess, !Task.isCancelled else { return nil }
+            if !recipe.isPristine {
+                guard let digest = EditDigest(rendering: recipe) else { return nil }
+                return await renderDetail(url, recipe: recipe, digest: digest, space: space)
+            }
+        }
+        let engine = engine
+        let result = try? await scheduler.run(.onScreen) { () -> CGImage? in
+            var size = expectedSize
+            if size == nil, let header = PhotoDetails(reading: url),
+               let width = header.width, let height = header.height, width > 0, height > 0 {
+                size = CGSize(width: width, height: height)
+            }
+            let edge = size.map { Int(max($0.width, $0.height)) } ?? 1 << 14
+            guard let decoded = engine.decodeThumbnail(for: url, maxPixelSize: edge) else { return nil }
+            if let size, CGFloat(decoded.width) < size.width || CGFloat(decoded.height) < size.height {
+                return nil
+            }
+            return GridThumbnails.drawn(decoded, in: space)
+        }
+        if let image = result ?? nil {
+            return LibraryFullPhoto(image: image, edit: nil)
+        }
+        // Some RAW files contain only a small JPEG. Use the sensor render if available.
+        guard SupportedFormats.isRaw(url), !Task.isCancelled else { return nil }
+        return await renderDetail(url, recipe: EditRecipe(), digest: nil, space: space)
+    }
+
+    private func renderDetail(
+        _ url: URL, recipe: EditRecipe, digest: EditDigest?, space: CGColorSpace?,
+    ) async -> LibraryFullPhoto? {
+        guard let makeEngine = editRenders.makeEngine,
+              let worker = await Task.detached(priority: .userInitiated, operation: { makeEngine() }).value,
+              !Task.isCancelled else { return nil }
+        defer {
+            Task.detached(priority: .utility) { withExtendedLifetime(worker) {} }
+        }
+        worker.expect(recipe.rawRevision, for: url)
+        guard let info = try? await worker.open(url), !Task.isCancelled else { return nil }
+        if !worker.canRender(recipe.baseLook), let look = recipes.library.definition(for: recipe.baseLook) {
+            worker.registerBaseLook(look)
+        }
+        guard worker.canRender(recipe.baseLook) else { return nil }
+        var request = StillRequest(recipe: Self.asShot(recipe, info), colorSpace: .displayP3, purpose: .preview)
+        request.source = url
+        guard let image = try? await worker.renderStill(request), !Task.isCancelled else { return nil }
+        let drawn = try? await library.scheduler.run(.onScreen) { GridThumbnails.drawn(image, in: space) }
+        guard let full = drawn ?? nil else { return nil }
+        return LibraryFullPhoto(image: full, edit: digest)
+    }
+}
+
+/// Only one detail request belongs to a photo view. Switching photo, version
+/// or edit invalidates it even when the user comes back to the same file.
+@MainActor
+final class FullPhotoLoad {
+    private var task: Task<Void, Never>?
+    var onChange: ((PhotoResolution) -> Void)?
+    private(set) var state = PhotoResolution.preview {
+        didSet {
+            if oldValue != state {
+                onChange?(state)
+            }
+        }
+    }
+
+    func reset() {
+        task?.cancel()
+        task = nil
+        state = .preview
+    }
+
+    func cancelPending() {
+        if task != nil {
+            reset()
+        }
+    }
+
+    func start(
+        _ item: LibraryItem, model: EditorModel, size: CGSize?, space: CGColorSpace?,
+        display: @escaping (LibraryFullPhoto) -> Void,
+    ) {
+        guard state != .full, task == nil else { return }
+        state = .loading
+        task = Task { [weak self] in
+            let result = await model.fullPhoto(for: item, expectedSize: size, space: space)
+            guard let self, !Task.isCancelled else { return }
+            task = nil
+            guard let result else {
+                state = .failed
+                return
+            }
+            state = .full
+            display(result)
+        }
+    }
+}

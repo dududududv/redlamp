@@ -20,6 +20,8 @@ final class LibrarySurveyView: NSView {
     private(set) var cells: [SurveyCell] = []
     /// The photos shown, in order: files' own and versions (LIB-48).
     private(set) var photos: [PhotoAddress] = []
+    private var zoomFocus = CGPoint(x: 0.5, y: 0.5)
+    private weak var zoomed: ComparePhotoView?
     private var trackers: [Tracker] = []
     private var libraryObservation: LibraryObservation?
     private var editObservation: LibraryObservation?
@@ -70,8 +72,12 @@ final class LibrarySurveyView: NSView {
             Tracker { [weak self] in
                 guard let self else { return }
                 _ = (model.photoSelection, model.selection, model.library.revision)
-                guard model.module == .library, model.libraryView == .survey else { return }
+                guard model.module == .library, model.libraryView == .survey else {
+                    clearZoom()
+                    return
+                }
                 show(model.surveyPhotos, active: model.surveyActivePhoto)
+                applyZoom(model.libraryViews.surveyZoom)
             },
         ]
     }
@@ -86,11 +92,55 @@ final class LibrarySurveyView: NSView {
         cell(showing: PhotoAddress(url: url))
     }
 
+    private func clearZoom() {
+        guard let zoomed else { return }
+        zoomFocus = CGPoint(x: 0.5, y: 0.5)
+        zoomed.setZoom(.fit, focus: zoomFocus)
+        self.zoomed = nil
+        model.libraryViews.surveyZoom = .fit
+        model.libraryViews.surveyResolution = .preview
+    }
+
+    /// Follow the active cell only. Preserve the other photos for context.
+    private func applyZoom(_ zoom: LoupeZoom) {
+        guard let active = cells.first(where: { $0.photo.isActive })?.photo else { return clearZoom() }
+        if zoomed !== active {
+            zoomFocus = CGPoint(x: 0.5, y: 0.5)
+            zoomed?.setZoom(.fit, focus: zoomFocus)
+            zoomed = active
+        }
+        active.setZoom(zoom, focus: zoomFocus)
+        model.libraryViews.surveyResolution = active.resolution
+    }
+
     private func show(_ shown: [PhotoAddress], active: PhotoAddress?) {
         if shown != photos {
             photos = shown
             while cells.count < shown.count {
-                let cell = SurveyCell(photo: ComparePhotoView(model: model, images: images))
+                let cell = SurveyCell(photo: ComparePhotoView(model: model, images: images, inSurvey: true))
+                cell.photo.onResolution = { [weak self, weak cell] state in
+                    guard let self, let cell, cell.photo === zoomed, model.libraryView == .survey else { return }
+                    model.libraryViews.surveyResolution = state
+                    if state == .failed {
+                        model.libraryViews.surveyZoom = .fit
+                    }
+                }
+                cell.photo.onZoom = { [weak self] photo, zoom, focus in
+                    guard let self, let address = photo.address, model.libraryView == .survey else { return }
+                    if !photo.isActive {
+                        model.activateSurveyed(address)
+                        show(model.surveyPhotos, active: model.surveyActivePhoto)
+                        applyZoom(.fit)
+                    }
+                    zoomFocus = focus
+                    model.libraryViews.surveyZoom = zoom
+                    applyZoom(zoom)
+                }
+                cell.photo.onPan = { [weak self] photo, focus in
+                    guard let self, photo === zoomed else { return }
+                    zoomFocus = focus
+                    photo.setZoom(photo.zoom, focus: focus)
+                }
                 cell.photo.onPress = { [weak self, weak cell] _ in self?.pressed(cell?.photo.address) }
                 cell.photo.onClick = { [weak self, weak cell] _, _, count in
                     guard count == 2, let photo = cell?.photo.address else { return }

@@ -22,6 +22,7 @@ final class LibraryToolbarView: NSView, NSTextFieldDelegate, ThemeFollowing {
     private let size = ToolbarSlider(identifier: "library.toolbar.size")
     private let fit = ToolbarButton(title: LoupeZoom.fit.title, identifier: "library.toolbar.fit")
     private let actual = ToolbarButton(title: LoupeZoom.actual.title, identifier: "library.toolbar.actual")
+    private let zoomPercent = NSTextField(labelWithString: "")
     private let develop = ToolbarButton(symbol: "slider.horizontal.3", identifier: "library.toolbar.develop")
     private let finder = ToolbarButton(symbol: "folder", identifier: "library.toolbar.finder")
     private let painterButton = ToolbarButton(symbol: "paintbrush.pointed", identifier: "library.toolbar.painter")
@@ -72,12 +73,11 @@ final class LibraryToolbarView: NSView, NSTextFieldDelegate, ThemeFollowing {
                 localized: "Open in Develop (\(String(describing: ShortcutAction.editTool.combos.first?.display ?? "")))",
             )
         finder.toolTip = Self.tip(.showInFinder)
-        fit
-            .toolTip =
-            String(
-                localized: "Fit (\(String(describing: ShortcutAction.toggleZoom.combos.first?.display ?? "")) or a click)",
-            )
-        actual.toolTip = "1:1 (\(ShortcutAction.toggleZoom.combos.first?.display ?? "") or a click)"
+        zoomPercent.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        zoomPercent.textColor = LibraryLook.tokens.secondaryLabel.nsColor
+        zoomPercent.setAccessibilityIdentifier("library.toolbar.zoomPercent")
+        zoomPercent.lineBreakMode = .byTruncatingTail
+        zoomPercent.isHidden = true
         size
             .toolTip =
             String(
@@ -133,6 +133,7 @@ final class LibraryToolbarView: NSView, NSTextFieldDelegate, ThemeFollowing {
             survey,
             fit,
             actual,
+            zoomPercent,
             develop,
             finder,
             size,
@@ -166,7 +167,7 @@ final class LibraryToolbarView: NSView, NSTextFieldDelegate, ThemeFollowing {
 
     func followTheme() {
         ToolbarLook.follow([viewGroup, styleGroup, zoomGroup])
-        for label in [moving, tighter, looser] {
+        for label in [moving, tighter, looser, zoomPercent] {
             label.textColor = LibraryLook.tokens.secondaryLabel.nsColor
         }
         looseness.trackFillColor = LibraryLook.tokens.nativeTint?.nsColor
@@ -290,14 +291,12 @@ final class LibraryToolbarView: NSView, NSTextFieldDelegate, ThemeFollowing {
                 }
                 Self.set(size, hidden: !inGrid)
                 size.value = state.thumbnailSize
-                fit.isOn = state.loupeZoom == .fit
-                actual.isOn = state.loupeZoom == .actual
-                Self.set(fit, hidden: inGrid)
-                Self.set(actual, hidden: inGrid)
+                updateZoom(state)
                 updateGroups(inGrid: inGrid)
                 updatePainter(inGrid: inGrid)
                 let layout: [CGFloat] = [
-                    inGrid ? 1 : 0, looseness.isHidden ? 0 : 1, unpicked.isHidden ? 0 : unpickedWidth,
+                    inGrid ? 1 : 0, fit.isHidden ? 0 : 1, zoomStatusWidth, looseness.isHidden ? 0 : 1,
+                    unpicked.isHidden ? 0 : unpickedWidth,
                     paints.isHidden ? 0 : 1,
                 ]
                 if layout != laidOut {
@@ -314,6 +313,8 @@ final class LibraryToolbarView: NSView, NSTextFieldDelegate, ThemeFollowing {
                 loupe.isEnabled = hasPhoto
                 compare.isEnabled = hasPhoto
                 survey.isEnabled = hasPhoto
+                fit.isEnabled = hasPhoto
+                actual.isEnabled = hasPhoto
             },
             // And a move's progress, which changes ten times a second.
             Tracker { [weak self] in
@@ -321,6 +322,70 @@ final class LibraryToolbarView: NSView, NSTextFieldDelegate, ThemeFollowing {
                 showMoving(model.moveProgress)
             },
         ]
+    }
+
+    private var zoomStatusWidth: CGFloat = 0
+
+    /// A requested zoom is not a confirmation that full-size pixels arrived.
+    private func updateZoom(_ state: LibraryViewState) {
+        let resolution: PhotoResolution
+        let surveying = model.libraryView == .survey
+        let zoom = surveying ? state.surveyZoom : state.loupeZoom
+        switch model.libraryView {
+        case .survey:
+            resolution = state.surveyResolution
+        case .loupe:
+            resolution = state.loupeResolution
+        case .compare:
+            let compare = model.libraryCompare
+            let active = state.compareResolution[compare.activeSide] ?? .preview
+            let other = state.compareResolution[compare.activeSide.other] ?? .preview
+            if compare.isLinked, compare.photo(compare.activeSide.other) != nil {
+                if active == .failed || other == .failed {
+                    resolution = .failed
+                } else {
+                    resolution = active == .full && other == .full ? .full : .loading
+                }
+            } else {
+                resolution = active
+            }
+        default:
+            Self.set(fit, hidden: true)
+            Self.set(actual, hidden: true)
+            Self.set(zoomPercent, hidden: true)
+            zoomStatusWidth = 0
+            return
+        }
+        Self.set(fit, hidden: false)
+        Self.set(actual, hidden: false)
+        if surveying {
+            fit.toolTip = String(localized: "Fit active photo")
+            actual.toolTip = String(localized: "Show active photo at 1:1")
+        } else {
+            fit
+                .toolTip =
+                String(
+                    localized: "Fit (\(String(describing: ShortcutAction.toggleZoom.combos.first?.display ?? "")) or a click)",
+                )
+            actual
+                .toolTip =
+                String(
+                    localized: "1:1 (\(String(describing: ShortcutAction.toggleZoom.combos.first?.display ?? "")) or a click)",
+                )
+        }
+        fit.isOn = zoom == .fit
+        actual.isOn = zoom == .actual && resolution == .full
+        let text: String? = if resolution == .failed || (resolution == .loading && zoom != .fit) {
+            resolution.message
+        } else if zoom != .fit && zoom != .actual {
+            zoom.title
+        } else {
+            nil
+        }
+        zoomPercent.stringValue = text ?? ""
+        zoomPercent.toolTip = text
+        Self.set(zoomPercent, hidden: text == nil)
+        zoomStatusWidth = text == nil ? 0 : max(60, ceil(zoomPercent.intrinsicContentSize.width) + 4)
     }
 
     private func showMoving(_ shown: LibraryMoveProgress) {
@@ -366,7 +431,7 @@ final class LibraryToolbarView: NSView, NSTextFieldDelegate, ThemeFollowing {
         Self.set(painterButton, hidden: !inGrid)
         Self.set(paints, hidden: !inGrid || !painter.isOn)
         let placeholder = model.libraryPanels.activeSet
-            .map { String(localized: "Keywords, or those of “\(String(describing: $0.name))”") }
+            .map { String(localized: "Keywords, or those of “\(String(describing: $0.displayTitle))”") }
             ?? String(localized: "Keywords to paint")
         if paints.placeholderString != placeholder {
             paints.placeholderString = placeholder
@@ -423,9 +488,13 @@ final class LibraryToolbarView: NSView, NSTextFieldDelegate, ThemeFollowing {
                 x += 8
                 place(unpicked, width: unpickedWidth)
             }
-        } else {
-            place(fit, width: 40)
+        } else if !fit.isHidden {
+            place(fit, width: max(40, fit.titleWidth + 14))
             place(actual, width: 40)
+            if !zoomPercent.isHidden {
+                x += 8
+                place(zoomPercent, width: min(zoomStatusWidth, max(0, bounds.width - x - 80)))
+            }
         }
         if showsMoving {
             x += 14
@@ -490,6 +559,10 @@ final class ToolbarButton: NSView, ThemeFollowing {
 
     private let image = NSImageView()
     private let label = NSTextField(labelWithString: "")
+    var titleWidth: CGFloat {
+        ceil(label.intrinsicContentSize.width)
+    }
+
     private let symbol: String?
     /// The symbol's own colours, which the button's state doesn't tint (Survey's ×).
     var palette: [NSColor]? {
@@ -553,12 +626,18 @@ final class ToolbarButton: NSView, ThemeFollowing {
 
     override func layout() {
         super.layout()
-        image.frame = PixelGrid.snap(bounds.insetBy(dx: 4, dy: 3), scale: backingScale)
         if let symbol {
-            image.image = Self.image(symbol, palette: palette, in: image.frame.size)
+            // Insets on a zero-size button produce CGRect.null, whose origin is infinite.
+            let slot = bounds.insetBy(dx: 4, dy: 3)
+            image.frame = slot.isEmpty ? .zero : PixelGrid.snap(slot, scale: backingScale)
+            if !image.frame.isEmpty {
+                image.image = Self.image(symbol, palette: palette, in: image.frame.size)
+            }
         }
-        let height = label.intrinsicContentSize.height
-        label.frame = CGRect(x: 0, y: (bounds.height - height) / 2, width: bounds.width, height: height)
+        if label.superview != nil {
+            let height = label.intrinsicContentSize.height
+            label.frame = CGRect(x: 0, y: (bounds.height - height) / 2, width: bounds.width, height: height)
+        }
     }
 
     /// The symbol at 13 points (15 in its own colours), smaller where it doesn't fit `size`, as an image view scales

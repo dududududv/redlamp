@@ -483,3 +483,130 @@ struct LibraryCompareTests {
         #expect(survey < .microseconds(8300), "Survey took \(survey)")
     }
 }
+
+@MainActor
+struct LibraryInteractionTests {
+    private func library(_ fixture: ModuleFixture) async throws -> ModuleWindow {
+        fixture.engine.decodedThumbnail = { _, edge in ModuleFixture.image(min(2400, edge)) }
+        try await fixture.open(count: 3)
+        let modules = fixture.showModules()
+        fixture.model.showModule(.library)
+        try await fixture.settle()
+        fixture.model.click(fixture.photos[0])
+        return modules
+    }
+
+    @Test func `zoom keys resize grid and step through fit in loupe`() async throws {
+        let fixture = ModuleFixture()
+        defer { fixture.cleanUp() }
+        let modules = try await library(fixture)
+        let model = fixture.model
+        let state = model.libraryViews
+        let size = state.thumbnailSize
+        let plus = try #require(model.action(forKey: .char("=", shift: true, command: true))?.action)
+        let minus = try #require(model.action(forKey: .char("-", command: true))?.action)
+        #expect(model.canPerform(plus) && model.perform(plus))
+        #expect(state.thumbnailSize > size)
+        #expect(model.canPerform(minus) && model.perform(minus))
+        #expect(state.thumbnailSize < GridSize.larger(than: size))
+        model.showLibrary(.loupe)
+        let loupe = modules.content.library.loupe
+        try await fixture.eventually { loupe.showsPreview }
+        modules.window.contentView?.layoutSubtreeIfNeeded()
+        let before = loupe.photoFrame
+        try #require(model.perform(plus))
+        try await fixture.eventually { loupe.showsFullPhoto }
+        #expect(loupe.showsFullPhoto && loupe.photoFrame.width > before.width)
+        model.setLoupeZoom(.fit)
+        try #require(model.perform(minus))
+        try await fixture.settle()
+        #expect(loupe.photoFrame.width < before.width)
+        #expect(model.perform(plus) && state.loupeZoom == .fit)
+    }
+
+    @Test func `compare pinch and pan respect link and pointer side`() async throws {
+        let fixture = ModuleFixture()
+        defer { fixture.cleanUp() }
+        let modules = try await library(fixture)
+        let model = fixture.model
+        try #require(model.perform(.compareView))
+        let compare = modules.content.library.compare
+        let left = try #require(compare.halves[.select]?.photo)
+        let right = try #require(compare.halves[.candidate]?.photo)
+        try await fixture.eventually { left.image != nil && right.image != nil }
+        modules.window.contentView?.layoutSubtreeIfNeeded()
+        let center = CGPoint(x: right.bounds.midX, y: right.bounds.midY)
+        let width = right.photoFrame.width
+        right.magnify(by: 1.5, at: center)
+        right.magnify(by: 2, at: center)
+        #expect(abs(right.photoFrame.width - width * 3) < 1)
+        #expect(model.libraryCompare.activeSide == .candidate && left.zoom == right.zoom)
+        try await fixture.eventually { left.showsFullPhoto && right.showsFullPhoto }
+        try #require(left.showsFullPhoto && right.showsFullPhoto)
+        #expect(abs(right.photoFrame.width - width * 3) < 1)
+        let x = right.photoFrame.minX
+        right.pan(by: CGPoint(x: -30, y: 0))
+        #expect(abs(right.photoFrame.minX - x + 30) < 1)
+        #expect(left.focus == right.focus)
+        model.toggleCompareLink()
+        let frozen = right.photoFrame
+        left.magnify(by: 1.5, at: CGPoint(x: left.bounds.midX, y: left.bounds.midY))
+        left.pan(by: CGPoint(x: 25, y: 0))
+        try await fixture.settle()
+        #expect(model.libraryCompare.activeSide == .select)
+        #expect(left.zoom != right.zoom && right.photoFrame == frozen)
+        #expect(model.perform(.zoomOut))
+        try await fixture.settle()
+        #expect(right.photoFrame == frozen)
+        model.toggleCompareLink()
+        try await fixture.settle()
+        #expect(right.zoom == left.zoom && right.focus == left.focus)
+    }
+
+    @Test func `survey zoom follows active cell and releases the previous original`() async throws {
+        let fixture = ModuleFixture()
+        defer { fixture.cleanUp() }
+        let modules = try await library(fixture)
+        let model = fixture.model
+        model.click(fixture.photos[2], extending: true)
+        try #require(model.perform(.surveyView))
+        let survey = modules.content.library.survey
+        try await fixture.eventually { survey.cells.count == 3 && survey.cells.allSatisfy { $0.photo.image != nil } }
+        modules.window.contentView?.layoutSubtreeIfNeeded()
+        let active = try #require(survey.cell(showing: fixture.photos[2])?.photo)
+        let other = try #require(survey.cell(showing: fixture.photos[1])?.photo)
+        let actual = try #require(modules.content.library.toolbar.subviews.first {
+            $0.accessibilityIdentifier() == "library.toolbar.actual"
+        } as? ToolbarButton)
+        let fitted = active.photoFrame
+        let attempts = ModuleFixture.Counter()
+        fixture.engine.decodedThumbnail = { _, edge in
+            if edge > 2048 {
+                attempts.increment()
+                if attempts.value == 1 {
+                    return nil
+                }
+            }
+            return ModuleFixture.image(min(2400, edge))
+        }
+        try #require(!actual.isHidden && actual.accessibilityPerformPress())
+        try await fixture.eventually { model.libraryViews.surveyResolution == .failed && active.zoom == .fit }
+        try #require(model.libraryViews.surveyResolution == .failed)
+        #expect(!actual.isOn && active.zoom == .fit && active.image != nil)
+        try #require(actual.accessibilityPerformPress())
+        try await fixture.eventually { active.showsFullPhoto && actual.isOn }
+        #expect(active.showsFullPhoto && active.zoom == .actual && active.photoFrame != fitted)
+        #expect(actual.isOn && other.zoom == .fit && !other.showsFullPhoto)
+        try #require(model.perform(.previousPhoto))
+        try await fixture.eventually { other.showsFullPhoto }
+        #expect(other.isActive && other.showsFullPhoto && other.zoom == .actual)
+        #expect(active.zoom == .fit && !active.showsFullPhoto)
+        #expect(model.perform(.zoomIn))
+        try await fixture.settle()
+        #expect(other.zoom != .actual && active.zoom == .fit)
+        model.showLibrary(.loupe)
+        try await fixture.settle()
+        #expect(model.libraryViews.surveyZoom == .fit && model.libraryViews.loupeZoom == .fit)
+        #expect(!other.showsFullPhoto)
+    }
+}

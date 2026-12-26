@@ -126,8 +126,7 @@ public enum KeymapPreset: String, CaseIterable, Sendable, Identifiable {
         keys[.showMarked] = []
         keys[.fullScreenPreview] = [KeyCombo(.space), .char("f")]
         keys[.toggleZoom] = [.char("z")]
-        keys[.largerThumbnails] = [.char("=", command: true), .char("=")]
-        keys[.smallerThumbnails] = [.char("-", command: true), .char("-")]
+        // Zoom owns ⌘= and ⌘- in both modules. In the grid it sizes the thumbnails.
         keys[.cycleGridStyle] = [.char("\\", command: true), .char("j")]
         return keys
     }()

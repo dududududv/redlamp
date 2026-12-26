@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Observation
+import RedlampCanvas
 import RedlampLibrary
 
 /// How the grid's cells look, cycled by J as in Lightroom Classic.
@@ -46,15 +47,48 @@ public enum GridSize {
     }
 }
 
-/// The loupe's zoom: the whole photo, or one of its pixels to one of the screen's.
-public enum LoupeZoom: String, Sendable {
+/// Fit follows the window. Fixed scales count display pixels per photo pixel.
+public enum LoupeZoom: Hashable, Sendable {
     case fit
     case actual
+    case scale(CGFloat)
+    /// While only a thumbnail is known, keep the requested factor relative to Fit.
+    /// The thumbnail dimensions are not the dimensions of the original.
+    case relative(CGFloat)
+
+    func resolved(at fit: CGFloat?) -> LoupeZoom {
+        guard case let .relative(factor) = self, let fit, fit > 0 else { return self }
+        let scale = min(fit * factor, max(11, fit * 2))
+        return abs(scale - 1) < 0.0001 ? .actual : .scale(scale)
+    }
+
+    func pixelScale(at fit: CGFloat?) -> CGFloat? {
+        switch self {
+        case .fit: nil
+        case .actual: 1
+        case let .scale(value): value
+        case let .relative(factor): fit.map { $0 * factor }
+        }
+    }
 
     public var title: String {
         switch self {
         case .fit: String(localized: "Fit")
         case .actual: "1:1"
+        case let .relative(factor): Double(factor).formatted(.number.precision(.fractionLength(0 ... 2))) + "×"
+        case let .scale(value): Double(value).formatted(.percent.precision(.fractionLength(0)))
+        }
+    }
+}
+
+enum PhotoResolution: Equatable {
+    case preview, loading, full, failed
+
+    var message: String? {
+        switch self {
+        case .preview, .full: nil
+        case .loading: String(localized: "Loading full resolution…")
+        case .failed: String(localized: "Full resolution unavailable. Click 1:1 to retry.")
         }
     }
 }
@@ -69,6 +103,11 @@ public final class LibraryViewState {
     public internal(set) var thumbnailSize = GridSize.standard
     public internal(set) var cellStyle = GridCellStyle.compact
     public internal(set) var loupeZoom = LoupeZoom.fit
+    @ObservationIgnored var activeFitScale: (() -> CGFloat?)?
+    var surveyZoom = LoupeZoom.fit
+    var surveyResolution = PhotoResolution.preview
+    var loupeResolution = PhotoResolution.preview
+    var compareResolution: [CompareSide: PhotoResolution] = [:]
     /// What the grid groups the source's photos by (LIB-41).
     public internal(set) var groupKey = GroupKey.ungrouped
     /// Moments' Tighter–Looser setting, from `MomentSetting.tightest` to `loosest`.
@@ -146,6 +185,25 @@ public final class LibraryViewState {
         guard style != cellStyle else { return }
         cellStyle = style
         defaults?.set(style.rawValue, forKey: Self.styleKey)
+    }
+
+    /// As in Develop, step through Fit, its two smaller views and the fixed pixel ratios.
+    func steppedZoom(from zoom: LoupeZoom, larger: Bool) -> LoupeZoom? {
+        guard let fit = activeFitScale?(), fit.isFinite, fit > 0 else {
+            let current = zoom.pixelScale(at: 1) ?? 1
+            let factor = min(11, max(0.25, current * (larger ? 2 : 0.5)))
+            guard factor != current else { return nil }
+            return factor == 1 ? .fit : .relative(factor)
+        }
+        let scale = zoom.pixelScale(at: fit) ?? fit
+        let ratios = CanvasController.zoomRatios.map { CGFloat($0) }.filter { $0 > fit * 1.001 }
+        let steps = [fit / 4, fit / 2, fit] + ratios
+        let next = larger ? steps.first { $0 > scale * 1.001 } : steps.last { $0 < scale * 0.999 }
+        guard let next else { return nil }
+        if next == fit {
+            return .fit
+        }
+        return next == 1 ? .actual : .scale(next)
     }
 
     func setLoupeZoom(_ zoom: LoupeZoom) {

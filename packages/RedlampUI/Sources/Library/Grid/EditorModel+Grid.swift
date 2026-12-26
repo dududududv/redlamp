@@ -62,7 +62,17 @@ public extension EditorModel {
     }
 
     func setLoupeZoom(_ zoom: LoupeZoom) {
-        libraryViews.setLoupeZoom(zoom)
+        if libraryView == .survey {
+            libraryViews.surveyZoom = zoom
+        } else {
+            libraryViews.setLoupeZoom(zoom)
+        }
+    }
+
+    private func nextPhotoZoom(larger: Bool) -> LoupeZoom? {
+        guard selection != nil else { return nil }
+        let current = libraryView == .survey ? libraryViews.surveyZoom : libraryViews.loupeZoom
+        return libraryViews.steppedZoom(from: current, larger: larger)
     }
 
     /// ⌘R: the selected photos in Finder, each file once, or `url` alone when it isn't among them; Photos opens for
@@ -149,6 +159,13 @@ public extension EditorModel {
     /// The grid's and the loupe's actions; nil for every other.
     internal func performGridShortcut(_ action: ShortcutAction) -> Bool? {
         switch action {
+        case .zoomIn where module == .library, .zoomOut where module == .library:
+            let larger = action == .zoomIn
+            if libraryView == .grid {
+                return performGridShortcut(larger ? .largerThumbnails : .smallerThumbnails)
+            }
+            guard let next = nextPhotoZoom(larger: larger) else { return false }
+            setLoupeZoom(next)
         case .cycleGridStyle: cycleCellStyle()
         case .largerThumbnails:
             guard libraryViews.thumbnailSize < GridSize.range.upperBound else { return false }
@@ -171,6 +188,12 @@ public extension EditorModel {
     /// Whether `performGridShortcut` would do something now; nil for the actions it leaves alone.
     internal func canPerformGridShortcut(_ action: ShortcutAction) -> Bool? {
         switch action {
+        case .zoomIn where module == .library:
+            libraryView == .grid ? libraryViews.thumbnailSize < GridSize.range
+                .upperBound : nextPhotoZoom(larger: true) != nil
+        case .zoomOut where module == .library:
+            libraryView == .grid ? libraryViews.thumbnailSize > GridSize.range
+                .lowerBound : nextPhotoZoom(larger: false) != nil
         case .cycleGridStyle: true
         case .largerThumbnails: libraryViews.thumbnailSize < GridSize.range.upperBound
         case .smallerThumbnails: libraryViews.thumbnailSize > GridSize.range.lowerBound

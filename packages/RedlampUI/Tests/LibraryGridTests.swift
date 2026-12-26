@@ -431,13 +431,21 @@ struct LibraryGridTests {
         #expect(kept.count == 2)
 
         model.showFolder(other)
-        try await fixture.eventually { model.folder == other && model.library.count == 20 && model.selection != nil }
+        try await fixture
+            .eventually {
+                model.folder?.standardizedFileURL.path == other.standardizedFileURL.path && model.library
+                    .count == 20 && model.selection != nil
+            }
         model.setThumbnailSize(96)
         model.setCellStyle(.none)
         try await fixture.settle()
 
         model.showFolder(fixture.folder)
-        try await fixture.eventually { model.folder == fixture.folder && model.library.count == 300 }
+        try await fixture
+            .eventually {
+                model.folder?.standardizedFileURL.path == fixture.folder.standardizedFileURL.path && model.library
+                    .count == 300
+            }
         try await fixture.settle()
         #expect(model.libraryViews.thumbnailSize == 196 && model.libraryViews.cellStyle == .expanded)
         #expect(model.selectedPhotos == kept && model.selection == kept.last, "the selection comes back")
@@ -445,7 +453,10 @@ struct LibraryGridTests {
         let visible = grid.scrollView.contentView.bounds
         #expect(grid.gridLayout.frame(forItem: topRow).intersects(visible), "the grid goes back to its place")
         model.showFolder(other)
-        try await fixture.eventually { model.folder == other && model.library.count == 20 }
+        try await fixture
+            .eventually {
+                model.folder?.standardizedFileURL.path == other.standardizedFileURL.path && model.library.count == 20
+            }
         #expect(model.libraryViews.thumbnailSize == 96 && model.libraryViews.cellStyle == GridCellStyle.none)
     }
 

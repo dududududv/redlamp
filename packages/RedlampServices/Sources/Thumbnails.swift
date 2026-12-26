@@ -20,8 +20,13 @@ public enum Thumbnails {
         if FileTrace.isOn {
             FileTrace.note(.read, url, bytes: (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
         }
+        // ImageIO may return a JPEG's 160 px EXIF thumbnail even for a full-size
+        // request. Downsample the main image when more detail is requested.
+        let jpeg = ["jpg", "jpeg"].contains(url.pathExtension.lowercased())
+        let policy = jpeg && maxPixelSize > 160
+            ? kCGImageSourceCreateThumbnailFromImageAlways : kCGImageSourceCreateThumbnailFromImageIfAbsent
         let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageIfAbsent: true,
+            policy: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
             kCGImageSourceShouldCacheImmediately: true,

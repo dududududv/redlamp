@@ -57,11 +57,13 @@ struct PhotoDetails: Sendable, Equatable {
         \(year: .defaultDigits):\(month: .twoDigits):\(day: .twoDigits) \
         \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits):\(second: .twoDigits)
         """,
-        timeZone: .current,
+        timeZone: .gmt,
     )
 
     var date: String {
-        captured?.formatted(date: .abbreviated, time: .shortened) ?? ""
+        // The index encodes camera wall time as UTC. The same convention applies
+        // before indexing, when the EXIF header is the only available source.
+        captured?.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, timeZone: .gmt)) ?? ""
     }
 
     /// "1/250 s  ƒ/2.8  ISO 400  50 mm", leaving out what the photo doesn't say.

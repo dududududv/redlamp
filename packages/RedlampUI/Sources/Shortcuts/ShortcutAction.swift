@@ -522,7 +522,7 @@ public enum ShortcutAction: String, CaseIterable, Sendable, Identifiable {
         case .nextCompareLayout: [.char("y")]
         case .previousCompareLayout: [.char("y", shift: true)]
         case .toggleZoom: [.char("z"), KeyCombo(.space)]
-        case .zoomIn: [.char("=", command: true)]
+        case .zoomIn: [.char("=", command: true), .char("=", shift: true, command: true), .char("+", command: true)]
         case .zoomOut: [.char("-", command: true)]
         case .clipping: [.char("j")]
         case .rawClipping: [.char("j", option: true)]

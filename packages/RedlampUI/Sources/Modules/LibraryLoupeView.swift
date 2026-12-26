@@ -8,7 +8,8 @@ import RedlampLibrary
 /// once that's decoded, with its name, date and camera settings above it as an expanded grid cell has
 /// them, and its rating, flag, label and mark beside them as they change (LIB-15). Z, Space or a click
 /// zoom it to 1:1, where the preview shows at the photo's full size until the photo itself is decoded off
-/// the main thread, and a drag pans it; Z or a click fit it again. An edited photo shows its edit once the
+/// the main thread. A pinch zooms around the pointer, a drag or trackpad scroll pans, and Z or a click fits again. An
+/// edited photo shows its edit once the
 /// library has rendered it, and until then its embedded preview, marked in its corner as a grid cell is
 /// (LIB-17). It reads nothing while it isn't shown. LIB-16 adds Compare and Survey. The judging tools (LIB-38)
 /// draw over the photo, their buttons in the caption row; with the following loupe on, the photo itself is decoded
@@ -39,7 +40,10 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
     /// itself, are in.
     private var shown: PhotoAddress?
     private(set) var showsPreview = false
-    private(set) var showsFullPhoto = false
+    var showsFullPhoto: Bool {
+        detail.state == .full
+    }
+
     /// The edit the image shows, nil for the photo's embedded preview or the photo itself.
     private(set) var shownEdit: EditDigest?
     /// The photo's size in pixels, from the index or its header, else from the image shown.
@@ -47,7 +51,7 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
     /// At 1:1, the point of the photo at the view's middle, 0 ... 1 across and down.
     private(set) var focus = CGPoint(x: 0.5, y: 0.5)
     private var drag: (start: CGPoint, focus: CGPoint, moved: Bool)?
-    private var loading: Task<Void, Never>?
+    private let detail = FullPhotoLoad()
 
     init(model: EditorModel) {
         self.model = model
@@ -55,6 +59,14 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
         judging = JudgingOverlay(model: model, view: .loupe)
         judgingBar = JudgingBar(model: model, prefix: "library.loupe.judging")
         super.init(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
+        detail.onChange = { [weak self] state in
+            guard let self else { return }
+            model.libraryViews.loupeResolution = state
+            if state == .failed, model.module == .library, model.libraryView == .loupe {
+                model.setLoupeZoom(.fit)
+            }
+            updateMark()
+        }
         wantsLayer = true
         layerContentsRedrawPolicy = .never
         layer?.masksToBounds = true
@@ -148,6 +160,7 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
         editObservation = nil
         libraryObservation = nil
         judging.stop()
+        detail.cancelPending()
         guard window != nil else { return }
         editObservation = model.editRenders.observe { [weak self] photos in self?.editsShown(photos) }
         libraryObservation = model.library.observe { [weak self] diff in self?.libraryChanged(diff) }
@@ -161,7 +174,10 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
             },
             Tracker { [weak self] in
                 guard let self else { return }
-                _ = model.libraryViews.loupeZoom
+                guard model.module == .library, model.libraryView == .loupe else {
+                    detail.cancelPending()
+                    return
+                }
                 zoomChanged()
             },
             Tracker { [weak self] in
@@ -173,13 +189,6 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
                     String(
                         localized: "Auto Advance in the Loupe: \(String(describing: on ? String(localized: "on") : String(localized: "off")))",
                     )
-            },
-            Tracker { [weak self] in
-                guard let self else { return }
-                let magnifies = model.libraryJudging.magnification != nil
-                guard magnifies, model.module == .library, model.libraryView == .loupe, let shown,
-                      let item = item(shown) else { return }
-                loadFullPhoto(item)
             },
         ]
     }
@@ -223,9 +232,7 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
         guard photo != shown else { return }
         shown = photo
         showsPreview = false
-        showsFullPhoto = false
-        loading?.cancel()
-        loading = nil
+        detail.reset()
         pixelSize = nil
         guard let photo, let item = item(photo) else {
             setImage(nil)
@@ -256,13 +263,13 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
             setImage(thumbnail?.image, edit: thumbnail?.edit)
             if thumbnail.map({ $0.edit != edit }) ?? true {
                 model.thumbnailLoader.request(item) { [weak self] image in
-                    guard let self, shown == photo, !showsPreview, let image else { return }
+                    guard let self, shown == photo, !showsPreview, !showsFullPhoto, let image else { return }
                     setImage(image, edit: edit)
                 }
             }
             requestPreview(of: item)
         }
-        if zoom == .actual || model.libraryJudging.magnification != nil {
+        if zoom != .fit || model.libraryJudging.magnification != nil {
             loadFullPhoto(item)
         }
     }
@@ -270,7 +277,8 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
     private func requestPreview(of item: LibraryItem) {
         let edit = model.editRenders.shownEdit(for: item)
         model.previews.request(item) { [weak self] preview in
-            guard let self, shown == item.address, !showsFullPhoto, let preview else { return }
+            guard let self, shown == item.address, !showsFullPhoto, let preview,
+                  edit == model.editRenders.shownEdit(at: item.address) else { return }
             setImage(preview, edit: edit)
             showsPreview = true
         }
@@ -285,10 +293,19 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
     /// The previews of these photos show another edit: the one shown is asked for again.
     private func editsShown(_ photos: [PhotoAddress]) {
         guard let shown, photos.contains(shown), let item = item(shown) else { return }
-        if showsFullPhoto {
+        let edit = model.editRenders.shownEdit(for: item)
+        if showsFullPhoto, edit == shownEdit {
             updateMark()
-        } else {
-            requestPreview(of: item)
+            return
+        }
+        if showsFullPhoto, shownEdit != nil {
+            // The previous render's dimensions may include a crop or rotation.
+            pixelSize = nil
+        }
+        detail.reset()
+        requestPreview(of: item)
+        if model.libraryView == .loupe, model.module == .library {
+            zoomChanged()
         }
     }
 
@@ -310,7 +327,8 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
 
     private func updateMark() {
         let marked = showsUneditedPreview
-        let value = ((marked ? [String(localized: "Unedited preview")] : []) + judging.spoken).joined(separator: ", ")
+        let notices = [detail.state.message, marked ? String(localized: "Unedited preview") : nil]
+        let value = (notices.compactMap(\.self) + judging.spoken).joined(separator: ", ")
         setAccessibilityValue(value.isEmpty ? nil : value)
         let size = GridBadges.Kind.uneditedPreview.size
         let visible = photo.frame.intersection(bounds)
@@ -332,58 +350,54 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
     // MARK: - Zoom
 
     private func zoomChanged() {
-        if zoom == .actual, !showsFullPhoto, let shown, let item = item(shown) {
-            loadFullPhoto(item)
+        if zoom != .fit || model.libraryJudging.magnification != nil {
+            if !showsFullPhoto, zoom != .fit || detail.state != .failed, let shown, let item = item(shown) {
+                loadFullPhoto(item)
+            }
+        } else {
+            detail.cancelPending()
         }
         layoutPhoto()
     }
 
-    /// The photo itself, for 1:1: decoded off the main thread at its full size and drawn there in the
-    /// window's colour space, so the commit that shows it copies it rather than converting it.
     private func loadFullPhoto(_ item: LibraryItem) {
-        guard loading == nil, item.isLocal else { return }
-        let (engine, scheduler, space) = (model.engine, model.library.scheduler, window?.colorSpace?.cgColorSpace)
-        let edge = pixelSize.map { Int(max($0.width, $0.height)) } ?? 1 << 14
-        let (url, photo) = (item.url, item.address)
-        let originals = model.library.needsDownload(url) ? model.originals : nil
-        loading = Task { [weak self] in
-            // A photo kept in Apple Photos downloads its original first (LIB-60), its preview shown meanwhile and the
-            // download counted in the filmstrip; one that couldn't be had is asked for again at the next zoom.
-            if let originals, await (try? originals.local(url, priority: .open)) == nil {
-                if self?.shown == photo {
-                    self?.loading = nil
-                }
-                return
+        detail.start(item, model: model, size: pixelSize, space: window?.colorSpace?.cgColorSpace) { [weak self] full in
+            guard let self else { return }
+            pixelSize = CGSize(width: full.image.width, height: full.image.height)
+            setImage(full.image, edit: full.edit)
+            if case .relative = zoom, model.libraryView == .loupe {
+                model.setLoupeZoom(zoom.resolved(at: fitScale))
             }
-            let full = try? await scheduler.run(.onScreen) {
-                engine.decodeThumbnail(for: url, maxPixelSize: edge).flatMap { GridThumbnails.drawn($0, in: space) }
-            }
-            guard let self, shown == photo, !Task.isCancelled, let full = full ?? nil else { return }
-            if pixelSize == nil || CGFloat(full.width) >= (pixelSize?.width ?? 0) {
-                pixelSize = CGSize(width: full.width, height: full.height)
-            }
-            showsFullPhoto = true
-            setImage(full)
         }
     }
 
-    /// The photo's frame: fitted inside the view below its caption, or at 1:1 with `focus` in the middle,
-    /// kept covering the view where it's larger.
-    private func layoutPhoto() {
-        let area = CGRect(
+    var fitScale: CGFloat? {
+        guard let size = Self.laidOut(pixelSize, image: image), size.width > 0, size.height > 0 else { return nil }
+        return min(fitArea.width / size.width, fitArea.height / size.height) * (window?.backingScaleFactor ?? 2)
+    }
+
+    private var fitArea: CGRect {
+        CGRect(
             x: Self.inset, y: Self.captionHeight, width: max(bounds.width - Self.inset * 2, 1),
             height: max(bounds.height - Self.captionHeight - Self.inset, 1),
         )
+    }
+
+    private func layoutPhoto() {
+        let area = fitArea
         let size = Self.laidOut(pixelSize, image: image) ?? area.size
         guard size.width > 0, size.height > 0 else { return }
         let frame: CGRect
-        if zoom == .actual {
-            let scale = window?.backingScaleFactor ?? 2
-            let shown = CGSize(width: size.width / scale, height: size.height / scale)
+        if let pixelScale = zoom.pixelScale(at: fitScale) {
+            let scale = pixelScale / (window?.backingScaleFactor ?? 2)
+            let shown = CGSize(width: size.width * scale, height: size.height * scale)
+            // The caption offsets Fit by seven points. Keep that centre until
+            // the photo reaches the bottom edge, then let it fill the view.
+            let offset = min(area.midY - bounds.midY, max(0, (bounds.height - shown.height) / 2))
             frame = CGRect(
                 x: Self.placed(shown.width, in: bounds.width, focus: focus.x),
-                y: Self.placed(shown.height, in: bounds.height, focus: focus.y), width: shown.width,
-                height: shown.height,
+                y: Self.placed(shown.height, in: bounds.height, focus: focus.y) + offset,
+                width: shown.width, height: shown.height,
             )
         } else {
             let fit = min(area.width / size.width, area.height / size.height)
@@ -471,7 +485,40 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
         }
     }
 
-    // MARK: - Mouse
+    // MARK: - Trackpad and mouse
+
+    override func magnify(with event: NSEvent) {
+        magnify(by: 1 + event.magnification, at: convert(event.locationInWindow, from: nil))
+    }
+
+    func magnify(by factor: CGFloat, at point: CGPoint) {
+        guard shown != nil, let pixels = Self.laidOut(pixelSize, image: image),
+              let next = LoupeGesture.zoom(
+                  frame: photo.frame, bounds: bounds, fitArea: fitArea, pixels: pixels,
+                  backing: window?.backingScaleFactor ?? 2, factor: factor, at: point, knownSize: pixelSize != nil,
+              ) else { return }
+        focus = next.focus
+        model.setLoupeZoom(next.zoom)
+        // The next gesture event can arrive before the observation tracker runs.
+        layoutPhoto()
+    }
+
+    override func smartMagnify(with event: NSEvent) {
+        toggleZoom(at: convert(event.locationInWindow, from: nil))
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard event.hasPreciseScrollingDeltas, zoom != .fit else {
+            return super.scrollWheel(with: event)
+        }
+        pan(by: CGPoint(x: event.scrollingDeltaX, y: event.scrollingDeltaY))
+    }
+
+    func pan(by delta: CGPoint) {
+        guard zoom != .fit, let next = LoupeGesture.pan(frame: photo.frame, bounds: bounds, by: delta) else { return }
+        focus = next
+        layoutPhoto()
+    }
 
     override var acceptsFirstResponder: Bool {
         true
@@ -485,7 +532,7 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
     override func mouseDragged(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         defer { judging.pointerMoved(to: point) }
-        guard var drag, zoom == .actual else { return }
+        guard var drag, zoom != .fit else { return }
         let moved = CGPoint(x: point.x - drag.start.x, y: point.y - drag.start.y)
         if !drag.moved, hypot(moved.x, moved.y) < 3 {
             return
@@ -505,9 +552,13 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
     override func mouseUp(with event: NSEvent) {
         defer { drag = nil }
         guard let drag, !drag.moved, model.selection != nil else { return }
+        toggleZoom(at: convert(event.locationInWindow, from: nil))
+    }
+
+    private func toggleZoom(at point: CGPoint) {
+        guard shown != nil else { return }
         if zoom == .fit {
             let frame = photo.frame
-            let point = convert(event.locationInWindow, from: nil)
             if frame.width > 0, frame.height > 0 {
                 focus = CGPoint(
                     x: min(max((point.x - frame.minX) / frame.width, 0), 1),
@@ -517,6 +568,55 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
         }
         model.toggleLoupeZoom()
         zoomChanged()
+    }
+}
+
+/// Work from the displayed frame, including any clamping at the image edges.
+/// Reversing a pan at an edge therefore moves the photo immediately.
+enum LoupeGesture {
+    static func zoom(
+        frame: CGRect, bounds: CGRect, fitArea: CGRect, pixels: CGSize, backing: CGFloat,
+        factor: CGFloat, at point: CGPoint, knownSize: Bool,
+    ) -> (zoom: LoupeZoom, focus: CGPoint)? {
+        guard factor.isFinite, factor > 0, factor != 1, frame.width > 0, frame.height > 0,
+              pixels.width > 0, pixels.height > 0, backing > 0 else { return nil }
+        let fit = min(fitArea.width / pixels.width, fitArea.height / pixels.height) * backing
+        let current = frame.width / pixels.width * backing
+        guard fit.isFinite, fit > 0 else { return nil }
+        let upper = knownSize ? max(11, fit * 2) : 11 * fit
+        var scale = min(current * factor, upper)
+        if factor < 1, current < fit - 0.0001 {
+            // After keyboard zoom-out, continue smoothly down to the same
+            // quarter-Fit limit. A small original at 1:1 must not jump up to Fit.
+            let lower: CGFloat = knownSize && fit > 1 && current >= 1 ? 1 : fit / 4
+            guard current > lower else { return nil }
+            scale = max(lower, scale)
+        } else if scale <= fit + 0.0001, factor < 1 {
+            return (.fit, CGPoint(x: 0.5, y: 0.5))
+        }
+        let zoom: LoupeZoom = if knownSize {
+            abs(scale - 1) < 0.0001 ? .actual : .scale(scale)
+        } else {
+            .relative(scale / fit)
+        }
+        let ratio = scale / backing
+        let x = (point.x - frame.minX) / frame.width + (bounds.midX - point.x) / (pixels.width * ratio)
+        let y = (point.y - frame.minY) / frame.height + (bounds.midY - point.y) / (pixels.height * ratio)
+        return (zoom, CGPoint(x: min(max(x, 0), 1), y: min(max(y, 0), 1)))
+    }
+
+    static func pan(frame: CGRect, bounds: CGRect, by delta: CGPoint) -> CGPoint? {
+        guard frame.width > 0, frame.height > 0, delta != .zero,
+              delta.x.isFinite, delta.y.isFinite else { return nil }
+        func axis(_ origin: CGFloat, _ length: CGFloat, _ extent: CGFloat, _ offset: CGFloat) -> CGFloat {
+            guard length > extent else { return 0.5 }
+            let start = min(0, max(extent - length, origin + offset))
+            return (extent / 2 - start) / length
+        }
+        return CGPoint(
+            x: axis(frame.minX - bounds.minX, frame.width, bounds.width, delta.x),
+            y: axis(frame.minY - bounds.minY, frame.height, bounds.height, delta.y),
+        )
     }
 }
 

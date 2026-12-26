@@ -98,6 +98,12 @@ struct CompareVersionsTests {
         #expect(select.photo.accessibilityLabel() == "Copy 1, a version of IMG_1.JPG")
         #expect(select.badges.metadata?.rating == 4 && select.badges.metadata?.flag == .pick)
         #expect(candidate.badges.metadata?.rating == 1 && candidate.badges.metadata?.flag == nil)
+
+        model.setLoupeZoom(.actual)
+        try await fixture.eventually { select.photo.showsFullPhoto && candidate.photo.showsFullPhoto }
+        #expect(select.photo.image?.width == 3000 && candidate.photo.image?.width == 3000)
+        #expect(EditRenderFixture.isRender(select.photo.image, exposure: -1))
+        #expect(EditRenderFixture.isRender(candidate.photo.image, exposure: 1))
     }
 
     @Test func `two versions of one file are compared, swapped, stepped through and made the select by address`()

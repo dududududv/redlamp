@@ -5,7 +5,7 @@ extension ShortcutAction {
     /// Undo and Redo take back and make again the newest change of either module (`EditorModel+LibraryUndo`).
     var isDevelopOnly: Bool {
         switch self {
-        case .beforeAfter, .nextCompareLayout, .previousCompareLayout, .zoomIn, .zoomOut, .clipping,
+        case .beforeAfter, .nextCompareLayout, .previousCompareLayout, .clipping,
              .rawClipping, .colorAssessment, .labReadout, .infoOverlay, .cycleDevelopBackground,
              .cycleDevelopBackgroundBack,
              .panelBasic, .panelToneCurve, .panelColorMixer, .panelColorGrading, .panelDetail, .panelLens,

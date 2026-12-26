@@ -20,6 +20,16 @@ final class ComparePhotoView: NSView {
     }
 
     private let model: EditorModel
+    private let inSurvey: Bool
+    var resolution: PhotoResolution {
+        detail.state
+    }
+
+    var onZoom: ((ComparePhotoView, LoupeZoom, CGPoint) -> Void)?
+    private var usesLens: Bool {
+        !inSurvey && model.libraryJudging.magnification != nil
+    }
+
     private let images: GridThumbnails
     private let photo = CALayer()
     private let outline = CALayer()
@@ -32,7 +42,10 @@ final class ComparePhotoView: NSView {
     /// it shows, nil for the photo's embedded preview.
     private(set) var shownEdge = 0
     private(set) var shownEdit: EditDigest?
-    private(set) var showsFullPhoto = false
+    var showsFullPhoto: Bool {
+        detail.state == .full
+    }
+
     /// The photo's size in pixels, from the index or its header, else from the image shown.
     var pixelSize: CGSize? {
         didSet {
@@ -44,7 +57,8 @@ final class ComparePhotoView: NSView {
 
     private var request: (id: UInt64, edge: Int)?
     private var thumbnailRequest: UInt64?
-    private var loading: Task<Void, Never>?
+    private let detail = FullPhotoLoad()
+    var onResolution: ((PhotoResolution) -> Void)?
     private var drag: (start: CGPoint, focus: CGPoint, moved: Bool)?
     let judging: JudgingOverlay
     private var magnifier: Tracker?
@@ -71,11 +85,16 @@ final class ComparePhotoView: NSView {
     /// while it shows none.
     var onLens: ((ComparePhotoView, CGPoint?) -> Void)?
 
-    init(model: EditorModel, images: GridThumbnails) {
+    init(model: EditorModel, images: GridThumbnails, inSurvey: Bool = false) {
+        self.inSurvey = inSurvey
         self.model = model
         self.images = images
         judging = JudgingOverlay(model: model, view: .compare)
         super.init(frame: CGRect(x: 0, y: 0, width: 400, height: 300))
+        detail.onChange = { [weak self] state in
+            self?.onResolution?(state)
+            self?.updateOverlays()
+        }
         wantsLayer = true
         layerContentsRedrawPolicy = .never
         layer?.masksToBounds = true
@@ -105,11 +124,16 @@ final class ComparePhotoView: NSView {
         judging.stop()
         magnifier?.cancel()
         magnifier = nil
+        detail.cancelPending()
         guard window != nil else { return }
         judging.start()
         magnifier = Tracker { [weak self] in
-            guard let self, model.libraryJudging.magnification != nil, model.module == .library,
-                  model.libraryView == .compare else { return }
+            guard let self else { return }
+            guard model.module == .library, model.libraryView == (inSurvey ? .survey : .compare),
+                  usesLens || zoom != .fit else {
+                detail.cancelPending()
+                return
+            }
             loadFullPhoto()
         }
     }
@@ -194,7 +218,6 @@ final class ComparePhotoView: NSView {
         guard photo != address else { return }
         cancelLoads()
         address = photo
-        showsFullPhoto = false
         pixelSize = nil
         guard let photo, let item = model.comparedItem(photo) else {
             setAccessibilityLabel(nil)
@@ -222,7 +245,7 @@ final class ComparePhotoView: NSView {
             }
         }
         requestImage()
-        if zoom == .actual || model.libraryJudging.magnification != nil {
+        if zoom != .fit || usesLens {
             loadFullPhoto()
         }
     }
@@ -232,8 +255,20 @@ final class ComparePhotoView: NSView {
         guard zoom != self.zoom || focus != self.focus else { return }
         self.zoom = zoom
         self.focus = focus
-        if zoom == .actual {
+        if zoom != .fit {
             loadFullPhoto()
+        } else if !usesLens {
+            detail.cancelPending()
+            // A survey may contain 64 photos. Release the last 1:1 image as
+            // focus moves, retaining only the active photo at full resolution.
+            if inSurvey, showsFullPhoto {
+                detail.reset()
+                pixelSize = nil
+                if let address, let item = model.comparedItem(address),
+                   let cached = images.cached(item, edge: wantedEdge) {
+                    setImage(cached, edge: wantedEdge, edit: images.edit(for: item))
+                }
+            }
         }
         layoutPhoto()
         requestImage()
@@ -241,10 +276,20 @@ final class ComparePhotoView: NSView {
 
     /// The photo's edit has been rendered, or its badges' mark may have changed: its image is asked for again.
     func refresh() {
-        if showsFullPhoto {
+        guard let address, let item = model.comparedItem(address) else { return }
+        if showsFullPhoto, shownEdit == images.edit(for: item) {
             updateOverlays()
-        } else {
-            requestImage()
+            return
+        }
+        if showsFullPhoto, shownEdit != nil {
+            pixelSize = nil
+        }
+        detail.reset()
+        cancelRequest()
+        requestImage()
+        if model.module == .library, model.libraryView == (inSurvey ? .survey : .compare),
+           zoom != .fit || usesLens {
+            loadFullPhoto()
         }
     }
 
@@ -272,35 +317,16 @@ final class ComparePhotoView: NSView {
         request = (id, edge)
     }
 
-    /// The photo itself, for 1:1: decoded off the main thread at its full size and drawn in the window's colour
-    /// space, so the commit that shows it copies it rather than converting it.
     private func loadFullPhoto() {
-        guard loading == nil, !showsFullPhoto, let photo = address, let item = model.comparedItem(photo), item.isLocal
-        else { return }
-        let url = photo.url
-        let (engine, scheduler, space) = (model.engine, model.library.scheduler, window?.colorSpace?.cgColorSpace)
-        let edge = pixelSize.map { Int(max($0.width, $0.height)) } ?? 1 << 14
-        let originals = model.library.needsDownload(url) ? model.originals : nil
-        loading = Task { [weak self] in
-            // Compare's and Survey's 1:1 of a photo kept in Apple Photos downloads its original first (LIB-60).
-            if let originals, await (try? originals.local(url, priority: .open)) == nil {
-                if self?.address == photo {
-                    self?.loading = nil
-                }
-                return
-            }
-            let full = try? await scheduler.run(.onScreen) {
-                engine.decodeThumbnail(for: url, maxPixelSize: edge).flatMap { GridThumbnails.drawn($0, in: space) }
-            }
-            guard let self, address == photo, !Task.isCancelled else { return }
-            loading = nil
-            guard let full = full ?? nil else { return }
-            if pixelSize == nil || CGFloat(full.width) >= (pixelSize?.width ?? 0) {
-                pixelSize = CGSize(width: full.width, height: full.height)
-            }
+        guard let address, let item = model.comparedItem(address) else { return }
+        detail.start(item, model: model, size: pixelSize, space: window?.colorSpace?.cgColorSpace) { [weak self] full in
+            guard let self else { return }
             cancelRequest()
-            showsFullPhoto = true
-            setImage(full, edge: .max, edit: nil)
+            pixelSize = CGSize(width: full.image.width, height: full.image.height)
+            setImage(full.image, edge: .max, edit: full.edit)
+            if case .relative = zoom, isActive {
+                onZoom?(self, zoom.resolved(at: fitScale), focus)
+            }
         }
     }
 
@@ -315,8 +341,7 @@ final class ComparePhotoView: NSView {
         cancelRequest()
         thumbnailRequest.map(model.thumbnailLoader.cancel)
         thumbnailRequest = nil
-        loading?.cancel()
-        loading = nil
+        detail.reset()
     }
 
     private func setImage(_ image: CGImage?, edge: Int, edit: EditDigest?) {
@@ -379,9 +404,9 @@ final class ComparePhotoView: NSView {
     private func layoutPhoto() {
         let size = LibraryLoupeView.laidOut(pixelSize, image: image)
         let frame: CGRect
-        if let size, size.width > 0, size.height > 0, zoom == .actual {
-            let scale = window?.backingScaleFactor ?? 2
-            let shown = CGSize(width: size.width / scale, height: size.height / scale)
+        if let size, size.width > 0, size.height > 0, let pixelScale = zoom.pixelScale(at: fitScale) {
+            let scale = pixelScale / (window?.backingScaleFactor ?? 2)
+            let shown = CGSize(width: size.width * scale, height: size.height * scale)
             frame = CGRect(
                 x: LibraryLoupeView.placed(shown.width, in: bounds.width, focus: focus.x),
                 y: LibraryLoupeView.placed(shown.height, in: bounds.height, focus: focus.y), width: shown.width,
@@ -424,13 +449,61 @@ final class ComparePhotoView: NSView {
         }
         CATransaction.commit()
         let states = [
+            detail.state.message,
             isActive ? String(localized: "active") : nil,
             marked ? String(localized: "Unedited preview") : nil,
         ].compactMap(\.self)
         setAccessibilityValue((states + judging.spoken).joined(separator: ", "))
     }
 
-    // MARK: - Mouse
+    // MARK: - Trackpad and mouse
+
+    var fitScale: CGFloat? {
+        guard let size = LibraryLoupeView.laidOut(pixelSize, image: image), size.width > 0 else { return nil }
+        return fitted.width / size.width * (window?.backingScaleFactor ?? 2)
+    }
+
+    override func magnify(with event: NSEvent) {
+        magnify(by: 1 + event.magnification, at: convert(event.locationInWindow, from: nil))
+    }
+
+    func magnify(by factor: CGFloat, at point: CGPoint) {
+        guard address != nil, let pixels = LibraryLoupeView.laidOut(pixelSize, image: image),
+              let next = LoupeGesture.zoom(
+                  frame: photo.frame,
+                  bounds: bounds,
+                  fitArea: bounds,
+                  pixels: pixels,
+                  backing: window?.backingScaleFactor ?? 2,
+                  factor: factor,
+                  at: point, knownSize: pixelSize != nil,
+              )
+        else { return }
+        onZoom?(self, next.zoom, next.focus)
+    }
+
+    override func smartMagnify(with event: NSEvent) {
+        guard address != nil, photo.frame.width > 0, photo.frame.height > 0 else { return }
+        let point = convert(event.locationInWindow, from: nil)
+        let x = (point.x - photo.frame.minX) / photo.frame.width
+        let y = (point.y - photo.frame.minY) / photo.frame.height
+        let center = CGPoint(x: 0.5, y: 0.5)
+        onZoom?(
+            self,
+            zoom == .fit ? .actual : .fit,
+            zoom == .fit && photo.frame.contains(point) ? CGPoint(x: x, y: y) : center,
+        )
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard event.hasPreciseScrollingDeltas, zoom != .fit else { return super.scrollWheel(with: event) }
+        pan(by: CGPoint(x: event.scrollingDeltaX, y: event.scrollingDeltaY))
+    }
+
+    func pan(by delta: CGPoint) {
+        guard zoom != .fit, let focus = LoupeGesture.pan(frame: photo.frame, bounds: bounds, by: delta) else { return }
+        onZoom?(self, zoom, focus)
+    }
 
     override func mouseDown(with event: NSEvent) {
         onPress?(self)
@@ -440,7 +513,7 @@ final class ComparePhotoView: NSView {
     override func mouseDragged(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         defer { pointerMoved(to: point) }
-        guard var drag, zoom == .actual else { return }
+        guard var drag, zoom != .fit else { return }
         let moved = CGPoint(x: point.x - drag.start.x, y: point.y - drag.start.y)
         if !drag.moved, hypot(moved.x, moved.y) < 3 {
             return

@@ -123,6 +123,87 @@ struct LibraryLoupeTests {
         #expect(model.perform(.toggleZoom) && model.libraryViews.loupeZoom == .actual, "Develop's Z zooms its canvas")
     }
 
+    @Test func `pinch continues below fit after keyboard zoom out`() {
+        let view = CGRect(x: 0, y: 0, width: 800, height: 600)
+        let pixels = CGSize(width: 3200, height: 2400)
+        func shrink(_ width: CGFloat, factor: CGFloat) -> LoupeZoom? {
+            let frame = view.insetBy(dx: (800 - width) / 2, dy: (600 - width * 0.75) / 2)
+            return LoupeGesture.zoom(
+                frame: frame, bounds: view, fitArea: view, pixels: pixels, backing: 2,
+                factor: factor, at: CGPoint(x: 400, y: 300), knownSize: true,
+            )?.zoom
+        }
+        #expect(shrink(400, factor: 0.75) == .scale(0.1875))
+        #expect(shrink(400, factor: 0.2) == .scale(0.125))
+        #expect(shrink(200, factor: 0.9) == nil)
+        #expect(shrink(900, factor: 0.8) == .fit)
+    }
+
+    @Test func `pan uses the viewport origin and ignores invalid scroll events`() {
+        let view = CGRect(x: 60, y: 40, width: 400, height: 300)
+        let frame = view.insetBy(dx: -200, dy: -150)
+        let result = LoupeGesture.pan(frame: frame, bounds: view, by: CGPoint(x: 80, y: -60))
+        #expect(result == CGPoint(x: 0.4, y: 0.6))
+        #expect(LoupeGesture.pan(frame: frame, bounds: view, by: CGPoint(x: CGFloat.nan, y: 0)) == nil)
+    }
+
+    @Test func `pinch and pan`() async throws {
+        let fixture = ModuleFixture()
+        defer { fixture.cleanUp() }
+        fixture.engine.decodedThumbnail = { _, size in Self.photo(size) }
+        try await fixture.open(count: 1)
+        let modules = fixture.showModules()
+        let loupe = modules.content.library.loupe
+        let model = fixture.model
+        model.showLibrary(.loupe)
+        try await fixture.eventually { loupe.showsPreview }
+        loupe.layoutSubtreeIfNeeded()
+        let fit = loupe.photoFrame
+        let point = CGPoint(x: fit.midX + 52, y: fit.midY - 36)
+        func anchor(_ rect: CGRect) -> CGPoint {
+            CGPoint(x: (point.x - rect.minX) / rect.width, y: (point.y - rect.minY) / rect.height)
+        }
+        loupe.magnify(by: 1.001, at: point)
+        #expect(abs(loupe.photoFrame.midY - fit.midY) < 0.01)
+        loupe.magnify(by: 2 / 1.001, at: point)
+        try await fixture.eventually { loupe.showsFullPhoto }
+        let enlarged = loupe.photoFrame
+        #expect(abs(enlarged.width - fit.width * 2) < 0.01)
+        #expect(abs(anchor(enlarged).x - anchor(fit).x) < 0.0001)
+        #expect(abs(anchor(enlarged).y - anchor(fit).y) < 0.0001)
+        let toolbar = modules.content.library.toolbar
+        let percent = try #require(toolbar.subviews
+            .first { $0.accessibilityIdentifier() == "library.toolbar.zoomPercent" } as? NSTextField)
+        try await fixture.eventually { !percent.isHidden }
+        #expect(percent.stringValue == model.libraryViews.loupeZoom.title)
+        loupe.pan(by: CGPoint(x: 20, y: -30))
+        #expect(abs(loupe.photoFrame.minX - enlarged.minX - 20) < 0.01)
+        #expect(abs(loupe.photoFrame.minY - enlarged.minY + 30) < 0.01)
+        loupe.pan(by: CGPoint(x: 100_000, y: 100_000))
+        #expect(abs(loupe.photoFrame.minX) < 0.01 && abs(loupe.photoFrame.minY) < 0.01)
+        loupe.pan(by: CGPoint(x: -2, y: -3))
+        #expect(abs(loupe.photoFrame.minX + 2) < 0.01 && abs(loupe.photoFrame.minY + 3) < 0.01)
+        loupe.magnify(by: 0.1, at: point)
+        #expect(model.libraryViews.loupeZoom == .fit && loupe.photoFrame == fit)
+        loupe.magnify(by: 1.6, at: point)
+        #expect(model.perform(.toggleZoom) && model.libraryViews.loupeZoom == .fit)
+        try await fixture.settle()
+        #expect(percent.isHidden)
+
+        // Only the location is read by the smart magnification responder.
+        let tap = try #require(NSEvent.mouseEvent(
+            with: .leftMouseUp, location: loupe.convert(point, to: nil), modifierFlags: [], timestamp: 0,
+            windowNumber: loupe.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 0,
+        ))
+        loupe.smartMagnify(with: tap)
+        #expect(model.libraryViews.loupeZoom == .actual)
+        let actualWidth = loupe.photoFrame.width
+        loupe.magnify(by: 0.9, at: point)
+        #expect(loupe.photoFrame.width <= actualWidth)
+        loupe.smartMagnify(with: tap)
+        #expect(model.libraryViews.loupeZoom == .fit)
+    }
+
     @Test func `a photo read from its header has its size upright, turned by its EXIF orientation`() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "loupe-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

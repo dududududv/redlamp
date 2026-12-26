@@ -206,10 +206,41 @@ struct RawDiagnosticsTests {
         #expect(served.count == files.count)
     }
 
+    /// Include a calibrated RGB preview even when the installed cameras all use
+    /// named spaces. The temporary copy preserves every NEF strip offset.
+    static func calibratedPreview(in folder: URL) throws -> URL {
+        let source = try #require(samples.first { $0.lastPathComponent == "DSC_0750.NEF" })
+        var data = try Data(contentsOf: source)
+        let (preview, _) = try #require(Thumbnails.smallestPreview(in: data, atLeast: 3000))
+        let space = try #require(CGColorSpace(
+            calibratedRGBWhitePoint: [0.9505, 1, 1.089], blackPoint: [0, 0, 0], gamma: [2.2, 2.2, 2.2],
+            matrix: [0.4124, 0.2126, 0.0193, 0.3576, 0.7152, 0.1192, 0.1805, 0.0722, 0.9505],
+        ))
+        // Stay larger than this camera's other 1620 px preview, or LibRaw
+        // will correctly put that one first when reading the modified file.
+        let context = try #require(CGContext(
+            data: nil, width: 2048, height: 1536, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue,
+        ))
+        context.setFillColor(red: 0.25, green: 0.7, blue: 0.4, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 1280, height: 1536))
+        let bytes = NSMutableData()
+        let destination = try #require(CGImageDestinationCreateWithData(bytes, "public.jpeg" as CFString, 1, nil))
+        try CGImageDestinationAddImage(destination, #require(context.makeImage()), nil)
+        try #require(CGImageDestinationFinalize(destination))
+        try #require(bytes.length <= preview.length)
+        data.replaceSubrange(preview.offset ..< (preview.offset + bytes.length), with: bytes as Data)
+        let url = folder.appending(path: "calibrated.NEF")
+        try data.write(to: url)
+        return url
+    }
+
     @Test(.enabled(if: samples.count > 1))
     func `the decode service's camera previews are the app's, pixel for pixel`() throws {
-        let (files, _, damaged, cleanup) = try Self.parityFiles()
+        let (samples, _, damaged, cleanup) = try Self.parityFiles()
         defer { cleanup() }
+        let calibrated = try Self.calibratedPreview(in: damaged.deletingLastPathComponent())
+        let files = samples + [calibrated]
         let size = 1024
         let local = files.map { Thumbnails.cameraPreview(of: $0, maxPixelSize: size) }
         #expect(local.compactMap(\.self).count >= files.count - 5)
@@ -219,7 +250,9 @@ struct RawDiagnosticsTests {
         let service = DecodeServiceClient(endpoint: listener.listener.endpoint)
         let served = service.cameraPreviews(of: files, maxLongEdge: size)
         #expect(served.count == files.count)
-        #expect(local.contains { $0 != nil && $0?.colorSpace?.name == nil })
+        let preview = try #require(local[files.count - 1])
+        #expect(preview.width == 1024 && preview.height == 768)
+        #expect(preview.colorSpace?.name == nil, "Profile: \(String(describing: preview.colorSpace?.name))")
         for (url, (served, local)) in zip(files, zip(served, local)) {
             let unnamed = local.map { $0.colorSpace?.name == nil } ?? false
             let (theirs, ours) = (Self.drawn(served), Self.drawn(unnamed ? local.flatMap(Self.inDisplayP3) : local))

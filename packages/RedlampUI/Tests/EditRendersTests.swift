@@ -833,3 +833,179 @@ extension EditRendersTests {
         #expect(fixture.engine.opened.withLock { $0.last } == fixture.photo(names[20]))
     }
 }
+
+/// The 1:1 indicator is a promise about the pixels, including the edit and version.
+@MainActor
+struct LibraryResolutionTests {
+    @Test func `zoom keeps current render through fit and edit changes`() async throws {
+        let fixture = EditRenderFixture()
+        defer { fixture.cleanUp() }
+        fixture.editor.decodedThumbnail = { _, _ in ModuleFixture.image(1200) }
+        try fixture.photos(["IMG_1.JPG"])
+        try fixture.edit("IMG_1.JPG", exposure: 1)
+        try await fixture.open()
+        let model = try #require(fixture.model)
+        model.showLibrary(.loupe)
+        let loupe = LibraryLoupeView(model: model)
+        fixture.show(loupe)
+        let brighter = try EditRenderFixture.digest(exposure: 1)
+        let darker = try EditRenderFixture.digest(exposure: -1)
+        try await fixture.eventually { loupe.shownEdit == brighter }
+        try #require(EditRenderFixture.isRender(loupe.image, exposure: 1))
+        model.setLoupeZoom(.actual)
+        try await fixture.eventually { loupe.showsFullPhoto }
+        #expect(loupe.shownEdit == brighter && !loupe.showsUneditedPreview)
+        #expect(EditRenderFixture.isRender(loupe.image, exposure: 1))
+        #expect(loupe.image?.width == 3000)
+        #expect(fixture.engine.rendered.withLock { $0.last?.maxLongEdge == nil })
+        try fixture.edit("IMG_1.JPG", exposure: -1, telling: true)
+        try await fixture.eventually { loupe.showsFullPhoto && loupe.shownEdit == darker }
+        #expect(loupe.showsFullPhoto && loupe.image?.width == 3000)
+        #expect(EditRenderFixture.isRender(loupe.image, exposure: -1))
+        model.setLoupeZoom(.fit)
+        try await fixture.eventually { model.libraryViews.loupeZoom == .fit }
+        #expect(model.libraryViews.loupeZoom == .fit)
+        #expect(loupe.shownEdit == darker && !loupe.showsUneditedPreview)
+        #expect(EditRenderFixture.isRender(loupe.image, exposure: -1))
+    }
+
+    @Test func `failure shows preview and allows retry`() async throws {
+        let fixture = ModuleFixture()
+        defer { fixture.cleanUp() }
+        let attempts = ModuleFixture.Counter()
+        fixture.engine.decodedThumbnail = { _, edge in
+            if edge > 2048 {
+                attempts.increment()
+                return attempts.value == 1 ? nil : ModuleFixture.image(2400)
+            }
+            return ModuleFixture.image(640)
+        }
+        try await fixture.open(count: 1)
+        let modules = fixture.showModules()
+        let loupe = modules.content.library.loupe
+        let model = fixture.model
+        model.showLibrary(.loupe)
+        try await fixture.eventually { loupe.showsPreview }
+        let actual = try #require(modules.content.library.toolbar.subviews.first {
+            $0.accessibilityIdentifier() == "library.toolbar.actual"
+        } as? ToolbarButton)
+        model.setLoupeZoom(.actual)
+        try await fixture.eventually { model.libraryViews.loupeResolution == .failed }
+        try await fixture.settle()
+        #expect(!actual.isOn && model.libraryViews.loupeZoom == .fit)
+        #expect(!loupe.showsFullPhoto && loupe.showsPreview && loupe.image != nil)
+        #expect(loupe.accessibilityValue() as? String == PhotoResolution.failed.message)
+        let status = try #require(modules.content.library.toolbar.subviews.first {
+            $0.accessibilityIdentifier() == "library.toolbar.zoomPercent"
+        } as? NSTextField)
+        #expect(!status.isHidden && status.stringValue == PhotoResolution.failed.message)
+        #expect(attempts.value == 1)
+        #expect(actual.accessibilityPerformPress())
+        try await fixture.eventually { loupe.showsFullPhoto && actual.isOn }
+        #expect(loupe.showsFullPhoto && actual.isOn && status.isHidden)
+        #expect(loupe.image?.width == 2400)
+        #expect(attempts.value == 2)
+    }
+
+    @Test func `linked compare does not claim one to one when one original fails`() async throws {
+        let fixture = ModuleFixture()
+        defer { fixture.cleanUp() }
+        try await fixture.open(count: 2)
+        let missing = fixture.photos[1]
+        fixture.engine.decodedThumbnail = { url, edge in
+            if url == missing, edge > 2048 {
+                return nil
+            }
+            return ModuleFixture.image(1200)
+        }
+        let modules = fixture.showModules()
+        let model = fixture.model
+        model.showModule(.library)
+        try await fixture.settle()
+        model.perform(.compareView)
+        try await fixture.settle()
+        model.setLoupeZoom(.actual)
+        try await fixture.eventually { model.libraryViews.compareResolution.values.contains(.failed) }
+        try await fixture.settle()
+        #expect(model.libraryViews.compareResolution.values.contains(.failed))
+        let actual = try #require(modules.content.library.toolbar.subviews.first {
+            $0.accessibilityIdentifier() == "library.toolbar.actual"
+        } as? ToolbarButton)
+        #expect(!actual.isOn && model.libraryViews.loupeZoom == .fit)
+    }
+
+    @Test func `header and indexed caption match camera wall time`() throws {
+        let fixture = EditRenderFixture()
+        defer { fixture.cleanUp() }
+        try fixture.photos(["IMG_1.JPG"])
+        let url = fixture.photo("IMG_1.JPG")
+        let destination = try #require(CGImageDestinationCreateWithURL(
+            url as CFURL,
+            UTType.jpeg.identifier as CFString,
+            1,
+            nil,
+        ))
+        let exif = [kCGImagePropertyExifDateTimeOriginal: "2025:03:22 15:34:21"]
+        try CGImageDestinationAddImage(
+            destination,
+            #require(ModuleFixture.image(96)),
+            [kCGImagePropertyExifDictionary: exif] as CFDictionary,
+        )
+        try #require(CGImageDestinationFinalize(destination))
+        let header = try #require(PhotoDetails(reading: url))
+        let instant = try #require(ISO8601DateFormatter().date(from: "2025-03-22T15:34:21Z"))
+        var indexed = PhotoDetails()
+        indexed.captured = instant
+        #expect(header.captured == instant)
+        #expect(header.date == indexed.date)
+        #expect(indexed.date == instant.formatted(Date.FormatStyle(
+            date: .abbreviated,
+            time: .shortened,
+            timeZone: .gmt,
+        )))
+        #expect(CaptureTimeChange.describe(time: instant) == "2025-03-22 15:34:21")
+    }
+
+    @Test func `switching photos cancels an old full render`() async throws {
+        let fixture = EditRenderFixture()
+        defer {
+            fixture.engine.gate.release()
+            fixture.cleanUp()
+        }
+        try fixture.photos(["IMG_1.JPG", "IMG_2.JPG"])
+        try fixture.edit("IMG_1.JPG", exposure: 1)
+        try fixture.edit("IMG_2.JPG", exposure: -1)
+        try await fixture.open()
+        let model = try #require(fixture.model)
+        model.click(fixture.photo("IMG_1.JPG"))
+        model.showLibrary(.loupe)
+        let loupe = LibraryLoupeView(model: model)
+        fixture.show(loupe)
+        try await fixture.eventually { fixture.renders.statistics.rendered == 2 && loupe.shownEdit != nil }
+        try #require(fixture.renders.statistics.rendered == 2)
+        fixture.engine.gate.hold()
+        model.setLoupeZoom(.actual)
+        try await fixture.eventually { fixture.engine.gate.arrived == 1 }
+        try #require(fixture.engine.gate.arrived == 1)
+        #expect(model.libraryViews.loupeResolution == .loading)
+        #expect(EditRenderFixture.isRender(loupe.image, exposure: 1))
+        model.click(fixture.photo("IMG_2.JPG"))
+        try await fixture.eventually { fixture.engine.gate.arrived == 2 }
+        fixture.engine.gate.release()
+        try await fixture.eventually { loupe.showsFullPhoto && fixture.engine.cancelled.withLock { $0 } > 0 }
+        #expect(fixture.engine.cancelled.withLock { $0 } > 0)
+        #expect(loupe.showsFullPhoto && EditRenderFixture.isRender(loupe.image, exposure: -1))
+    }
+
+    @Test func `thumbnail cannot stand in for original`() async throws {
+        let fixture = EditRenderFixture()
+        defer { fixture.cleanUp() }
+        try fixture.photos(["IMG_1.JPG"])
+        fixture.editor.decodedThumbnail = { _, _ in ModuleFixture.image(32) }
+        try await fixture.open()
+        let model = try #require(fixture.model)
+        let item = try #require(fixture.item("IMG_1.JPG"))
+        let result = await model.fullPhoto(for: item, expectedSize: nil, space: nil)
+        #expect(result == nil)
+    }
+}

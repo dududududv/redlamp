@@ -570,7 +570,9 @@ public extension EditorModel {
             case .undo: await takeBack(step, sequence: sequence)
             case .redo: await write(step, sequence: sequence, redoing: true)
             }
-            library.service?.photosChanged(cullingQueue.finished(sequence))
+            // Loose folders have no index service. Finish their writes too.
+            let changed = cullingQueue.finished(sequence)
+            library.service?.photosChanged(changed)
             cullingOverlay.finished(sequence)
             if step.field == .label {
                 refreshCustomLabels()

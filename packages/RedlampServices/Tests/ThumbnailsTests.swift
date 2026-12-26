@@ -6,6 +6,24 @@ import Testing
 
 /// Raw thumbnails from the smallest embedded preview that fits, against ImageIO's.
 struct ThumbnailsTests {
+    @Test func `jpeg preview uses main image`() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).JPG")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let context = try #require(CGContext(
+            data: nil, width: 1200, height: 800, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue,
+        ))
+        let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, "public.jpeg" as CFString, 1, nil))
+        try CGImageDestinationAddImage(destination, #require(context.makeImage()), [
+            kCGImageDestinationEmbedThumbnail: true, kCGImagePropertyOrientation: 6,
+        ] as CFDictionary)
+        try #require(CGImageDestinationFinalize(destination))
+        for edge in [600, 1200] {
+            let image = try #require(Thumbnails.thumbnail(for: url, maxPixelSize: edge))
+            #expect(image.height == edge && image.width == edge * 2 / 3)
+        }
+    }
+
     private static let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appending(path: "tests/fixtures/raw")

@@ -70,6 +70,19 @@ final class LibraryModuleView: NSView {
         incident = LibraryIncidentBanner.view(model: model, theme: theme)
         super.init(frame: CGRect(x: 0, y: 0, width: 1600, height: 1000))
         wantsLayer = true
+        model.libraryViews.activeFitScale = { [weak self] in
+            guard let self else { return nil }
+            switch self.model.libraryView {
+            case .grid: return nil
+            case .loupe: return loupe.pixelSize == nil ? nil : loupe.fitScale
+            case .compare:
+                let photo = compare.halves[self.model.libraryCompare.activeSide]?.photo
+                return photo?.pixelSize == nil ? nil : photo?.fitScale
+            case .survey:
+                let photo = survey.cells.first(where: { $0.photo.isActive })?.photo
+                return photo?.pixelSize == nil ? nil : photo?.fitScale
+            }
+        }
         layer?.backgroundColor = LibraryLook.background
         let stage = safeAreaLayoutGuide
         let inset = PanelMetrics.inset

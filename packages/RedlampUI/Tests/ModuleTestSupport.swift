@@ -3,6 +3,7 @@ import CoreGraphics
 import Foundation
 import RedlampDocument
 import Synchronization
+import Testing
 @testable import RedlampUI
 
 /// A folder of photos open in an editor, with the window's module views around it, for the module and grid
@@ -100,9 +101,10 @@ final class ModuleFixture {
         return modules
     }
 
-    func eventually(_ condition: () -> Bool) async throws {
+    func eventually(sourceLocation: SourceLocation = #_sourceLocation, _ condition: () -> Bool) async throws {
         let deadline = ContinuousClock.now + .seconds(30)
-        while !condition(), ContinuousClock.now < deadline {
+        while !condition() {
+            try #require(ContinuousClock.now < deadline, "Module condition timed out", sourceLocation: sourceLocation)
             try await Task.sleep(for: .milliseconds(5))
         }
     }
