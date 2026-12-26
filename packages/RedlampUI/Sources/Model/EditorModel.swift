@@ -2140,10 +2140,11 @@ public final class EditorModel {
 
     public func autoTone() {
         guard let visit = currentVisit else { return }
+        let input = recipe
         Task {
-            let values = await engine.autoTone(for: recipe)
-            guard currentVisit == visit, !values.isEmpty else { return }
-            var next = recipe
+            let values = await engine.autoTone(for: input)
+            guard currentVisit == visit, recipe == input, !values.isEmpty else { return }
+            var next = input
             for (parameter, value) in values {
                 next[parameter] = value
             }

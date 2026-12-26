@@ -792,9 +792,20 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
     }
 
     public func autoTone(for recipe: EditRecipe) async -> [ParameterID: Double] {
-        guard let current = session.withLock({ $0 }), let photo = try? revisions.session(for: recipe, base: current)
-        else { return [:] }
-        return ImageAnalysis.autoTone(session: photo, recipe: recipe.rendered)
+        guard let current = currentSession() else { return [:] }
+        if current.isRaw {
+            guard let photo = try? revisions.session(for: recipe, base: current) else { return [:] }
+            return ImageAnalysis.autoTone(session: photo, recipe: recipe.rendered)
+        }
+
+        // A JPEG already has a tone curve. Measure the actual crop, look and edits, excluding
+        // decorative borders. Neutralising only Exposure makes repeated Auto clicks idempotent.
+        var meter = recipe.withoutBorder()
+        meter[.exposure] = 0
+        var request = StillRequest(recipe: meter, maxLongEdge: 512, colorSpace: .displayP3)
+        request.source = current.info.url
+        guard let preview = try? await renderStill(request), currentSession() === current else { return [:] }
+        return ImageAnalysis.autoTone(preview: preview, recipe: meter)
     }
 
     public func detectLines() async -> [DetectedLine] {

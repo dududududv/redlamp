@@ -129,6 +129,8 @@ Each render, `rl_develop` (`Develop.metal`) multiplies balanced camera RGB by `I
 
 Temperature and Tint give the white's chromaticity by Robertson's method (`ColorTemperature`), Tint being a distance from the Planckian locus; the camera's matrix turns that white into a camera neutral, whose inverse gives the gains (`CameraColorModel.multipliers(for:)`). Low temperatures with a strong positive tint reach past x + y = 1, where Z would be negative and no light lies, so such a white is scaled back onto that line, keeping x : y.
 
+**Auto tone.** When requested, Auto measures the linear analysis image with the current white balance and exposure anchor. With a crop or geometric correction it maps a grid of points in the visible frame back to the sensor through the render's geometry and EXIF orientation. Empty corners are excluded. If the frame has no measurable signal the edit stays as it was. This only sets sliders on request, so reopening an edit does not re-meter it.
+
 ## 10. Lens corrections
 
 `LensCorrection` (`packages/RedlampEngineAPI/Sources/LensCorrection.swift`) holds one radial model from any source: the file's own (DNG OpcodeList3, Sony, Fujifilm, Panasonic, OM System) or a user's LCP profile. Each has the first process version that applies it (`LensCorrection.process`: its source's, 5 for DNG, Sony and LCP profiles, 6 for Fujifilm, 16 for Panasonic and OM System, or 17 for a lens profile only process 17 matches, `profileProcess`), enforced in `Geometry`: edits made before a source was supported keep rendering without it. Distortion and lateral chromatic aberration are applied as warps of source coordinates in the develop kernel (`outputToImage` in `Develop.metal`), red and blue each read from where the lens put them.

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import RedlampColor
 import RedlampEngineAPI
@@ -41,7 +42,56 @@ enum ImageAnalysis {
         return model.whiteBalance(forCameraNeutral: SIMD3<Double>(average))
     }
 
-    /// Lightroom-style "Auto" for the Basic panel: exposure from the log-average luminance, held
+    /// Meter the engine's 8-bit Display P3 preview. Keep separate histograms for perceived
+    /// brightness and the strongest channel so saturated colours also limit the exposure.
+    static func autoTone(preview: CGImage, recipe: EditRecipe) -> [ParameterID: Double] {
+        guard preview.bitsPerComponent == 8, preview.bitsPerPixel == 32,
+              let data = preview.dataProvider?.data as Data?
+        else { return [:] }
+        var brightness = [Int](repeating: 0, count: 256)
+        var peaks = brightness
+        data.withUnsafeBytes { raw in
+            let bytes = raw.bindMemory(to: UInt8.self)
+            for y in 0 ..< preview.height {
+                for x in 0 ..< preview.width {
+                    let offset = y * preview.bytesPerRow + x * 4
+                    let r = Int(bytes[offset]), g = Int(bytes[offset + 1]), b = Int(bytes[offset + 2])
+                    brightness[(229 * r + 692 * g + 79 * b + 500) / 1000] += 1
+                    peaks[max(r, g, b)] += 1
+                }
+            }
+        }
+        let count = preview.width * preview.height
+        func percentile(_ bins: [Int], _ fraction: Double) -> Double {
+            var rank = Int(Double(count - 1) * fraction)
+            for (level, frequency) in bins.enumerated() {
+                if rank < frequency {
+                    return Double(level) / 255
+                }
+                rank -= frequency
+            }
+            return 1
+        }
+
+        let median = percentile(brightness, 0.5)
+        let peak = percentile(peaks, 0.998)
+        guard peak > 0, percentile(brightness, 0.02) < 1 else { return [:] }
+        // Move partway towards middle grey. Reserve headroom for subpixel detail lost in
+        // the preview, ignoring isolated glints. Never darken a low-key scene for a glint.
+        let target = 0.5 * log2(0.18 / max(SRGB.decode(median), 0.001))
+        let headroom = max(0, log2(SRGB.decode(0.96) / SRGB.decode(peak)))
+        let exposure = min(max(target, -0.5), headroom, 1.25)
+        var result: [ParameterID: Double] = [.exposure: ParameterID.exposure.spec.quantize(exposure)]
+        // A backlit JPEG may have no room for global gain. Open only the lower tones,
+        // and leave an existing shadow adjustment (including converted XMP) alone.
+        if headroom == 0, median < 0.35, recipe[.shadows] == 0 {
+            let lift = min(18, (0.35 - median) * 80)
+            result[.shadows] = ParameterID.shadows.spec.quantize(lift)
+        }
+        return result
+    }
+
+    /// RAW Auto: exposure from the log-average luminance, held
     /// back where Highlights couldn't keep the brightest tones from clipping, and
     /// highlights/shadows/whites/blacks from the tails of the distribution.
     static func autoTone(session: ImageSession, recipe: EditRecipe) -> [ParameterID: Double] {
@@ -54,12 +104,48 @@ enum ImageAnalysis {
         var peaks: [Float] = []
         luminances.reserveCapacity(session.analysis.pixels.count)
         peaks.reserveCapacity(session.analysis.pixels.count)
-        for pixel in session.analysis.pixels {
+        let map = GeometryMap(
+            recipe: recipe,
+            imageSize: session.orientedSize,
+            lens: session.lensCorrection(for: recipe),
+        )
+        meter(session.analysis, orientation: session.orientation, geometry: map) { pixel in
             let scene = simd_max(matrix * (pixel * ratio), .zero) * gain
-            luminances.append(max(simd_dot(scene, luma), 1e-5))
+            let brightness = simd_dot(scene, luma)
+            guard brightness.isFinite, scene.max().isFinite else { return }
+            luminances.append(max(brightness, 1e-5))
             peaks.append(scene.max())
         }
         return autoTone(luminances: luminances, peaks: peaks)
+    }
+
+    /// Meter the same frame as Develop. Sample output pixel centres back through
+    /// the crop, lens and perspective map, then undo EXIF orientation. Empty
+    /// corners after straightening are not black pixels in the scene.
+    static func meter(
+        _ image: AnalysisImage, orientation: Int, geometry: GeometryMap, sample: (SIMD3<Float>) -> Void,
+    ) {
+        guard image.width > 0, image.height > 0 else { return }
+        if geometry.isIdentity {
+            for pixel in image.pixels {
+                sample(pixel)
+            }
+            return
+        }
+        let size = geometry.outputSize
+        let step = max(1, Double(max(size.width, size.height)) / 256)
+        let columns = max(1, Int((Double(size.width) / step).rounded()))
+        let rows = max(1, Int((Double(size.height) / step).rounded()))
+        for row in 0 ..< rows {
+            let v = (Double(row) + 0.5) / Double(rows)
+            for column in 0 ..< columns {
+                let u = (Double(column) + 0.5) / Double(columns)
+                guard let point = geometry.imagePoint(SIMD2(u, v)),
+                      (0 ... 1).contains(point.x), (0 ... 1).contains(point.y) else { continue }
+                let source = sourceCoordinate(point, orientation: orientation)
+                sample(image.pixel(x: Int(source.x * Double(image.width)), y: Int(source.y * Double(image.height))))
+            }
+        }
     }
 
     /// Auto's values for a photo whose pixels have these luminances and brightest channels, in
@@ -81,6 +167,8 @@ enum ImageAnalysis {
         let held = 1.0
         let reach = 1.0
         let brightest = percentile(peaks, 0.99)
+        // A black frame, hot pixels or a masked-out crop contain no usable exposure information.
+        guard brightest.isFinite, brightest > 1e-5, logAverage.isFinite, logAverage > 0 else { return [:] }
         let exposure = min(midtones, max(log2(held / brightest) + reach, midtones - 1, 0))
         let scale = pow(2, exposure)
 
@@ -97,12 +185,10 @@ enum ImageAnalysis {
         }
         return Dictionary(uniqueKeysWithValues: [
             q(.exposure, exposure),
-            q(.contrast, 8),
             q(.highlights, highlights),
             q(.shadows, shadows),
             q(.whites, whites),
             q(.blacks, blacks),
-            q(.vibrance, 10),
         ])
     }
 }
