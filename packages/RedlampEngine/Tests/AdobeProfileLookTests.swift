@@ -317,6 +317,72 @@ struct AdobeProfileLookTests {
         #expect(HueSatMapTests.worst(double, full) > 0.005)
     }
 
+    @Test func `channel curves distinguish profiles with the same tables and scale with Amount`() throws {
+        let data = Synthetic.xmpLook(
+            name: "Tint",
+            baseProfile: nil,
+            toneCurve: [SIMD2(0, 0), SIMD2(128, 180), SIMD2(255, 255)],
+        )
+        func channel(_ suffix: String) throws -> AdobeLook {
+            let xml = String(decoding: data, as: UTF8.self)
+                .replacingOccurrences(of: "ToneCurvePV2012", with: "ToneCurvePV2012" + suffix)
+            return try AdobeLook(xmp: Data(xml.utf8))
+        }
+        let green = try channel("Green")
+        #expect(green.leftOut.isEmpty && green.channelCurves[1]?.count == 3)
+        #expect(try green.identity != channel("Blue").identity)
+        let bake = ProfileLookBake(base: nil, look: green)
+        let grey = SIMD3<Float>(repeating: 0.5)
+        let zero = try #require(bake.table(amount: 0)).sample(grey)
+        let half = try #require(bake.table(amount: 50)).sample(grey)
+        let full = try #require(bake.table(amount: 100)).sample(grey)
+        #expect(simd_abs(zero - grey).max() < 0.001)
+        #expect(full.y > half.y && half.y > zero.y && full.y > full.x && full.y > full.z)
+    }
+
+    @Test func `a bitmap without EXIF takes a creative XMP without a DCP and never borrows a raw calibration`() throws {
+        let data = Synthetic.xmpLook(
+            name: "Print",
+            baseProfile: nil,
+            group: "Print",
+            supportsAmount: true,
+            rgbTable: .grid(divisions: 9, primaries: 0, encoding: 0) { $0 * 0.5 },
+            settings: ["SupportsOutputReferred": "True"],
+        )
+        let (engine, root) = try engine(with: ["Settings/Print.xmp": data])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let size = Self.patchSize
+        let decoded = DecodedImage(
+            width: size, height: size, layout: .linearSRGBHalf,
+            samples: Array(repeating: Float16(0.4).bitPattern, count: size * size * 4),
+            blackLevels: [0, 0, 0], whiteLevel: 1, asShotMultipliers: SIMD3(1, 1, 1),
+            cameraToSRGB: [1, 0, 0, 0, 1, 0, 0, 0, 1], xyzToCamera: nil, orientation: 0, baselineExposure: 0,
+            info: ImageInfo(
+                url: URL(fileURLWithPath: "/test.jpg"),
+                pixelSize: PixelSize(width: size, height: size),
+                isRaw: false,
+                sensorDescription: "JPEG",
+            ),
+        )
+        let bitmap = try SessionBuilder(device: device, queue: queue, kernels: kernels).build(decoded)
+        let id = try AdobeLook(xmp: data).identity
+        let reference = BaseLookReference(
+            id: BaseLookReference.adobeIDPrefix + "bitmap/" + id,
+            version: ProfileLookBake.version,
+            name: "Print",
+        )
+        let plain = try render(bitmap, look: BuiltInBaseLook.color.reference, engine: engine)
+        #expect(try render(bitmap, look: reference.withAmount(0), engine: engine) == plain)
+        let resolved = engine.resolveBaseLook(reference, session: bitmap)
+        #expect(resolved.isAvailable && resolved.calibration == nil && resolved.tableSpace == .displayRec2020)
+        let full = try render(bitmap, look: reference, engine: engine)
+        let half = try render(bitmap, look: reference.withAmount(50), engine: engine)
+        #expect(HueSatMapTests.worst(full, plain.map { $0 * 0.5 }) < 0.003)
+        #expect(HueSatMapTests.worst(half, plain.map { $0 * 0.75 }) < 0.003)
+        let raw = try session(Self.patches)
+        #expect(!engine.resolveBaseLook(reference, session: raw).isAvailable)
+    }
+
     @Test func `a look chosen over another camera's profile renders over this camera's`() throws {
         func standard(_ camera: String, shift: Float) -> Data {
             Synthetic.dcp(

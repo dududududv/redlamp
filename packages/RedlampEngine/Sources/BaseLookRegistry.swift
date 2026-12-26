@@ -228,8 +228,12 @@ final class BaseLookRegistry: @unchecked Sendable {
         }
         let look = entry.look
         let amount = look.amountInTable ? Int(reference.amount.rounded()) : 100
+        // At zero, leave output-referred pixels alone, including highlights beyond the LUT domain.
+        if look.bake.space == .displayRec2020, amount == 0 {
+            return Resolved(parameters: look.parameters, table: nil, tableSize: 0, isAvailable: true)
+        }
         var resolved = Resolved(
-            parameters: look.parameters, table: nil, tableSize: 0, isAvailable: true, tableSpace: .sceneLog,
+            parameters: look.parameters, table: nil, tableSize: 0, isAvailable: true, tableSpace: look.bake.space,
             calibration: look.calibration, amountInTable: look.amountInTable,
         )
         guard look.bake.hasTable else { return resolved }

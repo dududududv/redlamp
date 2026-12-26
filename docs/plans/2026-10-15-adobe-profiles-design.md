@@ -11,6 +11,7 @@ Where an edit's profile isn't on the Mac (another Mac, a photo someone shared, a
 ## Where profiles come from
 
 - **Camera Raw's folder**, `/Library/Application Support/Adobe/CameraRaw`, which Lightroom Classic and Photoshop's Camera Raw install: `CameraProfiles/Adobe Standard/<camera> Adobe Standard.dcp`, `CameraProfiles/Camera/<camera>/*.dcp` (Camera Matching), and the XMP looks under `Settings/Adobe/Profiles`.
+- **Lightroom Classic's application bundle** can supply the same folders under `Contents/Resources`. Redlamp checks both the system and user Applications folders, including Adobe's enclosing Lightroom Classic folder. Shared Camera Raw files come first when both locations contain the same profile.
 - **The photographer's Camera Raw folder**, `~/Library/Application Support/Adobe/CameraRaw`: `CameraProfiles` (their own DCPs, and those Lightroom imported) and `Settings` (XMP profiles Lightroom imported).
 - **Files the photographer chooses**, remembered by their location and read where they are, as LNS-16 reads lens profiles: never copied.
 
@@ -18,7 +19,9 @@ Only file names are listed until a profile is needed: Adobe's folder holds a pro
 
 ## Identity, and DEC-85's terms
 
-A profile's look is `local/adobe/<profile>` for a DCP and `local/adobe/<profile>/<look>` for an XMP look over a DCP, each part 16 hex digits of a SHA-256 over what renders (the matrices, tables, curve and offsets; not names or copyright). The same files on another Mac give the same id. The reference's `version` is the bake's version, and it carries no `contentHash`: the id already pins the content, and nothing of the profile is stored anywhere.
+A profile's look is `local/adobe/<profile>` for a DCP and `local/adobe/<profile>/<look>` for an XMP look over a DCP, each digest consisting of 16 hex digits of a SHA-256 over what renders (the matrices, tables, curve and offsets; not names or copyright). The same files on another Mac give the same id. The reference's `version` is the bake's version, and it carries no `contentHash`: the id already pins the content, and nothing of the profile is stored anywhere.
+
+An output-referred profile uses `local/adobe/bitmap/<look>`. Its XMP digest matches the same look on RAW, so syncing between file types resolves the correct table for the destination. A non-identity channel curve contributes to the digest. Profiles without these curves keep their previous identifiers.
 
 Only a camera's own profiles calibrate its photos. An edit synced or pasted onto a photo from another camera keeps naming the first camera's profile, and renders over the second camera's own: an XMP look over its profile of the same name with the same look hash, a DCP look as its profile of the same name, as Lightroom applies Adobe Color over each camera's Adobe Standard. A look the second camera has no profile for (a camera-matching look made for the first) is missing there, and Redlamp's look stands in.
 
@@ -36,7 +39,9 @@ For a DNG, the profile's matrices replace the file's, and the file's AnalogBalan
 
 A DCP's look is baked as TON-09 bakes an embedded profile's (`EmbeddedLook`): scene light scaled by BaselineExposureOffset, the LookTable in linear ProPhoto, then the tone curve with the DNG SDK's hue-preserving RGB method. A profile without a tone curve gets Redlamp's own, as the embedded Adobe Standard of the Pixel fixture does: Adobe's default curve is Adobe's data.
 
-An XMP look goes over its base DCP, Adobe Standard unless it names another (`crs:CameraProfile`); creative looks name none and go over the camera's Adobe Standard. The bake is the base's LookTable, the look's HSV table, the base's tone curve, the look's curve (ToneCurvePV2012, on sRGB-encoded values with the same hue-preserving method), and the look's RGB table. In Camera Raw the RGB table applies after the user's colour controls; baked into the Base Look it applies before Redlamp's, which is the same while those controls are at zero.
+On RAW photos an XMP look goes over its base DCP, Adobe Standard unless it names another (`crs:CameraProfile`); creative looks name none and go over the camera's Adobe Standard. The bake is the base's LookTable, the look's HSV table, the base's tone curve, the look's curve (ToneCurvePV2012, on sRGB-encoded values with the same hue-preserving method), the separate RGB channel curves, and the look's RGB table. In Camera Raw the RGB table applies after the user's colour controls; baked into the Base Look it applies before Redlamp's, which is the same while those controls are at zero.
+
+Already developed photos such as JPEGs use compatible creative profiles without a camera calibration. The XMP must permit output-referred use and have no named camera profile or model restriction. Redlamp applies its tables and curves to the display-referred image. At zero Amount it bypasses this table entirely. Profiles requiring per-photo gain or RGB tables, including Adaptive Color and Adaptive B&W, are unavailable.
 
 ### Adobe's encoding
 

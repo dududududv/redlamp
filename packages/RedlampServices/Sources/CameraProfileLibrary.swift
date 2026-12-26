@@ -14,26 +14,36 @@ public final class CameraProfileLibrary: Sendable {
         /// Camera Raw's folder: `CameraProfiles/Adobe Standard`, `CameraProfiles/Camera/<camera>` and
         /// the looks under `Settings/Adobe/Profiles`.
         public var cameraRaw: URL?
+        /// Lightroom Classic also ships profiles inside the application, independently of Camera Raw.
+        public var lightroomResources: [URL]
         /// The photographer's Camera Raw folder: `CameraProfiles` and `Settings`.
         public var userCameraRaw: URL?
         /// `.dcp` and `.xmp` files, or folders of them, the photographer chose.
         public var chosen: [URL]
 
-        public init(cameraRaw: URL?, userCameraRaw: URL?, chosen: [URL] = []) {
+        public init(cameraRaw: URL?, userCameraRaw: URL?, chosen: [URL] = [], lightroomResources: [URL] = []) {
             self.cameraRaw = cameraRaw
             self.userCameraRaw = userCameraRaw
             self.chosen = chosen
+            self.lightroomResources = lightroomResources
         }
 
         /// Where Lightroom Classic and Camera Raw keep them on a Mac.
         public static var standard: Locations {
             let home = FileManager.default.homeDirectoryForCurrentUser
+            let apps = [URL(fileURLWithPath: "/Applications", isDirectory: true), home.appending(path: "Applications")]
+            let resources = apps.flatMap { folder in
+                ["Adobe Lightroom Classic/Adobe Lightroom Classic.app", "Adobe Lightroom Classic.app"].map {
+                    folder.appending(path: $0 + "/Contents/Resources", directoryHint: .isDirectory)
+                }
+            }
             return Locations(
                 cameraRaw: URL(fileURLWithPath: "/Library/Application Support/Adobe/CameraRaw", isDirectory: true),
                 userCameraRaw: home.appending(
                     path: "Library/Application Support/Adobe/CameraRaw",
                     directoryHint: .isDirectory,
                 ),
+                lightroomResources: resources,
             )
         }
     }
@@ -129,11 +139,29 @@ public final class CameraProfileLibrary: Sendable {
     }
 
     /// The profiles for a camera, and the looks that can go over them.
-    public func profiles(make: String?, model: String?) -> Found {
-        guard let make, let model else { return Found() }
+    public func profiles(make: String?, model: String?, isRaw: Bool = true) -> Found {
+        if isRaw, make == nil || model == nil {
+            return Found()
+        }
         let locations = currentLocations
         var candidates: [(url: URL, source: Source)] = []
-        if let cameraRaw = locations.cameraRaw {
+        var roots = locations.lightroomResources
+        if let shared = locations.cameraRaw {
+            roots.insert(shared, at: 0)
+        }
+        for cameraRaw in roots {
+            let looks = cameraRaw.appending(path: "Settings/Adobe/Profiles", directoryHint: .isDirectory)
+            for group in Self.contents(of: looks) {
+                let name = group.lastPathComponent
+                if !isRaw, name == "Adobe Raw" || name == "Camera" {
+                    continue
+                }
+                let source: Source = name == "Adobe Raw" ? .adobeRaw : .creative
+                let urls = name == "Camera" ? Self.cameraLooks(in: group, make: make, model: model)
+                    : Self.files(in: group, extensions: ["xmp"])
+                candidates += urls.map { ($0, source) }
+            }
+            guard isRaw else { continue }
             let profiles = cameraRaw.appending(path: "CameraProfiles", directoryHint: .isDirectory)
             for url in Self.contents(of: profiles.appending(path: "Adobe Standard", directoryHint: .isDirectory))
                 where url.pathExtension.lowercased() == "dcp" {
@@ -147,17 +175,15 @@ public final class CameraProfileLibrary: Sendable {
                 where DCPProfile.names(folder.lastPathComponent, camera: make, model) {
                 candidates += Self.files(in: folder, extensions: ["dcp"]).map { ($0, .cameraMatching) }
             }
-            let looks = cameraRaw.appending(path: "Settings/Adobe/Profiles", directoryHint: .isDirectory)
-            candidates += Self.files(in: looks, extensions: ["xmp"]).map {
-                ($0, $0.pathComponents.contains("Adobe Raw") ? .adobeRaw : .creative)
-            }
         }
         if let user = locations.userCameraRaw {
-            candidates += Self.files(
-                in: user.appending(path: "CameraProfiles", directoryHint: .isDirectory),
-                extensions: ["dcp"],
-            )
-            .map { ($0, .own) }
+            if isRaw {
+                candidates += Self.files(
+                    in: user.appending(path: "CameraProfiles", directoryHint: .isDirectory),
+                    extensions: ["dcp"],
+                )
+                .map { ($0, .own) }
+            }
             candidates += Self.files(
                 in: user.appending(path: "Settings", directoryHint: .isDirectory),
                 extensions: ["xmp"],
@@ -165,7 +191,7 @@ public final class CameraProfileLibrary: Sendable {
             .map { ($0, .own) }
         }
         for url in locations.chosen {
-            candidates += Self.files(in: url, extensions: ["dcp", "xmp"]).map { ($0, .own) }
+            candidates += Self.files(in: url, extensions: isRaw ? ["dcp", "xmp"] : ["xmp"]).map { ($0, .own) }
         }
 
         var found = Found()
@@ -177,7 +203,9 @@ public final class CameraProfileLibrary: Sendable {
                seen.insert("dcp/" + dcp.identity).inserted {
                 found.profiles.append(Profile(url: url, source: source == .creative ? .own : source, dcp: dcp))
             }
-            if let look = file.look, look.camera.map({ DCPProfile.names($0, camera: make, model) }) ?? true,
+            if let look = file.look,
+               isRaw ? look.supportsSceneReferred : look.canApplyToBitmap,
+               look.camera.map({ DCPProfile.names($0, camera: make, model) }) ?? true,
                seen.insert("look/" + look.identity).inserted {
                 found.looks.append(Look(url: url, source: Self.source(of: look, foundIn: source), look: look))
             }
@@ -233,6 +261,28 @@ public final class CameraProfileLibrary: Sendable {
         let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .contentModificationDateKey])
         guard values?.isRegularFile == true else { return nil }
         return values?.contentModificationDate
+    }
+
+    /// Classic groups most camera looks by make and model. Avoid reading hundreds of unrelated
+    /// tables, but keep flat XMP files and check each one's actual CameraModelRestriction.
+    private static func cameraLooks(in folder: URL, make: String?, model: String?) -> [URL] {
+        guard let make else { return [] }
+        let brand = LCPProfile.SubProfile.makeKey(make)
+        var result: [URL] = []
+        for item in contents(of: folder) {
+            if item.pathExtension.lowercased() == "xmp" {
+                result.append(item)
+            } else if LCPProfile.SubProfile.makeKey(item.lastPathComponent) == brand {
+                for entry in contents(of: item) {
+                    if entry.pathExtension.lowercased() == "xmp" {
+                        result.append(entry)
+                    } else if DCPProfile.names(entry.lastPathComponent, camera: make, model) {
+                        result += files(in: entry, extensions: ["xmp"])
+                    }
+                }
+            }
+        }
+        return result
     }
 
     /// A folder's entries, by name; none when it's missing or can't be read.

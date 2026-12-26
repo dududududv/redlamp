@@ -158,6 +158,11 @@ struct AdobeProfileReadingTests {
         #expect(throws: AdobeLook.ReadError.needsPhotoTables) {
             try AdobeLook(xmp: Synthetic.xmpLook(name: "Needs", lookTable: table, requiresRGBTables: true))
         }
+        for key in ["ProfileGainTableMap", "RGBTables"] {
+            #expect(throws: AdobeLook.ReadError.needsPhotoTables) {
+                try AdobeLook(xmp: Synthetic.xmpLook(name: "Adaptive", lookTable: table, settings: [key: "100"]))
+            }
+        }
         #expect(throws: AdobeLook.ReadError.missingTable("look table")) {
             try AdobeLook(xmp: Synthetic.xmpLook(
                 name: "Camera PROVIA/Standard",
@@ -175,6 +180,71 @@ struct AdobeProfileReadingTests {
     }
 
     // MARK: - Finding them
+
+    @Test func `Classic resources supplement Camera Raw and separate bitmap profiles before deduplication`() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let classic = root.appending(path: "Lightroom.app/Contents/Resources")
+        let shared = root.appending(path: "CameraRaw")
+        let path = "CameraProfiles/Adobe Standard/Sony ILCE-6700 Adobe Standard.dcp"
+        for folder in [shared, classic] {
+            let file = folder.appending(path: path)
+            try FileManager.default.createDirectory(
+                at: file.deletingLastPathComponent(),
+                withIntermediateDirectories: true,
+            )
+            try Self.dcp(camera: "Sony ILCE-6700").write(to: file)
+        }
+        let folder = classic.appending(path: "Settings/Adobe/Profiles/Modern")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for (name, output) in [("A", false), ("B", true)] {
+            try Synthetic.xmpLook(
+                name: name,
+                baseProfile: nil,
+                lookTable: .uniform(shift: SIMD3(3, 1, 1)),
+                settings: [
+                    "SupportsSceneReferred": output ? "False" : "True",
+                    "SupportsOutputReferred": output ? "True" : "False",
+                ],
+            )
+            .write(to: folder.appending(path: name + ".xmp"))
+        }
+        let library = CameraProfileLibrary(locations: .init(
+            cameraRaw: shared,
+            userCameraRaw: nil,
+            lightroomResources: [classic],
+        ))
+        let raw = library.profiles(make: "SONY", model: "ILCE-6700")
+        #expect(raw.profiles.map { $0.url.pathComponents.suffix(4).first } == ["CameraRaw"])
+        #expect(raw.looks.map(\.look.name) == ["A"])
+        let bitmap = library.profiles(make: nil, model: nil, isRaw: false)
+        #expect(bitmap.profiles.isEmpty)
+        #expect(bitmap.looks.map(\.look.name) == ["B"])
+        try FileManager.default.removeItem(at: shared)
+        #expect(library.profiles(make: "SONY", model: "ILCE-6700").profiles
+            .map { $0.url.pathComponents.suffix(4).first } == ["Resources"])
+    }
+
+    @Test func `Classic camera matching XMPs respect nested model folders and flat brand folders`() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let group = root.appending(path: "Settings/Adobe/Profiles/Camera")
+        for path in ["Nikon/Nikon Z 8", "Fujifilm"] {
+            let folder = group.appending(path: path)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let camera = path == "Fujifilm" ? "Fujifilm X-T5" : "Nikon Z 8"
+            try Synthetic.xmpLook(name: camera, camera: camera, lookTable: .uniform(shift: SIMD3(6, 1, 1)))
+                .write(to: folder.appending(path: "Camera.xmp"))
+        }
+        let library = CameraProfileLibrary(locations: .init(
+            cameraRaw: nil,
+            userCameraRaw: nil,
+            lightroomResources: [root],
+        ))
+        #expect(library.profiles(make: "NIKON CORPORATION", model: "NIKON Z 8").looks.map(\.look.name) == ["Nikon Z 8"])
+        #expect(library.profiles(make: "FUJIFILM", model: "X-T5").looks.map(\.look.name) == ["Fujifilm X-T5"])
+        #expect(library.profiles(make: "FUJIFILM", model: "X-T4").looks.isEmpty)
+    }
 
     @Test func `the library finds the photo's camera's profiles and the looks over them`() throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "camera-profiles-\(UUID().uuidString)")

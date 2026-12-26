@@ -7,12 +7,12 @@ import simd
 
 /// One of the photographer's Adobe camera profiles as a Base Look (TON-51, TON-52): the profile's
 /// calibration, which the develop kernel applies in place of the camera's, and its look, baked
-/// into a scene-referred table. Nothing of it is stored: it renders while its files are on the Mac
+/// into a scene-referred table for RAW or a display-referred table for bitmaps. It renders locally
 /// (DEC-85).
 struct AdobeProfileLook: Sendable {
     let reference: BaseLookReference
     let parameters: BaseLookParameters
-    let calibration: ProfileCalibration
+    let calibration: ProfileCalibration?
     /// Whether the table holds the look at the edit's Amount (an XMP look); otherwise the kernel
     /// mixes it with Redlamp's tone curve by Amount, as it does a DNG's own look.
     let amountInTable: Bool
@@ -61,7 +61,12 @@ final class ProfileCalibration: @unchecked Sendable {
 /// Redlamp's, for a profile without one), the look's curve on sRGB-encoded values, and the look's
 /// RGB table. An XMP look's parts follow Camera Raw's Profile Amount rules.
 struct ProfileLookBake: Sendable {
-    let base: DNGProfile
+    /// Nil for an output-referred XMP applied after the bitmap's normal tone mapping.
+    let base: DNGProfile?
+    var space: LookTableSpace {
+        base == nil ? .displayRec2020 : .sceneLog
+    }
+
     let look: AdobeLook?
 
     /// Bumped when the bake changes; it is the looks' version, so edits made with another bake
@@ -72,7 +77,7 @@ struct ProfileLookBake: Sendable {
     /// Whether there is anything to bake: a profile of matrices and HueSatMaps alone renders with
     /// Redlamp's tone curve and no table.
     var hasTable: Bool {
-        look != nil || base.lookTable != nil || base.toneCurve != nil
+        look != nil || base?.lookTable != nil || base?.toneCurve != nil
     }
 
     /// The table at `amount` percent (an XMP look's; a profile's own look is always whole).
@@ -81,14 +86,17 @@ struct ProfileLookBake: Sendable {
         let strength = look == nil ? 1 : min(max(amount / 100, 0), 2)
         let toProPhoto = HueSatMaps.workingToProPhoto
         let fromProPhoto = toProPhoto.inverse
-        let gain = Float(exp2(base.baselineExposureOffset))
-        let baseCurve = base.toneCurve.map(ToneSpline.init)
+        let gain = Float(exp2(base?.baselineExposureOffset ?? 0))
+        let baseCurve = base?.toneCurve.map(ToneSpline.init)
         let free: ClosedRange<Double> = 0 ... 2
         let hsv = look?.lookTable.flatMap { table -> DNGProfile.HSVMap? in
             let scale = Self.clamped(strength, to: look?.supportsAmount == true ? table.amounts : free)
             return scale > 0 ? Self.scaled(table.map, by: scale) : nil
         }
         let curve = strength > 0 ? look?.toneCurve.map { LookCurve(points: $0, amount: Float(strength)) } : nil
+        let channels = strength > 0 ? look?.channelCurves.mapValues {
+            LookCurve(points: $0, amount: Float(strength))
+        } : nil
         let colors = look?.rgbTable.flatMap { table -> RGBTableMath? in
             let bounds = look?.supportsAmount == true ? table.amounts : free
             let amount = Self.clamped((look?.rgbTableAmount ?? 1) * strength, to: bounds)
@@ -104,8 +112,11 @@ struct ProfileLookBake: Sendable {
                 for g in 0 ..< size {
                     for r in 0 ..< size {
                         let encoded = SIMD3(Float(r), Float(g), Float(b)) * scale
-                        var light = toProPhoto * (SceneLogEncoding.decode(encoded) * gain)
-                        if let table = base.lookTable {
+                        let linear = base == nil
+                            ? SIMD3(SRGB.decode(encoded.x), SRGB.decode(encoded.y), SRGB.decode(encoded.z))
+                            : SceneLogEncoding.decode(encoded) * gain
+                        var light = toProPhoto * linear
+                        if let table = base?.lookTable {
                             light = HSVMapMath.apply(table, to: light)
                         }
                         if let hsv {
@@ -113,11 +124,21 @@ struct ProfileLookBake: Sendable {
                         }
                         var rec2020 = if let baseCurve {
                             fromProPhoto * baseCurve.rgbTone(light)
-                        } else {
+                        } else if base != nil {
                             RedlampToneCurve.apply(fromProPhoto * light)
+                        } else {
+                            fromProPhoto * light
                         }
                         if let curve {
                             rec2020 = fromProPhoto * curve.apply(toProPhoto * rec2020)
+                        }
+                        if let channels, !channels.isEmpty {
+                            var rgb = toProPhoto * rec2020
+                            for (index, curve) in channels {
+                                let x = SRGB.encode(min(max(rgb[index], 0), 1))
+                                rgb[index] = SRGB.decode(curve.evaluate(x))
+                            }
+                            rec2020 = fromProPhoto * rgb
                         }
                         if let colors {
                             rec2020 = colors.apply(rec2020)
@@ -140,7 +161,7 @@ struct ProfileLookBake: Sendable {
                 }
             }
         }
-        return try? LookTable(size: size, space: .sceneLog, values: values)
+        return try? LookTable(size: size, space: space, values: values)
     }
 
     static func clamped(_ value: Double, to bounds: ClosedRange<Double>) -> Double {
@@ -311,14 +332,24 @@ final class CameraProfileLooks: @unchecked Sendable {
 
     /// The looks for a camera: those found last unless `refresh`, which lists the folders again,
     /// and those found before that aren't any more.
-    func looks(make: String?, model: String?, refresh: Bool) -> (found: [Entry], gone: [BaseLookReference]) {
-        guard let make, let model else { return ([], []) }
-        let key = "\(make)\u{1F}\(model)"
+    func looks(
+        make: String?,
+        model: String?,
+        isRaw: Bool = true,
+        refresh: Bool,
+    ) -> (found: [Entry], gone: [BaseLookReference]) {
+        let key: String
+        if isRaw {
+            guard let make, let model else { return ([], []) }
+            key = "\(make)\u{1F}\(model)"
+        } else {
+            key = "bitmap"
+        }
         let revision = library.revision
         if !refresh, let cached = lock.withLock({ cameras[key] }), cached.revision == revision {
             return (cached.entries, [])
         }
-        let entries = entries(for: library.profiles(make: make, model: model))
+        let entries = entries(for: library.profiles(make: make, model: model, isRaw: isRaw), isRaw: isRaw)
         let before = lock.withLock {
             defer { cameras[key] = (revision, entries) }
             return cameras[key]?.entries ?? []
@@ -338,7 +369,7 @@ final class CameraProfileLooks: @unchecked Sendable {
         }
     }
 
-    private func entries(for found: CameraProfileLibrary.Found) -> [Entry] {
+    private func entries(for found: CameraProfileLibrary.Found, isRaw: Bool) -> [Entry] {
         var entries: [Entry] = []
         for profile in found.profiles {
             let reference = BaseLookReference(
@@ -358,22 +389,25 @@ final class CameraProfileLooks: @unchecked Sendable {
         }
         for item in found.looks {
             let look = item.look
-            // A look goes over its base: without the camera's Adobe Standard there is nothing to put it on.
-            guard let base = found.base(for: look) else { continue }
+            let base = isRaw ? found.base(for: look)?.dcp : nil
+            if isRaw, base == nil {
+                continue
+            }
+            let baseID = base?.identity ?? "bitmap"
             let reference = BaseLookReference(
-                id: BaseLookReference.adobeIDPrefix + base.dcp.identity + "/" + look.identity,
+                id: BaseLookReference.adobeIDPrefix + baseID + "/" + look.identity,
                 version: ProfileLookBake.version, name: look.name,
             )
             let parameters = look.convertsToGrayscale
                 ? BaseLookParameters(contrast: 1, saturation: 1, warmth: 0, isMonochrome: true) : .identity
             entries.append(Entry(
                 look: AdobeProfileLook(
-                    reference: reference, parameters: parameters, calibration: calibration(base.dcp),
-                    amountInTable: true, bake: ProfileLookBake(base: base.dcp.profile, look: look),
+                    reference: reference, parameters: parameters, calibration: base.map(calibration),
+                    amountInTable: true, bake: ProfileLookBake(base: base?.profile, look: look),
                 ),
                 descriptor: CameraProfileLook(
                     reference: reference, group: Self.group(item.source, look: look),
-                    summary: Self.summary(item, base: base.dcp), isMonochrome: look.convertsToGrayscale,
+                    summary: Self.summary(item, base: base), isMonochrome: look.convertsToGrayscale,
                     leftOut: look.leftOut,
                 ),
             ))
@@ -417,9 +451,10 @@ final class CameraProfileLooks: @unchecked Sendable {
         return text
     }
 
-    private static func summary(_ found: CameraProfileLibrary.Look, base: DCPProfile) -> String {
+    private static func summary(_ found: CameraProfileLibrary.Look, base: DCPProfile?) -> String {
         let whose = found.look.cluster == "Adobe" ? "Adobe's look" : "A look"
-        var text = "\(whose) over the camera's \(base.name), read from \(found.url.deletingLastPathComponent().path)."
+        let applied = base.map { " over the camera's \($0.name)" } ?? ""
+        var text = "\(whose)\(applied), read from \(found.url.deletingLastPathComponent().path)."
         if !found.look.leftOut.isEmpty {
             text += " Redlamp leaves out what it sets besides its tables: \(found.look.leftOut.joined(separator: ", "))."
         }

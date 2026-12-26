@@ -27,6 +27,13 @@ public struct AdobeLook: Sendable, Hashable {
     public var camera: String?
     /// Whether Lightroom offers it a Profile Amount.
     public var supportsAmount: Bool
+    /// The input types declared by the profile. A bitmap has no camera calibration.
+    public var supportsOutputReferred: Bool
+    public var supportsSceneReferred: Bool
+    var canApplyToBitmap: Bool {
+        supportsOutputReferred && baseProfile == nil && camera == nil
+    }
+
     public var convertsToGrayscale: Bool
     public var lookTable: HSVTable?
     public var rgbTable: AdobeRGBTable?
@@ -34,6 +41,8 @@ public struct AdobeLook: Sendable, Hashable {
     public var rgbTableAmount: Double
     /// `crs:ToneCurvePV2012`, inputs increasing, in 0...1 of sRGB-encoded values.
     public var toneCurve: [SIMD2<Float>]?
+    /// Separate red, green and blue curves, indexed in RGB order. Identity curves are omitted.
+    public private(set) var channelCurves: [Int: [SIMD2<Float>]] = [:]
     /// The settings it carries that Redlamp leaves out, each as `Shadows +10`.
     public var leftOut: [String]
     public var copyright: String?
@@ -100,7 +109,12 @@ public struct AdobeLook: Sendable, Hashable {
             }
         }
         guard text("PresetType") == "Look" else { throw .notALook }
-        guard try flag("RequiresRGBTables") != true else { throw .needsPhotoTables }
+        // Classic's adaptive profiles can request per-photo tables by strength alone.
+        let adaptive = ["RGBTables", "ProfileGainTableMap"].contains { key in
+            guard let value = text(key) else { return false }
+            return !Self.isDefault(value)
+        }
+        guard try flag("RequiresRGBTables") != true, !adaptive else { throw .needsPhotoTables }
         name = Self.firstText(look.value("Name", in: Self.crs)) ?? ""
         guard !name.isEmpty else { throw .invalid("it has no name") }
         group = Self.firstText(look.value("Group", in: Self.crs))
@@ -109,6 +123,8 @@ public struct AdobeLook: Sendable, Hashable {
         baseProfile = text("CameraProfile")
         camera = text("CameraModelRestriction")
         copyright = text("Copyright")
+        supportsOutputReferred = try flag("SupportsOutputReferred") ?? (baseProfile == nil && camera == nil)
+        supportsSceneReferred = try flag("SupportsSceneReferred") ?? true
         supportsAmount = try flag("SupportsAmount") ?? false
         convertsToGrayscale = try flag("ConvertToGrayscale") ?? false
         lookTable = try table("LookTable").map(Self.hsvTable)
@@ -132,7 +148,12 @@ public struct AdobeLook: Sendable, Hashable {
                 if name == "ToneCurvePV2012" {
                     toneCurve = Self.isIdentity(points) ? nil : points
                 } else if !Self.isIdentity(points) {
-                    leftOut.append(Self.words(name.replacingOccurrences(of: "ToneCurvePV2012", with: "")) + " curve")
+                    let suffix = String(name.dropFirst("ToneCurvePV2012".count))
+                    if let channel = ["Red", "Green", "Blue"].firstIndex(of: suffix) {
+                        channelCurves[channel] = points
+                    } else {
+                        leftOut.append(Self.words(suffix) + " curve")
+                    }
                 }
                 continue
             }
@@ -145,7 +166,8 @@ public struct AdobeLook: Sendable, Hashable {
             }
         }
         self.leftOut = leftOut
-        guard lookTable != nil || rgbTable != nil || toneCurve != nil else { throw .nothingToRender }
+        guard lookTable != nil || rgbTable != nil || toneCurve != nil || !channelCurves.isEmpty
+        else { throw .nothingToRender }
         var identity = ProfileIdentity("look")
         identity.add(lookTable?.map)
         for value in [lookTable?.version ?? 0, supportsAmount ? 1 : 0, convertsToGrayscale ? 1 : 0] {
@@ -168,6 +190,11 @@ public struct AdobeLook: Sendable, Hashable {
             identity.add(0)
         }
         identity.add(toneCurve?.flatMap { [$0.x, $0.y] } ?? [])
+        // Preserve existing identifiers for profiles without channel adjustments.
+        for channel in channelCurves.keys.sorted() {
+            identity.add(channel)
+            identity.add(channelCurves[channel]?.flatMap { [$0.x, $0.y] } ?? [])
+        }
         self.identity = identity.digest
     }
 
