@@ -70,6 +70,28 @@ struct CanvasMetalViewTests {
         return (view, controller)
     }
 
+    @Test func `right-click distinguishes the photo from the surround at the current zoom`() throws {
+        let (view, controller) = fittedView()
+        let photo = NSMenu()
+        let background = NSMenu()
+        view.photoMenu = { photo }
+        view.surroundMenu = { background }
+        func menu(at point: CGPoint) throws -> NSMenu? {
+            let event = try #require(NSEvent.mouseEvent(
+                with: .rightMouseDown, location: view.convert(point, to: nil), modifierFlags: [], timestamp: 0,
+                windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1,
+            ))
+            return view.menu(for: event)
+        }
+        let edge = CGPoint(x: 500, y: 18)
+        #expect(try menu(at: CGPoint(x: 500, y: 400)) === photo)
+        #expect(try menu(at: edge) === background)
+        controller.zoom = .fill
+        #expect(try menu(at: edge) === photo)
+        view.interactive = false
+        #expect(try menu(at: edge) == nil)
+    }
+
     /// A notch of a mouse wheel, rolled away from you or towards you, whatever the scrolling
     /// direction setting, at least `rest` seconds after now.
     private func notch(away: Bool, restingFor rest: Double = 0) throws -> NSEvent {

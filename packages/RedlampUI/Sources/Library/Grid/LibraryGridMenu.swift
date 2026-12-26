@@ -17,19 +17,11 @@ enum LibraryGridMenu {
         menu.autoenablesItems = false
         let enabled = !model.isModalDialogOpen
         add([
-            item(String(localized: "Open in Loupe"), key: ShortcutAction.loupeView.combos.first, enabled: enabled) {
-                model.openInLoupe(address)
-            },
+            openInLoupe(address, model: model),
             item(String(localized: "Open in Develop"), key: ShortcutAction.editTool.combos.first, enabled: enabled) {
                 model.openInDevelop(address)
             },
-            item(
-                model.library.originals?.owns(photo) == true ? String(localized: "Show in Photos") : ShortcutAction
-                    .showInFinder.title,
-                key: ShortcutAction.showInFinder.combos.first, enabled: enabled,
-            ) {
-                model.showInFinder(photo)
-            },
+            reveal(photo, model: model),
         ], to: menu)
         add(health(for: photo, model: model), to: menu)
         add(culling(for: address, model: model), to: menu)
@@ -43,6 +35,24 @@ enum LibraryGridMenu {
         }
         addView(model: model, to: menu)
         return menu
+    }
+
+    static func openInLoupe(_ address: PhotoAddress, model: EditorModel) -> NSMenuItem {
+        item(
+            String(localized: "Open in Loupe"),
+            key: ShortcutAction.loupeView.combos.first,
+            enabled: !model.isModalDialogOpen,
+        ) { model.openInLoupe(address) }
+    }
+
+    static func reveal(_ photo: URL, model: EditorModel) -> NSMenuItem {
+        let title = model.library.originals?.owns(photo) == true
+            ? String(localized: "Show in Photos") : ShortcutAction.showInFinder.title
+        return item(
+            title,
+            key: ShortcutAction.showInFinder.combos.first,
+            enabled: !model.isModalDialogOpen,
+        ) { model.showInFinder(photo) }
     }
 
     /// Between the photos.
@@ -222,15 +232,30 @@ enum LibraryGridMenu {
 
     // MARK: - Culling
 
-    /// Set Rating, Set Flag and Set Color Label, and the mark, for `photo` or the selection it's in, in the
-    /// Library module.
+    /// Library acts on the selection when applicable. Develop targets the clicked version alone.
     static func culling(for photo: PhotoAddress, model: EditorModel) -> [NSMenuItem] {
-        guard model.module == .library, !model.isModalDialogOpen else { return [] }
+        guard !model.isModalDialogOpen, !model.showsMissingPhotos else { return [] }
+        if model.module == .develop, photo == model.activeAddress, model.isReadOnly {
+            return []
+        }
         func submenu(_ title: String, _ items: [NSMenuItem]) -> NSMenuItem {
             let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
             item.submenu = NSMenu(title: title)
             item.submenu?.autoenablesItems = false
             items.forEach { item.submenu?.addItem($0) }
+            return item
+        }
+        let metadata = menuMetadata(for: photo, model: model)
+        func choice(_ action: ShortcutAction) -> NSMenuItem {
+            let item = cull(action, photo, model)
+            let checked = switch CullingChange(action) {
+            case let .rating(value)?: metadata.rating == value
+            case let .toggleFlag(value)?: metadata.flag == value
+            case .flag(nil)?: metadata.flag == nil
+            case .toggleMark?: metadata.mark
+            default: false
+            }
+            item.state = checked ? .on : .off
             return item
         }
         let ratings: [ShortcutAction] = [
@@ -244,17 +269,24 @@ enum LibraryGridMenu {
             .increaseRating,
         ]
         return [
-            submenu(String(localized: "Set Rating"), ratings.map { cull($0, photo, model) }),
+            submenu(String(localized: "Set Rating"), ratings.map { choice($0) }),
             submenu(
                 String(localized: "Set Flag"),
-                [ShortcutAction.flagPick, .flagReject, .unflag].map { cull($0, photo, model) },
+                [ShortcutAction.flagPick, .flagReject, .unflag].map { choice($0) },
             ),
             submenu(String(localized: "Set Color Label"), labels(for: photo, model: model).items.map { item in
                 item.menu?.removeItem(item)
                 return item
             }),
-            cull(.toggleMark, photo, model),
+            choice(.toggleMark),
         ]
+    }
+
+    private static func menuMetadata(for photo: PhotoAddress, model: EditorModel) -> PhotoMetadata {
+        if model.module == .develop, model.opening == nil, model.activeAddress == photo {
+            return model.photoMetadata
+        }
+        return model.library.index(of: photo).flatMap { model.library.items.row($0) }?.metadata ?? PhotoMetadata()
     }
 
     /// The colour labels, the custom labels the photos have, and none, for `photo` or the selection it's in;
@@ -262,8 +294,7 @@ enum LibraryGridMenu {
     static func labels(for photo: PhotoAddress, model: EditorModel) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        let metadata = model.library.index(of: photo).flatMap { model.library.items.row($0) }?
-            .metadata ?? PhotoMetadata()
+        let metadata = menuMetadata(for: photo, model: model)
         for action in [ShortcutAction.labelRed, .labelYellow, .labelGreen, .labelBlue, .labelPurple] {
             let item = cull(action, photo, model)
             if case let .toggleLabel(label)? = CullingChange(action) {
@@ -294,7 +325,8 @@ enum LibraryGridMenu {
 
     /// `action`'s item, for `photo` or the selection it's in.
     private static func cull(_ action: ShortcutAction, _ photo: PhotoAddress, _ model: EditorModel) -> NSMenuItem {
-        let item = item(action.title, key: action.combos.first, enabled: true) {
+        let key = model.module == .develop && photo != model.activeAddress ? nil : action.combos.first
+        let item = item(action.title, key: key, enabled: true) {
             if let change = CullingChange(action) {
                 model.cull(change, fromCell: photo)
             }

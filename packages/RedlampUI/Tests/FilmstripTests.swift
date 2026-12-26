@@ -467,6 +467,28 @@ struct FilmstripTests {
         #expect(model.recipe[.contrast] == 0, "a photo without an edit copies the default edit")
     }
 
+    @Test func `Develop photo menu works on the open edit and follows module changes`() async throws {
+        defer { cleanUp() }
+        let (model, _, window) = try await showStrip(count: 3)
+        defer { window.contentView = nil }
+        try await eventually { model.info != nil }
+        let menu = try #require(FilmstripMenu.canvasMenu(model: model))
+        let edit = try #require(menu.item(withTitle: "Edit")?.submenu)
+        #expect(edit.item(withTitle: ShortcutAction.rotateLeft.title) != nil)
+        #expect(edit.item(withTitle: ShortcutAction.resetAll.title) != nil)
+        #expect(menu.item(withTitle: ShortcutAction.export.title) != nil)
+        let view = try #require(menu.item(withTitle: "View")?.submenu)
+        try view.performActionForItem(at: #require(view.items.firstIndex { $0.title == "2:1" }))
+        #expect(model.canvas.zoom == .twoToOne)
+        let stars = try #require(menu.item(withTitle: "Set Rating")?.submenu)
+        try stars.performActionForItem(at: #require(stars.items.firstIndex { $0.title.hasPrefix("4 Stars") }))
+        #expect(model.photoMetadata.rating == 4)
+        #expect(model.items[0].metadata.rating == 4)
+        try menu.performActionForItem(at: #require(menu.items.firstIndex { $0.title.hasPrefix("Open in Loupe") }))
+        #expect(model.module == .library && model.libraryView == .loupe)
+        #expect(FilmstripMenu.canvasMenu(model: model) == nil)
+    }
+
     /// Right-click on a cell: its photo's menu, and a ring while it's open.
     @Test func `a cell's right-click opens its photo's menu`() async throws {
         defer { cleanUp() }
@@ -479,7 +501,12 @@ struct FilmstripTests {
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1,
         ))
         let menu = try #require(target.menu(for: event))
-        #expect(titles(menu).first == "Copy Settings…")
+        #expect(titles(menu).contains("Copy Settings…"))
+        #expect(menu.items.contains { $0.title.hasPrefix("Open in Loupe") })
+        #expect(menu.items.contains { $0.title.hasPrefix("Show in Finder") })
+        #expect(menu.item(withTitle: "Set Rating")?.submenu != nil)
+        #expect(menu.item(withTitle: "Edit") == nil)
+        #expect(menu.item(withTitle: "Export…") == nil)
         target.willOpenMenu(menu, with: event)
         #expect(target.isMenuTarget)
         target.didCloseMenu(menu, with: event)

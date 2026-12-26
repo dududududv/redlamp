@@ -647,10 +647,17 @@ extension CullingTests {
         let strip = try #require(FilmstripMenu.menu(for: fixture.photos[3], model: model, culling: true))
         #expect(strip.items.contains { $0.title == "Set Flag" }, "the filmstrip's menu in Library")
         model.showModule(.develop)
-        #expect(
-            LibraryGridMenu.culling(for: PhotoAddress(url: fixture.photos[3]), model: model).isEmpty,
-            "Develop's keys act on its photo",
-        )
+        let other = fixture.photos[3]
+        let active = model.activeAddress
+        let develop = try #require(FilmstripMenu.menu(for: other, model: model, culling: true))
+        let flags = try #require(develop.item(withTitle: "Set Flag")?.submenu)
+        let pick = try #require(flags.items.firstIndex { $0.title.hasPrefix("Flag as Pick") })
+        flags.performActionForItem(at: pick)
+        #expect(model.items[3].metadata.flag == .pick)
+        #expect(model.items[0].metadata.flag == nil && model.items[1].metadata.flag == nil)
+        #expect(model.activeAddress == active)
+        #expect(develop.item(withTitle: "Edit") == nil)
+        #expect(develop.item(withTitle: "Export…") == nil)
     }
 
     @Test func `the palette lists each culling action and the custom labels the photos have`() async throws {

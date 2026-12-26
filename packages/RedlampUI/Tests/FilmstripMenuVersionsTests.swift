@@ -79,6 +79,27 @@ struct FilmstripMenuVersionsTests {
             && model.library.photoID(of: a).map(model.photoSelection.contains) == true
     }
 
+    @Test func `Develop rates the clicked version without changing the open photo or sibling edits`() async throws {
+        try await withShoot { sandbox, model, photo in
+            model.showModule(.develop)
+            let version = PhotoAddress(url: photo, version: second)
+            @MainActor func ratings() throws -> NSMenu {
+                let menu = try #require(FilmstripMenu.menu(for: version, model: model, culling: true))
+                return try #require(menu.item(withTitle: "Set Rating")?.submenu)
+            }
+            let menu = try ratings()
+            let item = try #require(menu.item(withTitle: ShortcutAction.rating5.title))
+            try NSApplication.shared.sendAction(#require(item.action), to: item.target, from: item)
+            try await sandbox.eventually { !model.isWritingCulling }
+            let sidecar = try #require(SidecarStore().load(for: photo))
+            #expect(sidecar.version(second)?.metadata?.rating == 5)
+            #expect((sidecar.version(first)?.metadata?.rating ?? 0) == 0)
+            #expect((sidecar.metadata?.rating ?? 0) == 0)
+            #expect(try ratings().item(withTitle: ShortcutAction.rating5.title)?.state == .on)
+            #expect(aStaysSelected(sandbox, model))
+        }
+    }
+
     @Test func `Copy Settings… shows the checklist of that version's settings`() async throws {
         try await withShoot { sandbox, model, photo in
             try choose(

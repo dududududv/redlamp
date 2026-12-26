@@ -167,7 +167,21 @@ public extension EditorModel {
     /// A click on a cell's stars, flag, label or mark, or a photo's context menu: `change` on `photo`, a file's own
     /// edit or one of its versions (LIB-48), or on the selection when `photo` is in it.
     func cull(_ change: CullingChange, from photo: PhotoAddress) {
-        guard module == .library, !showsMissingPhotos, let row = library.index(of: photo) else { return }
+        guard !showsMissingPhotos else { return }
+        if module == .develop {
+            // Keep the active edit in sync with its sidecar. A different thumbnail can be
+            // rated in place without opening it, changing selection or advancing the strip.
+            if photo == activeAddress {
+                cull(change)
+            } else if let row = library.index(of: photo) {
+                cull(change, rows: [row])
+            } else {
+                return
+            }
+            activity.record(.action, change.title)
+            return
+        }
+        guard let row = library.index(of: photo) else { return }
         let inSelection = library.photoID(of: photo).map(photoSelection.contains) == true
             || photo.version == nil && photo.url == selection
         if inSelection, library.items.readsOnRequest {

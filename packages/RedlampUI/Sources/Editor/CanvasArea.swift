@@ -37,6 +37,7 @@ import UniformTypeIdentifiers
                     // Library covers this still-mounted canvas. Its loupe and Compare must
                     // receive their own pinch and two-finger scroll events.
                     forwardsCoveredEvents: model.module == .develop && model.commandPalette == nil,
+                    photoMenu: { FilmstripMenu.canvasMenu(model: model) },
                     surroundMenu: { DevelopBackgroundPreference.shared.menu() },
                     onSample: { model.sampleEyedropper(at: $0) },
                     onHover: { model.hoverReadout(at: $0) },
