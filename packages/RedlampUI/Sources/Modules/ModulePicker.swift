@@ -12,7 +12,7 @@ final class ModulePickerView: NSView {
 
     private static let spacing: CGFloat = 14
     private static let padding: CGFloat = 10
-    private static let selectionInset: CGFloat = 4
+    private static let selectionInset: CGFloat = 3
     private static let font = NSFont.systemFont(ofSize: NSFont.systemFontSize, weight: .medium)
 
     init(model: EditorModel) {
@@ -134,7 +134,7 @@ final class ModulePickerView: NSView {
 /// span the whole slot, so the slot draws its own behind the picker, as the toolbar draws it behind an item.
 final class ModulePickerSlot: NSView {
     /// The toolbar's glass behind an item: as tall and as round as AppKit's.
-    private static let platterHeight: CGFloat = 36
+    private static let platterHeight: CGFloat = 28
     private let picker: ModulePickerView
     private let platter = NSGlassEffectView()
 

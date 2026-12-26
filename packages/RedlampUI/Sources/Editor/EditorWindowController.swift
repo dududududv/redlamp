@@ -62,7 +62,7 @@ public final class EditorWindowController: NSWindowController, NSToolbarDelegate
         window.contentViewController = root
         window.contentMinSize = CGSize(width: 1100, height: 700)
         window.setContentSize(CGSize(width: 1600, height: 1000))
-        window.toolbarStyle = .unified
+        window.toolbarStyle = .unifiedCompact
         window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
@@ -170,11 +170,7 @@ public final class EditorWindowController: NSWindowController, NSToolbarDelegate
                 label: label, symbol: left ? "sidebar.left" : "sidebar.right",
                 toggle: { [weak self] in self?.tryToPerform(action, with: nil) },
             ).focusEffectDisabled()
-            if left {
-                item.view = SidebarToggleHost(rootView: control)
-            } else {
-                item.view = NSHostingView(rootView: control)
-            }
+            item.view = NSHostingView(rootView: control)
             item.isBordered = false
             return item
         case .modules:
@@ -347,15 +343,6 @@ private final class FocusRootView: NSView {
     }
 }
 
-/// AppKit leaves room for a glass bezel beside the window controls. Move the whole
-/// borderless button into that space so the hover and click areas stay centered.
-private final class SidebarToggleHost<Content: View>: NSHostingView<Content> {
-    override var alignmentRectInsets: NSEdgeInsets {
-        NSEdgeInsets(top: 0, left: 10, bottom: 0, right: -10)
-    }
-}
-
-/// A quiet titlebar control with the same hit area as a standard toolbar button.
 private struct PanelToggle: View {
     let label: String
     let symbol: String
@@ -365,9 +352,9 @@ private struct PanelToggle: View {
     var body: some View {
         Button(action: toggle) {
             Image(systemName: symbol)
-                .font(.system(size: 15))
+                .font(.system(size: 12))
                 .foregroundStyle(Color.primary.opacity(hovered ? 0.94 : 0.68))
-                .frame(width: 36, height: 36)
+                .frame(width: 30, height: 30)
                 .background(Color.primary.opacity(hovered ? 0.08 : 0), in: Circle())
                 .contentShape(Rectangle())
         }

@@ -320,84 +320,82 @@ private struct StatusPill: View {
 
 /// Floating Liquid Glass controls. Glass lives only on floating chrome, never behind
 /// the photo's editing surface.
-private struct CanvasControls: View {
+struct CanvasControls: View {
     private let controlHeight: CGFloat = 22
     private let inset: CGFloat = 4
     @Environment(EditorModel.self) private var model
 
     var body: some View {
-        @Bindable var model = model
-        GlassEffectContainer(spacing: 8) {
-            HStack(spacing: 8) {
-                HStack(spacing: 2) {
-                    zoomButton(String(localized: "Fit"), .fit)
-                    zoomButton(String(localized: "Fill"), .fill)
-                    zoomButton("1:1", .oneToOne)
-                    zoomButton("2:1", .twoToOne)
-                    Text("\(model.canvas.zoomPercent)%")
-                        .font(Theme.captionFont.monospacedDigit())
-                        .foregroundStyle(Theme.secondaryLabel)
-                        .frame(minWidth: 38)
-                        .padding(.trailing, 2)
-                        .fixedSize()
-                }
-                .padding(inset)
-                .glassEffect(.regular, in: .capsule)
-
-                HStack(spacing: 4) {
-                    HStack(spacing: 0) {
-                        iconToggle(
-                            model.compareLayout.symbol,
-                            isOn: $model.showBefore,
-                            help: String(localized: "Before / After (\\)"),
-                        )
-                        Menu {
-                            CompareLayoutPicker()
-                        } label: {
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 8, weight: .semibold))
-                                .foregroundStyle(Theme.label)
-                                .frame(width: 12, height: controlHeight)
-                        }
-                        .menuStyle(.button)
-                        .buttonStyle(.plain)
-                        .menuIndicator(.hidden)
-                        .fixedSize()
-                        .help(String(localized: "Before / After Layout (Y)"))
-                    }
-                    iconToggle(
-                        "exclamationmark.triangle",
-                        isOn: $model.showClipping,
-                        help: String(localized: "Show Clipping (J)"),
-                    )
-                    iconToggle(
-                        "camera.aperture",
-                        isOn: $model.showRawClipping,
-                        help: String(localized: "Show Sensor Clipping (⌥J)"),
-                    )
-                    iconToggle(
-                        "square.dashed",
-                        isOn: $model.colorAssessment,
-                        help: String(localized: "Color Assessment View (⇧L)"),
-                    )
-                }
-                .padding(inset)
-                .glassEffect(.regular, in: .capsule)
-
-                if let time = model.lastRenderTime {
-                    Text(String(
-                        format: "%.1f ms",
-                        Double(time.components.attoseconds) / 1e15 + Double(time.components.seconds) * 1000,
-                    ))
-                    .font(Theme.captionFont.monospacedDigit())
-                    .foregroundStyle(Theme.secondaryLabel)
-                    .padding(.horizontal, 10)
-                    .frame(height: controlHeight + 2 * inset)
-                    .glassEffect(.regular, in: .capsule)
-                    .help(String(localized: "GPU render time of the last frame"))
-                }
+        ViewThatFits(in: .horizontal) {
+            GlassEffectContainer(spacing: 8) {
+                HStack(spacing: 8) { groups }
+            }
+            GlassEffectContainer(spacing: 8) {
+                VStack(spacing: 8) { groups }
             }
         }
+    }
+
+    /// Keep each glass group at its natural width. A narrow stage can wrap
+    /// between groups without shrinking the selection or the hit targets.
+    @ViewBuilder private var groups: some View {
+        @Bindable var model = model
+        HStack(spacing: 2) {
+            zoomButton(String(localized: "Fit"), .fit)
+            zoomButton(String(localized: "Fill"), .fill)
+            zoomButton("1:1", .oneToOne)
+            zoomButton("2:1", .twoToOne)
+            Text("\(model.canvas.zoomPercent)%")
+                .font(Theme.captionFont.monospacedDigit())
+                .foregroundStyle(Theme.secondaryLabel)
+                .frame(minWidth: 38)
+                .padding(.trailing, 2)
+                .fixedSize()
+        }
+        .fixedSize()
+        .padding(inset)
+        .glassEffect(.regular, in: .capsule)
+
+        HStack(spacing: 4) {
+            HStack(spacing: 0) {
+                iconToggle(
+                    model.compareLayout.symbol,
+                    isOn: $model.showBefore,
+                    help: String(localized: "Before / After (\\)"),
+                )
+                Menu {
+                    CompareLayoutPicker()
+                } label: {
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 8, weight: .semibold))
+                        .foregroundStyle(Theme.label)
+                        .frame(width: 12, height: controlHeight)
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help(String(localized: "Before / After Layout (Y)"))
+            }
+            iconToggle(
+                "exclamationmark.triangle",
+                isOn: $model.showClipping,
+                help: String(localized: "Show Clipping (J)"),
+            )
+            iconToggle(
+                "camera.aperture",
+                isOn: $model.showRawClipping,
+                help: String(localized: "Show Sensor Clipping (⌥J)"),
+            )
+            iconToggle(
+                "square.dashed",
+                isOn: $model.colorAssessment,
+                help: String(localized: "Color Assessment View (⇧L)"),
+            )
+        }
+        .fixedSize()
+        .padding(inset)
+        .glassEffect(.regular, in: .capsule)
     }
 
     private func zoomButton(_ title: String, _ zoom: CanvasController.Zoom) -> some View {
@@ -405,14 +403,7 @@ private struct CanvasControls: View {
         return Button {
             withAnimation(.snappy) { model.canvas.zoom = zoom }
         } label: {
-            Text(verbatim: title)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(selected ? Theme.labelHover : Theme.label)
-                .fixedSize()
-                .padding(.horizontal, 7)
-                .frame(minWidth: 30, minHeight: controlHeight)
-                .background(.primary.opacity(selected ? 0.18 : 0), in: .capsule)
-                .contentShape(Rectangle())
+            CanvasZoomLabel(title: title, selected: selected)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -431,6 +422,23 @@ private struct CanvasControls: View {
         }
         .buttonStyle(.plain)
         .help(help)
+    }
+}
+
+struct CanvasZoomLabel: View {
+    let title: String
+    let selected: Bool
+
+    var body: some View {
+        Text(verbatim: title)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(selected ? Theme.labelHover : Theme.label)
+            .lineLimit(1)
+            .padding(.horizontal, 7)
+            .frame(minWidth: 30, minHeight: 22)
+            .fixedSize()
+            .background(.primary.opacity(selected ? 0.18 : 0), in: .capsule)
+            .contentShape(Rectangle())
     }
 }
 

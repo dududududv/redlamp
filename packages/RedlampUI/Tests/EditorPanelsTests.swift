@@ -227,3 +227,56 @@ struct EditorPanelsTests {
         return split.splitViewItems
     }
 }
+
+/// Offscreen layout checks, without ordering a window above other applications.
+@MainActor
+struct EditorChromeTests {
+    @Test func `the zoom selection encloses a localized label under compression`() throws {
+        _ = NSApplication.shared
+        let title = "适合窗口"
+        for selected in [true, false] {
+            let view = CanvasZoomLabel(title: title, selected: selected)
+            let renderer = ImageRenderer(content: view)
+            renderer.proposedSize = ProposedViewSize(width: 30, height: 22)
+            let image = try #require(renderer.cgImage)
+            let font = NSFont.systemFont(ofSize: 11, weight: .medium)
+            let width = (title as NSString).size(withAttributes: [.font: font]).width
+            #expect(CGFloat(image.width) >= width + 13)
+            #expect(image.height == 22)
+        }
+    }
+
+    @Test func `a narrow stage wraps whole control groups`() throws {
+        _ = NSApplication.shared
+        let model = EditorModel(engine: StubEngine())
+        let controls = CanvasControls().environment(model)
+        func rendered(width: CGFloat) throws -> CGImage {
+            let renderer = ImageRenderer(content: controls)
+            renderer.proposedSize = ProposedViewSize(width: width, height: 200)
+            return try #require(renderer.cgImage)
+        }
+        let wide = try rendered(width: 600)
+        let narrow = try rendered(width: 274)
+        #expect(wide.height == 30)
+        #expect(narrow.height == wide.height * 2 + 8)
+        #expect(narrow.width <= 274)
+    }
+
+    @Test func `the compact title bar keeps native window controls and sidebar toggle aligned`() throws {
+        _ = NSApplication.shared
+        let controller = EditorWindowController(
+            model: EditorModel(engine: StubEngine()), theme: ThemeSettings(),
+            onOpen: {}, onExport: {}, onExportWithPrevious: {},
+        )
+        let window = try #require(controller.window)
+        window.contentView?.superview?.layoutSubtreeIfNeeded()
+        let green = try #require(window.standardWindowButton(.zoomButton))
+        let toggle = try #require(window.toolbar?.items.first?.view)
+        let greenFrame = green.convert(green.bounds, to: nil)
+        let toggleFrame = toggle.convert(toggle.bounds, to: nil)
+        #expect(window.toolbarStyle == .unifiedCompact)
+        #expect(abs(greenFrame.midY - toggleFrame.midY) <= 1)
+        #expect(toggleFrame.minX > greenFrame.maxX)
+        #expect(window.frame.height - greenFrame.midY <= 24)
+    }
+}
