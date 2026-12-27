@@ -238,42 +238,59 @@ final class FilterAttributeRow: NSView {
 
     override func layout() {
         super.layout()
-        let (gap, labelled) = fitting()
+        _ = arrange(in: bounds.width, placing: true)
+    }
+
+    /// Keep each set of related controls together when even dropping the labels isn't enough.
+    func height(for width: CGFloat) -> CGFloat {
+        arrange(in: width, placing: false)
+    }
+
+    private func arrange(in available: CGFloat, placing: Bool) -> CGFloat {
+        let (gap, labelled) = fitting(available)
+        let row = LibraryFilterBarView.attributeHeight
         var x: CGFloat = 12
+        var y: CGFloat = 0
         for (index, group) in groups.enumerated() {
             let shown = labelled.contains(index)
-            if group.label.isHidden == shown {
+            let labelWidth = shown ? filterWidth(group.label) + 4 : 0
+            let groupWidth = group.controls.reduce(labelWidth) { $0 + width(of: $1) + 1 }
+            if x > 12, x + groupWidth > available - gap {
+                y += row
+                x = 12
+            }
+            if placing {
                 group.label.isHidden = !shown
+                if shown {
+                    group.label.frame = CGRect(x: x, y: y + (row - 15) / 2, width: labelWidth - 4, height: 15)
+                }
+                var left = x + labelWidth
+                for control in group.controls {
+                    let width = width(of: control)
+                    control.frame = CGRect(x: left, y: y + (row - 22) / 2, width: width, height: 22)
+                    left += width + 1
+                }
             }
-            if shown {
-                let width = filterWidth(group.label)
-                group.label.frame = CGRect(x: x, y: (bounds.height - 15) / 2, width: width, height: 15)
-                x += width + 4
-            }
-            for control in group.controls {
-                let controlWidth = width(of: control)
-                control.frame = CGRect(x: x, y: (bounds.height - 22) / 2, width: controlWidth, height: 22)
-                x += controlWidth + 1
-            }
-            x += gap
+            x += groupWidth + gap
         }
+        return y + row
     }
 
     /// The gap after each group, and the groups shown with their labels: every label and the widest gap that
     /// fit; else as the row narrows, gaps down to 4 points, then without the labels of the groups whose buttons
     /// say what they are (`labelsThatGo`), one at a time from the first, so every button stays in reach.
-    private func fitting() -> (gap: CGFloat, labelled: Set<Int>) {
+    private func fitting(_ available: CGFloat) -> (gap: CGFloat, labelled: Set<Int>) {
         let labels = groups.map { filterWidth($0.label) + 4 }
         let controls = groups.reduce(CGFloat(12)) { width, group in
             group.controls.reduce(width) { $0 + self.width(of: $1) + 1 }
         }
         let count = CGFloat(groups.count)
         var width = controls + labels.reduce(0, +)
-        guard width + 12 * count > bounds.width else { return (12, Set(groups.indices)) }
-        let gap = min(12, max(4, ((bounds.width - width) / count).rounded(.down)))
+        guard width + 12 * count > available else { return (12, Set(groups.indices)) }
+        let gap = min(12, max(4, ((available - width) / count).rounded(.down)))
         width += gap * count
         var labelled = Set(groups.indices)
-        for index in 0 ..< min(Self.labelsThatGo, groups.count) where width > bounds.width {
+        for index in 0 ..< min(Self.labelsThatGo, groups.count) where width > available {
             labelled.remove(index)
             width -= labels[index]
         }

@@ -117,7 +117,6 @@ final class LibraryModuleView: NSView {
             filmstripStatus.bottomAnchor.constraint(equalTo: toolbar.topAnchor, constant: -4),
             toolbar.leadingAnchor.constraint(equalTo: stage.leadingAnchor),
             toolbar.trailingAnchor.constraint(equalTo: stage.trailingAnchor),
-            toolbar.heightAnchor.constraint(equalToConstant: LibraryToolbarView.height),
             filterBar.leadingAnchor.constraint(equalTo: stage.leadingAnchor),
             filterBar.trailingAnchor.constraint(equalTo: stage.trailingAnchor),
             filterBar.topAnchor.constraint(equalTo: stage.topAnchor),
@@ -224,9 +223,9 @@ final class LibraryModuleView: NSView {
     /// The filter bar above the grid while the library is on, as tall as its row and the rows open beneath it;
     /// `\` showing those rows gives its search field the keyboard, and hiding them gives it back to the grid.
     private func showFilterBar(_ shown: Bool, rows: Bool) {
-        let height = shown ? filterBar.intrinsicContentSize.height : 0
-        if filterHeight?.constant != height {
-            filterHeight?.constant = height
+        // When visible the search field can wrap its menus onto a second row.
+        if filterHeight?.isActive == shown {
+            filterHeight?.isActive = !shown
         }
         if filterBar.isHidden == shown {
             filterBar.isHidden = !shown

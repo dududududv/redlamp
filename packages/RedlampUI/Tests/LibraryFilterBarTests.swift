@@ -42,6 +42,49 @@ extension LibraryFilterTests {
         return window
     }
 
+    @Test func `filter and grid controls wrap without overlap and return to one row`() async throws {
+        defer { cleanUp() }
+        let (model, _) = try await open()
+        let window = barWindow(model)
+        defer { window.contentViewController = nil }
+        let content = try #require(window.contentView)
+        let bar = try #require(Self.find(LibraryFilterBarView.self, in: content))
+        let toolbar = try #require(Self.find(LibraryToolbarView.self, in: content))
+        try await eventually { !bar.isHidden }
+        for width: CGFloat in [1024, 1152, 1280, 1600, 1024, 1600] {
+            window.setContentSize(NSSize(width: width, height: 720))
+            content.layoutSubtreeIfNeeded()
+            for row in [bar, toolbar] as [NSView] {
+                let controls = row.subviews.filter { !$0.isHidden && !$0.frame.isEmpty }
+                for (index, control) in controls.enumerated() {
+                    #expect(row.bounds.contains(control.frame), "\(control) at \(width)")
+                    for other in controls.dropFirst(index + 1) {
+                        #expect(!control.frame.intersects(other.frame), "\(control) and \(other) at \(width)")
+                    }
+                }
+            }
+            #expect(bar.field.bounds.width >= 160)
+            if width == 1600 {
+                #expect(bar.bounds.height == LibraryFilterBarView.rowHeight)
+                #expect(toolbar.bounds.height == LibraryToolbarView.height)
+            }
+        }
+
+        let attributes = try #require(Self.find(FilterAttributeRow.self, in: bar))
+        window.setContentSize(NSSize(width: 1024, height: 720))
+        content.layoutSubtreeIfNeeded()
+        let button = bar.field.attributeButton
+        let center = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
+        #expect(content.superview?.hitTest(center) === button)
+        button.performClick(nil)
+        try await eventually { !attributes.isHidden }
+        content.layoutSubtreeIfNeeded()
+        #expect(bar.bounds.contains(attributes.frame))
+        for control in attributes.subviews where !control.isHidden {
+            #expect(attributes.bounds.contains(control.frame), "\(control)")
+        }
+    }
+
     @Test func `a query's text splits into terms at spaces outside quotes and parentheses`() {
         #expect(FilterQueryTerms.split("camera:\"Canon EOS R5\"  rating>=3 (kw:a OR kw:b) -flag:reject OR x") == [
             "camera:\"Canon EOS R5\"", "rating>=3", "(kw:a OR kw:b)", "-flag:reject", "OR", "x",

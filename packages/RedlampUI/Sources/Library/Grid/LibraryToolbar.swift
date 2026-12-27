@@ -173,6 +173,159 @@ final class LibraryToolbarView: NSView, NSTextFieldDelegate, ThemeFollowing {
         looseness.trackFillColor = LibraryLook.tokens.nativeTint?.nsColor
     }
 
+    override var isFlipped: Bool {
+        true
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        trackers.forEach { $0.cancel() }
+        trackers = []
+        guard window != nil else { return }
+        trackers = [
+            Tracker { [weak self] in
+                guard let self else { return }
+                let state = model.libraryViews
+                let inGrid = model.libraryView == .grid
+                grid.isOn = inGrid
+                loupe.isOn = model.libraryView == .loupe
+                compare.isOn = model.libraryView == .compare
+                survey.isOn = model.libraryView == .survey
+                for (style, button) in styles {
+                    button.isOn = state.cellStyle == style
+                    Self.set(button, hidden: !inGrid)
+                }
+                Self.set(size, hidden: !inGrid)
+                size.value = state.thumbnailSize
+                updateZoom(state)
+                updateGroups(inGrid: inGrid)
+                updatePainter(inGrid: inGrid)
+                let layout: [CGFloat] = [
+                    inGrid ? 1 : 0, fit.isHidden ? 0 : 1, zoomStatusWidth, looseness.isHidden ? 0 : 1,
+                    unpicked.isHidden ? 0 : unpickedWidth,
+                    paints.isHidden ? 0 : 1,
+                ]
+                if layout != laidOut {
+                    laidOut = layout
+                    needsLayout = true
+                }
+            },
+            // Apart from the rest: every step of a held arrow key changes the selection.
+            Tracker { [weak self] in
+                guard let self else { return }
+                let hasPhoto = model.selection != nil
+                develop.isEnabled = hasPhoto
+                finder.isEnabled = hasPhoto
+                loupe.isEnabled = hasPhoto
+                compare.isEnabled = hasPhoto
+                survey.isEnabled = hasPhoto
+                fit.isEnabled = hasPhoto
+                actual.isEnabled = hasPhoto
+            },
+            // And a move's progress, which changes ten times a second.
+            Tracker { [weak self] in
+                guard let self else { return }
+                showMoving(model.moveProgress)
+            },
+        ]
+    }
+
+    private var zoomStatusWidth: CGFloat = 0
+
+    private var rows = 1
+
+    override var intrinsicContentSize: NSSize {
+        NSSize(width: NSView.noIntrinsicMetric, height: Self.height * CGFloat(rows))
+    }
+
+    override func layout() {
+        super.layout()
+        // Keep the navigation and photo actions on the first row. Wrap whole groups so
+        // a slider never takes the clicks meant for the menu or the painter beside it.
+        let right = bounds.width - 12
+        let top = (Self.height - 22) / 2
+        finder.frame = CGRect(x: right - 28, y: top, width: 28, height: 22)
+        develop.frame = CGRect(x: right - 58, y: top, width: 28, height: 22)
+        var x: CGFloat = 12
+        var y = top
+        var limit = develop.frame.minX - 12
+        func makeRoom(_ width: CGFloat, gap: CGFloat = 14) {
+            if x + gap + width > limit {
+                y += Self.height
+                x = 12
+                limit = right
+            } else {
+                x += gap
+            }
+        }
+        func place(_ view: NSView, width: CGFloat) {
+            view.frame = CGRect(x: x, y: y, width: width, height: 22)
+            x += width + 2
+        }
+        for button in [grid, loupe, compare, survey] {
+            place(button, width: 28)
+        }
+        if model.libraryView == .grid {
+            makeRoom(30 * CGFloat(styles.count))
+            for style in GridCellStyle.allCases {
+                if let button = styles[style] {
+                    place(button, width: 28)
+                }
+            }
+            makeRoom(paints.isHidden ? 28 : 230)
+            place(painterButton, width: 28)
+            if !paints.isHidden {
+                place(paints, width: 200)
+            }
+            makeRoom(150)
+            place(groupBy, width: 150)
+            if !looseness.isHidden {
+                makeRoom(188, gap: 8)
+                for (view, width) in [(tighter, 44), (looseness, 96), (looser, 40)] as [(NSView, CGFloat)] {
+                    place(view, width: width)
+                    x += 2
+                }
+            }
+            if !unpicked.isHidden {
+                makeRoom(unpickedWidth, gap: 8)
+                place(unpicked, width: unpickedWidth)
+            }
+            makeRoom(90)
+            let sliderWidth = min(200, limit - x)
+            size.frame = CGRect(x: limit - sliderWidth, y: y, width: sliderWidth, height: 22)
+            x = limit
+        } else if !fit.isHidden {
+            let fitWidth = max(40, fit.titleWidth + 14)
+            makeRoom(fitWidth + 42)
+            place(fit, width: fitWidth)
+            place(actual, width: 40)
+            if !zoomPercent.isHidden {
+                makeRoom(zoomStatusWidth, gap: 8)
+                place(zoomPercent, width: zoomStatusWidth)
+            }
+        }
+        if showsMoving {
+            makeRoom(min(390, right - 12))
+            place(moving, width: min(240, max(0, limit - x - 150)))
+            place(movingBar, width: 120)
+            if !movingStop.isHidden {
+                place(movingStop, width: 22)
+            }
+        }
+        ToolbarLook.place(viewGroup, behind: [grid, loupe, compare, survey])
+        ToolbarLook.place(styleGroup, behind: GridCellStyle.allCases.compactMap { styles[$0] })
+        ToolbarLook.place(zoomGroup, behind: [fit, actual])
+        let count = 1 + Int((y - top) / Self.height)
+        if rows != count {
+            rows = count
+            invalidateIntrinsicContentSize()
+        }
+    }
+}
+
+// MARK: - Toolbar controls
+
+extension LibraryToolbarView {
     private func setUpGroups() {
         let model = model
         groupBy.controlSize = .small
@@ -266,65 +419,6 @@ final class LibraryToolbarView: NSView, NSTextFieldDelegate, ThemeFollowing {
             unpicked.state = shown
         }
     }
-
-    override var isFlipped: Bool {
-        true
-    }
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        trackers.forEach { $0.cancel() }
-        trackers = []
-        guard window != nil else { return }
-        trackers = [
-            Tracker { [weak self] in
-                guard let self else { return }
-                let state = model.libraryViews
-                let inGrid = model.libraryView == .grid
-                grid.isOn = inGrid
-                loupe.isOn = model.libraryView == .loupe
-                compare.isOn = model.libraryView == .compare
-                survey.isOn = model.libraryView == .survey
-                for (style, button) in styles {
-                    button.isOn = state.cellStyle == style
-                    Self.set(button, hidden: !inGrid)
-                }
-                Self.set(size, hidden: !inGrid)
-                size.value = state.thumbnailSize
-                updateZoom(state)
-                updateGroups(inGrid: inGrid)
-                updatePainter(inGrid: inGrid)
-                let layout: [CGFloat] = [
-                    inGrid ? 1 : 0, fit.isHidden ? 0 : 1, zoomStatusWidth, looseness.isHidden ? 0 : 1,
-                    unpicked.isHidden ? 0 : unpickedWidth,
-                    paints.isHidden ? 0 : 1,
-                ]
-                if layout != laidOut {
-                    laidOut = layout
-                    needsLayout = true
-                }
-            },
-            // Apart from the rest: every step of a held arrow key changes the selection.
-            Tracker { [weak self] in
-                guard let self else { return }
-                let hasPhoto = model.selection != nil
-                develop.isEnabled = hasPhoto
-                finder.isEnabled = hasPhoto
-                loupe.isEnabled = hasPhoto
-                compare.isEnabled = hasPhoto
-                survey.isEnabled = hasPhoto
-                fit.isEnabled = hasPhoto
-                actual.isEnabled = hasPhoto
-            },
-            // And a move's progress, which changes ten times a second.
-            Tracker { [weak self] in
-                guard let self else { return }
-                showMoving(model.moveProgress)
-            },
-        ]
-    }
-
-    private var zoomStatusWidth: CGFloat = 0
 
     /// A requested zoom is not a confirmation that full-size pixels arrived.
     private func updateZoom(_ state: LibraryViewState) {
@@ -451,72 +545,6 @@ final class LibraryToolbarView: NSView, NSTextFieldDelegate, ThemeFollowing {
         if view.isHidden != hidden {
             view.isHidden = hidden
         }
-    }
-
-    override func layout() {
-        super.layout()
-        var x: CGFloat = 12
-        func place(_ view: NSView, width: CGFloat) {
-            view.frame = CGRect(x: x, y: (bounds.height - 22) / 2, width: width, height: 22)
-            x += width + 2
-        }
-        for button in [grid, loupe, compare, survey] {
-            place(button, width: 28)
-        }
-        x += 14
-        if model.libraryView == .grid {
-            for style in GridCellStyle.allCases {
-                if let button = styles[style] {
-                    place(button, width: 28)
-                }
-            }
-            x += 14
-            place(painterButton, width: 28)
-            if !paints.isHidden {
-                place(paints, width: 200)
-            }
-            x += 14
-            place(groupBy, width: 150)
-            if !looseness.isHidden {
-                x += 8
-                for (view, width) in [(tighter, 44), (looseness, 96), (looser, 40)] as [(NSView, CGFloat)] {
-                    place(view, width: width)
-                    x += 2
-                }
-            }
-            if !unpicked.isHidden {
-                x += 8
-                place(unpicked, width: unpickedWidth)
-            }
-        } else if !fit.isHidden {
-            place(fit, width: max(40, fit.titleWidth + 14))
-            place(actual, width: 40)
-            if !zoomPercent.isHidden {
-                x += 8
-                place(zoomPercent, width: min(zoomStatusWidth, max(0, bounds.width - x - 80)))
-            }
-        }
-        if showsMoving {
-            x += 14
-            place(moving, width: 240)
-            place(movingBar, width: 120)
-            if !movingStop.isHidden {
-                place(movingStop, width: 22)
-            }
-        }
-        let right = bounds.width - 12
-        finder.frame = CGRect(x: right - 28, y: (bounds.height - 22) / 2, width: 28, height: 22)
-        develop.frame = CGRect(x: right - 58, y: (bounds.height - 22) / 2, width: 28, height: 22)
-        ToolbarLook.place(viewGroup, behind: [grid, loupe, compare, survey])
-        ToolbarLook.place(styleGroup, behind: GridCellStyle.allCases.compactMap { styles[$0] })
-        ToolbarLook.place(zoomGroup, behind: [fit, actual])
-        let sliderWidth = min(200, max(develop.frame.minX - x - 24, 90))
-        size.frame = CGRect(
-            x: develop.frame.minX - 16 - sliderWidth,
-            y: (bounds.height - 22) / 2,
-            width: sliderWidth,
-            height: 22,
-        )
     }
 }
 

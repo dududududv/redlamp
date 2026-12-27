@@ -142,9 +142,17 @@ final class LibraryFilterBarView: NSView, NSTokenFieldDelegate, ThemeFollowing {
         NSSize(width: NSView.noIntrinsicMetric, height: height)
     }
 
-    /// The row, and each row open beneath it.
-    private var height: CGFloat {
-        Self.rowHeight + (isOpen(.attribute) ? Self.attributeHeight : 0) + (isOpen(.metadata) ? Self.metadataHeight : 0)
+    /// Leave the search field enough room for its text and both section buttons.
+    private var wrapsMenus: Bool {
+        bounds.width < 620
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        let oldWidth = bounds.width
+        super.setFrameSize(newSize)
+        if bounds.width != oldWidth {
+            invalidateIntrinsicContentSize()
+        }
     }
 
     private func isOpen(_ section: FilterSection) -> Bool {
@@ -331,23 +339,28 @@ final class LibraryFilterBarView: NSView, NSTokenFieldDelegate, ThemeFollowing {
         let row = Self.rowHeight
         let height = FilterSearchField.height
         let y = (row - height) / 2
+        let menuY = headerHeight - row + y
         var right = bounds.width - 12
         func placeRight(_ view: NSView, width: CGFloat) {
             right -= width
-            view.frame = CGRect(x: right, y: y, width: width, height: height)
+            view.frame = CGRect(x: right, y: menuY, width: width, height: height)
             right -= Self.gap
         }
+        let menuWidth = max(0, (bounds.width - 24 - 64 - 3 * Self.gap) / 2)
         placeRight(lock, width: 32)
-        placeRight(presets, width: min(max(presets.intrinsicContentSize.width, 110), 150))
+        placeRight(presets, width: min(max(presets.intrinsicContentSize.width, 110), 150, menuWidth))
         placeRight(direction, width: 32)
-        placeRight(sort, width: min(max(sort.intrinsicContentSize.width, 110), 140))
+        placeRight(sort, width: min(max(sort.intrinsicContentSize.width, 110), 140, menuWidth))
+        if wrapsMenus {
+            right = bounds.width - 12
+        }
         let offersWidth = offers.isHidden ? 0 : offers.fittingWidth + Self.gap
         let searchAllWidth = searchAllWanted ? searchAll.fittingWidth + Self.gap : 0
         let filterOffWidth = filterOff.isHidden ? 0 : filterOff.fittingWidth + Self.gap
         var room = right - 12 - Self.gap
         let least: CGFloat = offers.isHidden ? 300 : 280
         let fieldWidth = max(min(room - offersWidth - searchAllWidth - filterOffWidth - Self.statusRoom, 600), least)
-        fieldGlass.frame = CGRect(x: 12, y: y, width: max(min(fieldWidth, room), 120), height: height)
+        fieldGlass.frame = CGRect(x: 12, y: y, width: max(min(fieldWidth, room - filterOffWidth), 0), height: height)
         field.frame = fieldGlass.bounds
         room -= fieldGlass.frame.width + Self.gap
         var x = fieldGlass.frame.maxX + Self.gap
@@ -367,10 +380,10 @@ final class LibraryFilterBarView: NSView, NSTokenFieldDelegate, ThemeFollowing {
         }
         let statusWidth = right - x
         status.frame = CGRect(x: x, y: (row - 17) / 2, width: statusWidth < 70 ? 0 : statusWidth, height: 17)
-        var top = row
+        var top = headerHeight
         if isOpen(.attribute) {
-            attributes.frame = CGRect(x: 0, y: top, width: bounds.width, height: Self.attributeHeight)
-            top += Self.attributeHeight
+            attributes.frame = CGRect(x: 0, y: top, width: bounds.width, height: attributes.height(for: bounds.width))
+            top += attributes.frame.height
         }
         if isOpen(.metadata) {
             columns.frame = CGRect(x: 0, y: top, width: bounds.width, height: Self.metadataHeight)
@@ -389,6 +402,16 @@ final class LibraryFilterBarView: NSView, NSTokenFieldDelegate, ThemeFollowing {
 }
 
 extension LibraryFilterBarView {
+    private var headerHeight: CGFloat {
+        Self.rowHeight + (wrapsMenus ? FilterSearchField.height + Self.gap : 0)
+    }
+
+    /// The search row, its menus, and each section open beneath them.
+    private var height: CGFloat {
+        headerHeight + (isOpen(.attribute) ? attributes.height(for: bounds.width) : 0) +
+            (isOpen(.metadata) ? Self.metadataHeight : 0)
+    }
+
     /// The completions under the text being typed, in the view that holds the bar.
     private func placeCompletions() {
         guard let host = completions.superview else { return }

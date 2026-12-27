@@ -227,6 +227,119 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
         model.toggleSensorClipping()
     }
 
+    override func layout() {
+        super.layout()
+        let size = LoupeBadgesView.size
+        let middle = stacksTools ? Self.captionHeight + JudgingBar.height / 2 : Self.captionHeight / 2
+        badges.frame = CGRect(
+            x: bounds.width - Self.inset - size.width, y: middle - size.height / 2, width: size.width,
+            height: size.height,
+        )
+        autoAdvance.frame = CGRect(
+            x: badges.frame.minX - Self.inset - 28, y: middle - JudgingBar.height / 2, width: 28,
+            height: JudgingBar.height,
+        )
+        let tools = judgingBar.width
+        judgingBar.frame = CGRect(
+            x: autoAdvance.frame.minX - 12 - tools, y: middle - JudgingBar.height / 2, width: tools,
+            height: JudgingBar.height,
+        )
+        let width = max((stacksTools ? bounds.width : judgingBar.frame.minX) - Self.inset * 2, 0)
+        name.frame = CGRect(x: Self.inset, y: 2, width: width, height: name.intrinsicContentSize.height)
+        caption.frame = CGRect(x: Self.inset, y: 18, width: width, height: caption.intrinsicContentSize.height)
+        showCaption(captionDetails)
+        layoutPhoto()
+    }
+
+    // MARK: - Trackpad and mouse
+
+    override func magnify(with event: NSEvent) {
+        magnify(by: 1 + event.magnification, at: convert(event.locationInWindow, from: nil))
+    }
+
+    func magnify(by factor: CGFloat, at point: CGPoint) {
+        guard shown != nil, let pixels = Self.laidOut(pixelSize, image: image),
+              let next = LoupeGesture.zoom(
+                  frame: photo.frame, bounds: bounds, fitArea: fitArea, pixels: pixels,
+                  backing: window?.backingScaleFactor ?? 2, factor: factor, at: point, knownSize: pixelSize != nil,
+              ) else { return }
+        focus = next.focus
+        model.setLoupeZoom(next.zoom)
+        // The next gesture event can arrive before the observation tracker runs.
+        layoutPhoto()
+    }
+
+    override func smartMagnify(with event: NSEvent) {
+        toggleZoom(at: convert(event.locationInWindow, from: nil))
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        guard event.hasPreciseScrollingDeltas, zoom != .fit else {
+            return super.scrollWheel(with: event)
+        }
+        pan(by: CGPoint(x: event.scrollingDeltaX, y: event.scrollingDeltaY))
+    }
+
+    func pan(by delta: CGPoint) {
+        guard zoom != .fit, let next = LoupeGesture.pan(frame: photo.frame, bounds: bounds, by: delta) else { return }
+        focus = next
+        layoutPhoto()
+    }
+
+    override var acceptsFirstResponder: Bool {
+        true
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
+        drag = (convert(event.locationInWindow, from: nil), focus, false)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        defer { judging.pointerMoved(to: point) }
+        guard var drag, zoom != .fit else { return }
+        let moved = CGPoint(x: point.x - drag.start.x, y: point.y - drag.start.y)
+        if !drag.moved, hypot(moved.x, moved.y) < 3 {
+            return
+        }
+        drag.moved = true
+        self.drag = drag
+        let size = photo.frame.size
+        guard size.width > 0, size.height > 0 else { return }
+        focus = CGPoint(
+            x: min(max(drag.focus.x - moved.x / size.width, 0), 1),
+            y: min(max(drag.focus.y - moved.y / size.height, 0), 1),
+        )
+        layoutPhoto()
+    }
+
+    /// A click without a drag zooms to 1:1 where it landed, or fits the photo again.
+    override func mouseUp(with event: NSEvent) {
+        defer { drag = nil }
+        guard let drag, !drag.moved, model.selection != nil else { return }
+        toggleZoom(at: convert(event.locationInWindow, from: nil))
+    }
+
+    private func toggleZoom(at point: CGPoint) {
+        guard shown != nil else { return }
+        if zoom == .fit {
+            let frame = photo.frame
+            if frame.width > 0, frame.height > 0 {
+                focus = CGPoint(
+                    x: min(max((point.x - frame.minX) / frame.width, 0), 1),
+                    y: min(max((point.y - frame.minY) / frame.height, 0), 1),
+                )
+            }
+        }
+        model.toggleLoupeZoom()
+        zoomChanged()
+    }
+}
+
+// MARK: - Displaying the active photo
+
+extension LibraryLoupeView {
     private func show(_ photo: PhotoAddress?) {
         guard photo != shown else { return }
         shown = photo
@@ -385,10 +498,18 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
         return min(fitArea.width / size.width, fitArea.height / size.height) * (window?.backingScaleFactor ?? 2)
     }
 
+    private var stacksTools: Bool {
+        bounds.width - judgingBar.width - LoupeBadgesView.size.width - Self.inset * 4 - 40 < 160
+    }
+
+    private var headerHeight: CGFloat {
+        Self.captionHeight + (stacksTools ? JudgingBar.height + 4 : 0)
+    }
+
     private var fitArea: CGRect {
         CGRect(
-            x: Self.inset, y: Self.captionHeight, width: max(bounds.width - Self.inset * 2, 1),
-            height: max(bounds.height - Self.captionHeight - Self.inset, 1),
+            x: Self.inset, y: headerHeight, width: max(bounds.width - Self.inset * 2, 1),
+            height: max(bounds.height - headerHeight - Self.inset, 1),
         )
     }
 
@@ -447,29 +568,6 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
         return min(max(extent / 2 - focus * length, extent - length), 0)
     }
 
-    override func layout() {
-        super.layout()
-        let size = LoupeBadgesView.size
-        badges.frame = CGRect(
-            x: bounds.width - Self.inset - size.width, y: (Self.captionHeight - size.height) / 2, width: size.width,
-            height: size.height,
-        )
-        autoAdvance.frame = CGRect(
-            x: badges.frame.minX - Self.inset - 28, y: (Self.captionHeight - JudgingBar.height) / 2, width: 28,
-            height: JudgingBar.height,
-        )
-        let tools = judgingBar.width
-        judgingBar.frame = CGRect(
-            x: autoAdvance.frame.minX - 12 - tools, y: (Self.captionHeight - JudgingBar.height) / 2, width: tools,
-            height: JudgingBar.height,
-        )
-        let width = max(judgingBar.frame.minX - Self.inset * 2, 0)
-        name.frame = CGRect(x: Self.inset, y: 2, width: width, height: name.intrinsicContentSize.height)
-        caption.frame = CGRect(x: Self.inset, y: 18, width: width, height: caption.intrinsicContentSize.height)
-        showCaption(captionDetails)
-        layoutPhoto()
-    }
-
     /// What the caption shows of `details` in a frame `width` wide: their date and settings, whole fields left out
     /// from the end until the rest fits.
     static func caption(_ details: PhotoDetails, width: CGFloat) -> String {
@@ -492,91 +590,6 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
         if caption.stringValue != text {
             caption.stringValue = text
         }
-    }
-
-    // MARK: - Trackpad and mouse
-
-    override func magnify(with event: NSEvent) {
-        magnify(by: 1 + event.magnification, at: convert(event.locationInWindow, from: nil))
-    }
-
-    func magnify(by factor: CGFloat, at point: CGPoint) {
-        guard shown != nil, let pixels = Self.laidOut(pixelSize, image: image),
-              let next = LoupeGesture.zoom(
-                  frame: photo.frame, bounds: bounds, fitArea: fitArea, pixels: pixels,
-                  backing: window?.backingScaleFactor ?? 2, factor: factor, at: point, knownSize: pixelSize != nil,
-              ) else { return }
-        focus = next.focus
-        model.setLoupeZoom(next.zoom)
-        // The next gesture event can arrive before the observation tracker runs.
-        layoutPhoto()
-    }
-
-    override func smartMagnify(with event: NSEvent) {
-        toggleZoom(at: convert(event.locationInWindow, from: nil))
-    }
-
-    override func scrollWheel(with event: NSEvent) {
-        guard event.hasPreciseScrollingDeltas, zoom != .fit else {
-            return super.scrollWheel(with: event)
-        }
-        pan(by: CGPoint(x: event.scrollingDeltaX, y: event.scrollingDeltaY))
-    }
-
-    func pan(by delta: CGPoint) {
-        guard zoom != .fit, let next = LoupeGesture.pan(frame: photo.frame, bounds: bounds, by: delta) else { return }
-        focus = next
-        layoutPhoto()
-    }
-
-    override var acceptsFirstResponder: Bool {
-        true
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        window?.makeFirstResponder(self)
-        drag = (convert(event.locationInWindow, from: nil), focus, false)
-    }
-
-    override func mouseDragged(with event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil)
-        defer { judging.pointerMoved(to: point) }
-        guard var drag, zoom != .fit else { return }
-        let moved = CGPoint(x: point.x - drag.start.x, y: point.y - drag.start.y)
-        if !drag.moved, hypot(moved.x, moved.y) < 3 {
-            return
-        }
-        drag.moved = true
-        self.drag = drag
-        let size = photo.frame.size
-        guard size.width > 0, size.height > 0 else { return }
-        focus = CGPoint(
-            x: min(max(drag.focus.x - moved.x / size.width, 0), 1),
-            y: min(max(drag.focus.y - moved.y / size.height, 0), 1),
-        )
-        layoutPhoto()
-    }
-
-    /// A click without a drag zooms to 1:1 where it landed, or fits the photo again.
-    override func mouseUp(with event: NSEvent) {
-        defer { drag = nil }
-        guard let drag, !drag.moved, model.selection != nil else { return }
-        toggleZoom(at: convert(event.locationInWindow, from: nil))
-    }
-
-    private func toggleZoom(at point: CGPoint) {
-        guard shown != nil else { return }
-        if zoom == .fit {
-            let frame = photo.frame
-            if frame.width > 0, frame.height > 0 {
-                focus = CGPoint(
-                    x: min(max((point.x - frame.minX) / frame.width, 0), 1),
-                    y: min(max((point.y - frame.minY) / frame.height, 0), 1),
-                )
-            }
-        }
-        model.toggleLoupeZoom()
-        zoomChanged()
     }
 }
 

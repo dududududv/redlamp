@@ -282,9 +282,7 @@ final class CompareHalfView: NSView, ThemeFollowing {
     /// What's known of the photo: its date and camera settings.
     var details: PhotoDetails? {
         didSet {
-            caption.stringValue = details.map { [$0.date, $0.settings].filter { !$0.isEmpty }
-                .joined(separator: "  ·  ")
-            } ?? ""
+            showCaption()
         }
     }
 
@@ -323,22 +321,33 @@ final class CompareHalfView: NSView, ThemeFollowing {
         caption.textColor = tokens.label.nsColor
     }
 
+    private func showCaption() {
+        let text = details.map { LibraryLoupeView.caption($0, width: caption.frame.width) } ?? ""
+        if caption.stringValue != text {
+            caption.stringValue = text
+        }
+    }
+
     override func layout() {
         super.layout()
         let size = LoupeBadgesView.size
-        badges.frame = CGRect(
-            x: bounds.width - size.width, y: (Self.headerHeight - size.height) / 2, width: size.width,
-            height: size.height,
-        )
         let roleWidth = role.intrinsicContentSize.width
-        let text = max(bounds.width - size.width - 12, 0)
-        role.frame = CGRect(x: 0, y: 2, width: min(roleWidth, text), height: role.intrinsicContentSize.height)
-        name.frame = CGRect(
-            x: roleWidth + 6, y: 2, width: max(text - roleWidth - 6, 0), height: name.intrinsicContentSize.height,
+        let stacked = bounds.width - size.width - roleWidth < 128
+        let height = Self.headerHeight + (stacked ? 18 : 0)
+        badges.frame = CGRect(
+            x: bounds.width - size.width, y: stacked ? 2 : (Self.headerHeight - size.height) / 2,
+            width: size.width, height: size.height,
         )
-        caption.frame = CGRect(x: 0, y: 18, width: text, height: caption.intrinsicContentSize.height)
+        let text = stacked ? bounds.width : max(bounds.width - size.width - 12, 0)
+        role.frame = CGRect(x: 0, y: 2, width: min(roleWidth, text), height: role.intrinsicContentSize.height)
+        let left = stacked ? 0 : roleWidth + 6
+        name.frame = CGRect(
+            x: left, y: stacked ? 20 : 2, width: max(text - left, 0), height: name.intrinsicContentSize.height,
+        )
+        caption.frame = CGRect(x: 0, y: height - 16, width: text, height: caption.intrinsicContentSize.height)
+        showCaption()
         photo.frame = CGRect(
-            x: 0, y: Self.headerHeight, width: bounds.width, height: max(bounds.height - Self.headerHeight - 8, 1),
+            x: 0, y: height, width: bounds.width, height: max(bounds.height - height - 8, 1),
         )
     }
 }
