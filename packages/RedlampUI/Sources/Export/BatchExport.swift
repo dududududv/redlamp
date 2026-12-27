@@ -119,6 +119,13 @@ public final class BatchExport {
         task != nil
     }
 
+    /// Use the real queue, sidecars and engine for isolated on-disk export measurements.
+    @_spi(Harness) public func measureExport(
+        _ targets: [ExportNames.Target], settings: ExportSettings, done: @escaping @MainActor (Report) -> Void,
+    ) {
+        run(Job(targets: targets, settings: settings, open: nil, done: done))
+    }
+
     /// Takes `job`'s edits now, and exports it once the batch under way, if any, is done.
     func run(_ job: Job) {
         let exported = job.targets.indices.filter { job.targets[$0].existing != .skipped }

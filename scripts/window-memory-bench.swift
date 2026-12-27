@@ -1,0 +1,358 @@
+import AppKit
+import RedlampCanvas
+import RedlampDocument
+@_spi(Harness) import RedlampEngine
+import RedlampEngineAPI
+import RedlampLibrary
+import RedlampServices
+@_spi(Harness) import RedlampUI
+
+@main @MainActor struct WindowMemoryBench {
+    nonisolated static func engine(worker: Bool = false) throws -> RedlampEngine {
+        #if B083
+            try RedlampEngine(decoder: DecodeServiceClient(), lensProfiles: .user, cameraProfiles: .user)
+        #else
+            try RedlampEngine(
+                decoder: DecodeServiceClient(),
+                lensProfiles: .user,
+                cameraProfiles: .user,
+                worker: worker,
+            )
+        #endif
+    }
+
+    static func check(_ ok: Bool, _ problem: String) {
+        if !ok {
+            print("FAIL", problem)
+            sample()
+            exit(1)
+        }
+    }
+
+    static func wait(_ what: String, _ until: () -> Bool) async throws {
+        let start = ContinuousClock.now
+        while !until() {
+            check(start.duration(to: .now) < .seconds(120), what)
+            try await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
+    static func idle(_ stage: String, _ seconds: Int) async throws {
+        print("start", stage, Date().timeIntervalSince1970)
+        for t in 0 ... seconds {
+            if t > 0 {
+                try await Task.sleep(for: .seconds(1))
+            }
+            if [0, 5, 30, 120, seconds].contains(t) {
+                print("idle", stage, t)
+                sample()
+            }
+        }
+    }
+
+    static func main() {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+        Task { @MainActor in
+            do { try await run() } catch {
+                print("FAIL", error.localizedDescription)
+                exit(1)
+            }
+        }
+        NSApp.run()
+    }
+
+    static func run() async throws {
+        setbuf(stdout, nil)
+        let args = CommandLine.arguments
+        let root = Bundle.main.bundleURL.deletingLastPathComponent().appending(
+            path: "inputs",
+            directoryHint: .isDirectory,
+        )
+        let mode = args[1]
+        let count = Int(args[2])!, seconds = 30, rounds = mode == "cycle" ? 3 : 1
+        let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+        timer.schedule(deadline: .now(), repeating: .milliseconds(250))
+        timer.setEventHandler { sample() }
+        timer.resume()
+        let primary = try engine()
+        let model = EditorModel(engine: primary)
+        func stats() {
+            #if !B083
+                print("cache", primary.sessionStatistics, "thumbs", model.thumbnailLoader.memoryUsed)
+            #endif
+        }
+        model.makeWorkerEngine = { try? engine(worker: true) }
+        model.editRenders.makeEngine = { try? engine(worker: true) }
+        model.showModule(.develop)
+        let wc = EditorWindowController(
+            model: model,
+            theme: ThemeSettings(),
+            onOpen: {},
+            onExport: {},
+            onExportWithPrevious: {},
+        )
+        let w = wc.window!
+        w.setFrame(NSRect(x: -18000, y: 0, width: 1600, height: 1000), display: false)
+        w.orderBack(nil)
+        w.contentView?.layoutSubtreeIfNeeded()
+        print("pid", getpid())
+        print("window", w.frame, w.isVisible, NSApp.isActive)
+        model.open([root])
+        try await wait("load") { model.library.count >= count && model.hasFrame && !model.isLoading }
+        let urls = Array(model.items.prefix(count).map(\.url))
+        check(urls.count == count && Set(urls).count == count, "missing or repeated URLs")
+        if mode == "speed" {
+            check(count > 1, "speed needs multiple images")
+        }
+        print("loaded", model.library.count, model.canvas.viewSize, urls[0].lastPathComponent)
+        func select(_ u: URL, step: Bool = false) async throws {
+            let n = model.debugFrameCount
+            let same = model.info?.url == u && model.hasFrame
+            if !same {
+                if step {
+                    check(model.perform(.nextPhoto), "next")
+                } else {
+                    model.select(u)
+                }
+            }
+            try await wait("frame " + u.lastPathComponent) {
+                model.errorMessage != nil || model.info?.url == u && !model.isLoading && model
+                    .hasFrame && (same || model.debugFrameCount > n)
+            }
+            check(
+                model.errorMessage == nil && model.saveError == nil && model.selection == u && model.frames
+                    .current != nil,
+                "open/save/frame",
+            )
+        }
+        func detail() async throws {
+            model.showLibrary(.loupe)
+            model.setLoupeZoom(.actual)
+            try await wait("full photo") { LibraryPhotoFrames.shown("library.loupe", in: w)?.showsFullPhoto == true }
+            print("detail", LibraryPhotoFrames.shown("library.loupe", in: w)!)
+        }
+        func compare() async throws {
+            check(model.perform(.compareView), "compare unavailable")
+            for side in ["select", "candidate"] {
+                let name = "library.compare." + side
+                try await wait(name) { LibraryPhotoFrames.shown(name, in: w)?.image != nil }
+                print("compare", side, LibraryPhotoFrames.shown(name, in: w)!)
+            }
+        }
+        func probe(_ stage: String) async throws {
+            guard urls.count >= 30 else { return }
+            try await select(urls[0])
+            var times = [Double]()
+            for u in urls.dropFirst().prefix(25) {
+                let t = ProcessInfo.processInfo.systemUptime
+                try await select(u, step: true)
+                times.append((ProcessInfo.processInfo.systemUptime - t) * 1000)
+            }
+            print("probe", stage, times.sorted()[12], times.sorted()[23], times)
+        }
+        if mode == "stages" {
+            for (name, v) in [("jpg", "jpg"), ("raw", "arw")] {
+                guard let u = urls.first(where: { $0.pathExtension == v }) else { throw EngineError.decodeFailed(v) }
+                try await select(u)
+                print("dimensions", name, model.info!.pixelSize)
+                try await idle(name, seconds)
+            }
+            try await detail()
+            try await idle("1to1", seconds)
+            try await compare()
+            try await idle("compare", seconds)
+            model.showLibrary(.grid)
+            try await idle("grid", seconds)
+            stats()
+            let visited = model.debugFrameCount
+            model.showModule(.develop)
+            try await wait("resume") { model.hasFrame && model.debugFrameCount > visited }
+            print("resumed", model.canvas.viewSize)
+        }
+        if mode == "edit" {
+            try await probe("begin")
+        }
+        if mode == "speed" {
+            // Run unchanged on B083 and the candidate. Warm up on the identical sequence.
+            for lap in 0 ... 3 {
+                try await select(urls[0])
+                var times = [Double]()
+                for url in urls.dropFirst() {
+                    let start = ProcessInfo.processInfo.systemUptime
+                    try await select(url, step: true)
+                    times.append((ProcessInfo.processInfo.systemUptime - start) * 1000)
+                }
+                let sorted = times.sorted()
+                let p95 = sorted[Int(ceil(Double(times.count) * 0.95)) - 1]
+                print("timed", lap, sorted[times.count / 2], p95, times)
+            }
+        } else if mode == "batch" || mode == "cancel" {
+            #if !B083
+                let output = root.deletingLastPathComponent().appending(path: "exports", directoryHint: .isDirectory)
+                var settings = ExportSettings()
+                settings.sizing.mode = .longEdge
+                settings.sizing.longEdge = 1024
+                settings.destinationFolder = output
+                settings.revealInFinder = false
+                let targets = try ExportNames(
+                    urls.map { ExportNames.Photo(url: $0) },
+                    settings: settings,
+                    reading: primary.files,
+                ).targets
+                check(
+                    targets.count == count && targets
+                        .allSatisfy {
+                            $0.url.deletingLastPathComponent().standardizedFileURL.path == output.path && $0
+                                .existing == .none
+                        },
+                    "unsafe target",
+                )
+                var report: BatchExport.Report?
+                model.batchExport.measureExport(targets, settings: settings) { report = $0 }
+                print("queued", count)
+                sample()
+                var queuedJobRan = false
+                if mode == "cancel" {
+                    check(count >= 10, "cancel needs at least ten images")
+                    try await wait("first outputs") { (model.batchExport.progress?.done ?? 0) >= 2 || report != nil }
+                    check(report == nil, "batch finished before cancellation")
+                    model.setValue(.exposure, 0.35)
+                    model.saveNow()
+                    model.batchExport.measureExport(Array(targets.suffix(2)), settings: settings) { _ in
+                        queuedJobRan = true
+                    }
+                    model.batchExport.cancel()
+                }
+                var last = 0
+                var progressAt = ContinuousClock.now
+                while report == nil {
+                    check(progressAt.duration(to: .now) < .seconds(600), "batch stalled")
+                    try await Task.sleep(for: .milliseconds(100))
+                    if let done = model.batchExport.progress?.done, done >= last + 100 {
+                        progressAt = .now
+                        last = done
+                        print("written", done)
+                        sample()
+                    }
+                }
+                guard let report else { throw EngineError.decodeFailed("no export report") }
+                let written = report.written.count
+                check(report.written == targets.prefix(written).map(\.url), "export order")
+                check(report.failures.isEmpty && report.cancelled == count - written, "export totals")
+                check(mode == "cancel" ? report.cancelled > 0 : written == count, "export completion")
+                for target in targets.prefix(written) {
+                    guard let source = CGImageSourceCreateWithURL(target.url as CFURL, nil),
+                          let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+                          max(image.width, image.height) == 1024 else { throw EngineError.decodeFailed("output") }
+                }
+                print("verified", written, "cancelled", report.cancelled)
+                try await idle(mode, seconds)
+                check(!queuedJobRan && model.batchExport.progress == nil, "queue not drained")
+                if mode == "cancel" {
+                    check(SidecarStore().load(for: urls[0])?.recipe[.exposure] == 0.35, "lost concurrent edit")
+                }
+            #endif
+        } else if mode != "stages" {
+            for r in 1 ... rounds {
+                var times = [Double]()
+                for (i, u) in urls.enumerated() {
+                    let t = ProcessInfo.processInfo.systemUptime
+                    try await select(u, step: i > 0)
+                    let ms = (ProcessInfo.processInfo.systemUptime - t) * 1000
+                    times.append(ms)
+                    print("frame", r, i + 1, u.pathExtension, ms, model.frames.current?.generation ?? 0)
+                    if mode == "edit" {
+                        model.setValue(.exposure, Double(i % 9 + 1) / 10)
+                        if i % 100 == 49 {
+                            model.setCrop(CropRect(left: 0.05, top: 0.05, right: 0.95, bottom: 0.95))
+                            model.drawMask(.linear(LinearMask(
+                                start: ImagePoint(x: 0.2, y: 0.3),
+                                end: ImagePoint(x: 0.5, y: 0.7),
+                            )))
+                            model.setMaskValue(.exposure, 0.2)
+                            model.activeTool = .edit
+                        }
+                        model.saveNow()
+                        if i % 100 == 49 || i % 100 == 99 {
+                            var settings = ExportSettings()
+                            settings.sizing.mode = .longEdge
+                            let dst = root.deletingLastPathComponent().appending(path: "exports/test-\(i).jpg")
+                            try await model.export(settings, to: dst)
+                            let src = CGImageSourceCreateWithURL(dst as CFURL, nil)!
+                            let img = CGImageSourceCreateImageAtIndex(src, 0, nil)!
+                            check(max(img.width, img.height) == 2048, "export")
+                            print("export", i + 1, model.masks.count, img.width, img.height)
+                        }
+                    }
+                    if (i + 1) % 100 == 0 || i + 1 == count {
+                        print("group", r, i + 1, times.sorted()[Int(ceil(0.95 * Double(times.count))) - 1])
+                        stats()
+                        sample()
+                        times = []
+                        if mode == "edit" {
+                            try await wait("writes") { model.unsavedPhotos(under: root).isEmpty }
+                            for j in max(0, i - 99) ... i {
+                                check(
+                                    SidecarStore().load(for: urls[j])?.recipe[.exposure] == Double(j % 9 + 1) / 10,
+                                    "save \(j)",
+                                )
+                            }
+                            print("saved", i + 1)
+                            if i >= 5 {
+                                for offset in 1 ... 4 {
+                                    check(model.perform(.previousPhoto), "reverse")
+                                    try await Task.sleep(for: .milliseconds(40))
+                                    print("back", offset, model.selection?.lastPathComponent ?? "-")
+                                }
+                                try await wait("reverse settle") {
+                                    model.info?.url == urls[i - 4] && model.hasFrame && !model.isLoading
+                                }
+                                print("settled", i - 4)
+                                try await detail()
+                                try await compare()
+                                model.showLibrary(.grid)
+                                try await Task.sleep(for: .milliseconds(300))
+                                model.select(u)
+                                model.showModule(.develop)
+                                try await select(u)
+                            }
+                        }
+                    }
+                }
+                try await idle("round\(r)", seconds)
+            }
+        }
+        if mode == "edit" {
+            model.selectAllPhotos()
+            check(model.canSync, "canSync")
+            model.syncSettings()
+            try await wait("sync") { model.settingsSync.progress == nil && model.settingsSync.canUndo }
+            print("sync", model.settingsSync.report ?? "-")
+            for u in urls {
+                check(SidecarStore().load(for: u)?.recipe[.exposure] == model.recipe[.exposure], "sync mismatch")
+            }
+            model.undoSync()
+            try await wait("undo") { model.settingsSync.progress == nil && !model.settingsSync.canUndo }
+            print("undo", model.settingsSync.report ?? "-")
+            for (j, u) in urls.enumerated() {
+                let recipe = SidecarStore().load(for: u)?.recipe
+                check(recipe?[.exposure] == Double(j % 9 + 1) / 10, "undo \(j)")
+                if j % 100 == 49 {
+                    check(recipe?.masks.count == 1, "mask")
+                }
+            }
+            print("verified", urls.count)
+            try await idle("undo", seconds)
+            try await probe("end")
+        }
+        model.showLibrary(.grid)
+        try await idle("finalgrid", seconds)
+        stats()
+        check(!NSApp.isActive && w.isVisible, "invalid benchmark window")
+        print("PASS", w.frame, NSApp.isActive)
+        timer.cancel()
+        withExtendedLifetime(wc) {}
+        exit(0)
+    }
+}

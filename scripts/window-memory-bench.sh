@@ -1,0 +1,64 @@
+#!/bin/bash
+# Export BENCH_SIGN_IDENTITY with your Apple Development certificate SHA-1.
+# Run a signed Release editor window behind other apps, in its own bundle and
+# on disposable copies. Args: stages|cycle|edit|batch|cancel|speed, source directory, count.
+set -euo pipefail
+[[ $# == 3 && "$1" =~ ^(stages|cycle|edit|batch|cancel|speed)$ && "$3" =~ ^[1-9][0-9]*$ && -d "$2" ]] || exit 2
+root="$(cd "$(dirname "$0")/.." && pwd)"
+products="$root/build/DerivedData/Build/Products/Release"
+flags=(-parse-as-library)
+if [[ -n "${B083_PRODUCTS:-}" ]]; then
+    [[ "$1" == speed ]] || exit 2
+    products="$B083_PRODUCTS"
+    flags+=(-D B083)
+fi
+app="$products/Redlamp.app"
+source "$root/scripts/sign-memory-bench.sh"
+prepare_bench
+folder=$(mktemp -d "$root/build/window-bench.XXXXXX")
+# The shell creates every input and target below this fresh directory.
+# Leave only the log after a run, even on early failure.
+trap 'rm -rf "$folder/inputs" "$folder/exports" "$folder/WindowBench.app"' EXIT
+echo "run $folder"
+mkdir "$folder"/{inputs,exports}
+# No symlinks, sidecars, catalog files or nested folders. COPYFILE_CLONE
+# makes fresh files even when APFS can share their contents.
+python3 - "$2" "$folder/inputs" "$3" <<'PY'
+from pathlib import Path
+from shutil import copyfile
+import subprocess
+import sys
+
+source, inputs = map(Path, sys.argv[1:3])
+count = int(sys.argv[3])
+photos = sorted(
+    p for p in source.iterdir()
+    if p.suffix.lower() in ('.jpg', '.arw', '.jpeg') and not p.is_symlink() and p.is_file()
+)
+if len(photos) < count:
+    raise SystemExit('insufficient images')
+for index, photo in enumerate(photos[:count]):
+    target = inputs / (f"shot{index:05}" + photo.suffix.lower())
+    if photo.stat().st_dev == inputs.stat().st_dev:
+        subprocess.run(['/bin/cp', '-c', str(photo.resolve()), str(target)], check=True)
+    else:
+        copyfile(photo, target)
+PY
+bundle="$folder/WindowBench.app"
+mkdir -p "$bundle/Contents/MacOS"
+ditto "$app/Contents/XPCServices" "$bundle/Contents/XPCServices"
+ditto "$app/Contents/Frameworks" "$bundle/Contents/Frameworks"
+cat > "$bundle/Contents/Info.plist" <<'PLIST'
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>app.redlamp.windowbench</string>
+<key>CFBundleExecutable</key><string>WindowBench</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>LSUIElement</key><true/>
+</dict></plist>
+PLIST
+xcrun swiftc -O "${flags[@]}" -target arm64-apple-macos26.0 -F "$products" -I "$products/include" \
+  -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
+  "$root/scripts/memory-footprint.swift" "$root/scripts/window-memory-bench.swift" -o "$bundle/Contents/MacOS/WindowBench"
+codesign --sign "$BENCH_SIGN_IDENTITY" "$bundle"
+check_bench_identity "$bundle"
+"$bundle/Contents/MacOS/WindowBench" "$1" "$3" | tee "$folder/run.log"
