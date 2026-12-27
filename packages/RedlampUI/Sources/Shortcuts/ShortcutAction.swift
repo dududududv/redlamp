@@ -393,7 +393,7 @@ public enum ShortcutAction: String, CaseIterable, Sendable, Identifiable {
         case .nextSetting: String(localized: "Select Next Setting")
         case .increaseSetting: String(localized: "Increase Setting (⇧ larger)")
         case .decreaseSetting: String(localized: "Decrease Setting (⇧ larger)")
-        case .editTool: String(localized: "Edit")
+        case .editTool: String(localized: "Edit Tool")
         case .cropTool: String(localized: "Crop & Straighten")
         case .healTool: String(localized: "Healing")
         case .maskingTool: String(localized: "Masking")
