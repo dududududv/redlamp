@@ -12,11 +12,12 @@ import RedlampLibrary
 /// steps.
 @MainActor
 final class NavigationPrefetch {
-    /// How many photos ahead have their thumbnails read: at key-repeat speed, a third of a second's travel. The
-    /// first few, reached within a frame or two at 120 Hz, are read on the on-screen lane; so is the next photo's
-    /// preview, needed within a key repeat.
+    /// Request four steps of thumbnails, capped at the original twelve for coalesced steps.
+    /// A running utility job cannot be promoted once it starts. At 120 Hz even a thumbnail
+    /// twelve cells away can miss its deadline on that lane. Keep the window small enough
+    /// to schedule it as interactive work, without competing with unrelated background reads.
     static let thumbnailsAhead = 12
-    static let thumbnailsSoon = 3
+    static let stepsAhead = 4
     /// As the loupe or Develop is shown, or after a jump, how many on either side.
     static let thumbnailsAround = 3
     /// The farthest a step goes in one turn, as a burst of steps applies at once.
@@ -48,9 +49,10 @@ final class NavigationPrefetch {
             .flatMap { from in order.place(of: id).map { $0 - from } } ?? 0
         // The photo reached stays among those read, so a decode of it still waiting isn't dropped as it's reached.
         if step != 0, abs(step) <= Self.longestStep {
-            let ahead = photos(from: id, by: step.signum(), count: Self.thumbnailsAhead, in: order)
-            model.thumbnailLoader.prefetch([current] + ahead, soon: 1 + Self.thumbnailsSoon)
-            model.previews.prefetch([current] + ahead.prefix(PhotoPreviews.ahead), soon: 2)
+            let count = min(Self.thumbnailsAhead, Self.stepsAhead * abs(step))
+            let ahead = photos(from: id, by: step.signum(), count: count, in: order)
+            model.thumbnailLoader.prefetch([current] + ahead, soon: 1 + ahead.count)
+            model.previews.prefetch([current] + ahead.prefix(PhotoPreviews.ahead), soon: 1 + PhotoPreviews.ahead)
         } else {
             model.thumbnailLoader.prefetch(
                 [current] + photos(from: id, by: 1, count: Self.thumbnailsAround, in: order)
