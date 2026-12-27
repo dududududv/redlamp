@@ -94,6 +94,30 @@
             }
             app.covered(.feature("library.filter"), via: .mouse)
 
+            try app.main { model in
+                if let first = model.items.first(where: { $0.name == "A_0001.JPG" }) {
+                    model.select(first.url)
+                }
+            }
+            try app.wait("a recommendation for the active burst") { _ in item("Ignore This Burst") != nil }
+            try choose(app, "Ignore This Burst")
+            try app.wait("only the other burst still suggested") { model in
+                shown(model, .proposed).count == 1 && model.items.allSatisfy { $0.metadata.flag == nil }
+            }
+            try choose(app, "Undo Last Ignored Burst")
+            try app.wait("both suggestions restored") { shown($0, .proposed).count == 2 }
+            try choose(app, "Pick This Burst’s Recommendation")
+            try app.wait("one A frame picked, no rejects or stars") { model in
+                let flagged = model.items.filter { $0.metadata.flag != nil }
+                return !model.isWritingCulling && flagged.count == 1 && flagged.first?.name.hasPrefix("A_") == true
+                    && flagged.first?.metadata.flag == .pick && model.items.allSatisfy { $0.metadata.rating == 0 }
+            }
+            try app.press(.undo)
+            try app.wait("the single pick undone") { model in
+                !model.isWritingCulling && model.items.allSatisfy { $0.metadata.flag == nil } && shown(model, .proposed)
+                    .count == 2
+            }
+
             try choose(app, "Accept Proposals")
             try app.wait("the proposals picked and rejected", timeout: 30) { model in
                 let flags = Dictionary(uniqueKeysWithValues: model.items.map { ($0.name, $0.metadata.flag) })
@@ -125,9 +149,10 @@
 
         @MainActor private static func item(_ title: String) -> NSMenuItem? {
             guard let content = Views.editorWindow?.contentView else { return nil }
-            return Views.all(NSPopUpButton.self, in: content)
-                .first { $0.accessibilityIdentifier() == "library.filter.proposals" }?
-                .menu?.items.first { $0.title == title && $0.isEnabled }
+            guard let control = Views.all(NSPopUpButton.self, in: content)
+                .first(where: { $0.accessibilityIdentifier() == "library.filter.proposals" }) else { return nil }
+            NotificationCenter.default.post(name: NSPopUpButton.willPopUpNotification, object: control)
+            return control.menu?.items.first { $0.title == NSLocalizedString(title, comment: "") && $0.isEnabled }
         }
 
         /// The names of the photos shown that the check gives `verdict`.

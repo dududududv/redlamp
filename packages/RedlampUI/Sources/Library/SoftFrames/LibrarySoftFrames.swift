@@ -57,7 +57,8 @@ public final class LibrarySoftFrames {
 
     /// The grid's mark for the photo listed as `id` at `url`, while proposals are shown.
     func mark(of id: Int64?, url: URL) -> SoftFrames.Entry? {
-        guard shows, let entry = entry(listed: id, url: url), entry.verdict == .proposed || entry.verdict == .soft
+        guard shows, let entry = entry(listed: id, url: url), !isIgnored(entry),
+              entry.verdict == .proposed || entry.verdict == .soft
         else { return nil }
         return entry
     }
@@ -85,12 +86,12 @@ public final class LibrarySoftFrames {
         }
         if library.showsIndexIDs {
             for verdict in [SoftFrames.Verdict.proposed, .soft] {
-                for photo in verdicts.photos(verdict) {
+                for photo in verdicts.photos(verdict) where !isIgnored(verdicts.entry(of: photo)) {
                     add(photo, verdict)
                 }
             }
         } else {
-            for (url, photo) in shownIDs {
+            for (url, photo) in shownIDs where !isIgnored(verdicts.entry(of: photo)) {
                 add(library.photoID(of: url), verdicts.verdict(of: photo))
             }
         }
@@ -201,7 +202,69 @@ public final class LibrarySoftFrames {
 
     /// The verdict of the photo shown at `url`, for the regression suite.
     @_spi(Harness) public func verdict(ofShown url: URL) -> SoftFrames.Verdict {
-        entry(listed: model?.library.photoID(of: url), url: url)?.verdict ?? .none
+        let result = entry(listed: model?.library.photoID(of: url), url: url)
+        return isIgnored(result) ? .none : result?.verdict ?? .none
+    }
+
+    // Ignore belongs to this review session. It never edits any metadata.
+    @ObservationIgnored private var ignored = Set<Int64>()
+    @ObservationIgnored private var ignoreOrder = [Int64]()
+
+    func isIgnored(_ entry: SoftFrames.Entry?) -> Bool {
+        guard let group = entry?.burstPick?.group else { return false }
+        return ignored.contains(group)
+    }
+
+    var canRestoreBurst: Bool {
+        !ignoreOrder.isEmpty
+    }
+
+    func ignore(_ pick: SoftFrames.BurstPick) {
+        guard currentBurst()?.pick == pick, ignored.insert(pick.group).inserted else { return }
+        ignoreOrder.append(pick.group)
+        notify()
+    }
+
+    func restoreBurst() {
+        guard let group = ignoreOrder.popLast() else { return }
+        ignored.remove(group)
+        notify()
+    }
+
+    struct Review: Equatable {
+        let pick: SoftFrames.BurstPick
+        let photo: Int64
+        let name: String
+        var reason: String {
+            switch pick.basis {
+            case .afPoint: String(localized: "Focus area detail · \(pick.measured) frames compared")
+            case .grid: String(localized: "Shared grid detail · \(pick.measured) frames compared")
+            case .unmeasured: String(localized: "Not measured")
+            }
+        }
+    }
+
+    /// Read at menu opening and again on action. Never use all proposals
+    /// as a fallback for a hidden, stale or manually rated winner.
+    func currentBurst() -> Review? {
+        guard shows, mode == .runsOnly, let model, model.module == .library, !model.isWritingCulling,
+              let url = model.selection,
+              let pick = entry(listed: model.selectionID, url: url)?.burstPick, !ignored.contains(pick.group),
+              verdicts.verdict(of: pick.winner) == .proposed else { return nil }
+        let library = model.library
+        let listed = library.showsIndexIDs ? pick.winner : shownIDs.first(where: { $0.value == pick.winner })
+            .flatMap { library.photoID(of: $0.key) }
+        guard let listed, let position = library.photoList.index(of: listed),
+              let item = library.row(at: position) else { return nil }
+        let meta = item.metadata
+        guard meta.rating == 0, meta.label == nil, meta.customLabel == nil, meta.flag == nil else { return nil }
+        return Review(pick: pick, photo: listed, name: item.name)
+    }
+
+    @discardableResult func acceptBurst(_ review: Review) -> Bool {
+        guard let model, currentBurst() == review else { return false }
+        model.cull(.flags([review.photo: .pick]), photos: [review.photo])
+        return true
     }
 
     private func notify() {

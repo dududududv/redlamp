@@ -84,6 +84,48 @@ struct LibrarySoftFramesTests {
         return first + second
     }
 
+    @Test func `review a single burst without flagging the other frames, restore ignored and undo`() async throws {
+        let sandbox = SourcesSandbox()
+        defer { sandbox.remove() }
+        let frames = try Self.shoot(sandbox)
+        let model = try await sandbox.open()
+        model.showFolder(sandbox.folder("Shoot"))
+        try await sandbox.eventually { model.items.count == 7 && model.library.showsIndexIDs }
+        model.showLibrary(.grid)
+        model.select(frames[0])
+        model.showProposals(.runsOnly)
+        let source = model.librarySoftFrames
+        try await sandbox
+            .eventually(seconds: 60) { source.verdicts.photos(.proposed).count == 2 && source.currentBurst() != nil }
+        let review = try #require(source.currentBurst())
+        #expect(review.pick.measured == 4 && review.pick.basis == .afPoint && review.name.hasPrefix("A_"))
+        let control = FilterProposalsMenu()
+        control.reviewSource = source
+        func choose(_ choice: FilterProposalsMenu.Choice) throws {
+            control.refreshReview()
+            let menu = try #require(control.menu)
+            let item = try #require(control.item(choice))
+            try #require(item.isEnabled)
+            menu.performActionForItem(at: menu.index(of: item))
+        }
+        try choose(.ignoreBurst)
+        #expect(source.currentBurst() == nil && source.proposals().count == 2)
+        #expect(!source.acceptBurst(review))
+        #expect(model.items.allSatisfy { $0.metadata.flag == nil && $0.metadata.rating == 0 })
+        try choose(.restoreBurst)
+        #expect(source.currentBurst() == review && source.proposals().count == 4)
+        model.select(frames[5])
+        try await sandbox.eventually { source.currentBurst()?.name.hasPrefix("B_") == true }
+        #expect(!source.acceptBurst(review))
+        try choose(.acceptBurst)
+        try await sandbox.eventually { !model.isWritingCulling && model.items.contains { $0.metadata.flag == .pick } }
+        let flagged = model.items.filter { $0.metadata.flag != nil }
+        #expect(flagged.count == 1 && flagged.first?.name.hasPrefix("B_") == true)
+        #expect(model.items.count == 7 && model.items.allSatisfy { $0.metadata.rating == 0 })
+        #expect(model.perform(.undo))
+        try await sandbox.eventually { !model.isWritingCulling && model.items.allSatisfy { $0.metadata.flag == nil }}
+    }
+
     @Test func `a folder's bursts are measured, its proposals filtered and accepted with Undo`() async throws {
         let sandbox = SourcesSandbox()
         defer { sandbox.remove() }

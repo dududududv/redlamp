@@ -61,11 +61,21 @@ public struct SoftFrames: Sendable, Equatable {
     /// and catch most of his rejects for focus.
     public static let softBelow: Float = 0.75
 
+    /// Only offered in Bursts Only. The first ID identifies the group even
+    /// as later measurements change its recommendation.
+    public struct BurstPick: Hashable, Sendable {
+        public let group: Int64
+        public let winner: Int64
+        public let measured: Int
+        public let basis: PhotoSharpness.Focus
+    }
+
     /// A frame's verdict and its sharpness against its burst's sharpest, where it has one.
     public struct Entry: Sendable, Hashable {
         public var verdict: Verdict
         /// Its sharpness over its burst's sharpest frame's, 0 ... 1; nil for a frame not judged in a burst.
         public var relative: Float?
+        public internal(set) var burstPick: BurstPick?
 
         public init(verdict: Verdict, relative: Float? = nil) {
             self.verdict = verdict
@@ -140,6 +150,7 @@ public struct SoftFrames: Sendable, Equatable {
                 soft[place] = score / sharpest < softBelow
             }
         }
+        var reviews = [Int: BurstPick]()
         var proposed = [Bool](repeating: false, count: frames.count)
         var changed = [Bool](repeating: false, count: frames.count)
         for place in frames.indices where soft[place] && frames[place].decision.keeps {
@@ -162,6 +173,18 @@ public struct SoftFrames: Sendable, Equatable {
             let open = ranked.filter { !frames[$0.place].decision.isDecided }
             for entry in open.prefix(max(0, mode.quota - picks)) {
                 proposed[entry.place] = true
+                if mode == .runsOnly, let first = group.first, let id = frames[first].photos.first,
+                   let winner = frames[entry.place].photos.first, let focus = frames[entry.place].sharpness?.focus {
+                    let pick = BurstPick(
+                        group: id,
+                        winner: winner,
+                        measured: scores.count(where: { $0 != nil }),
+                        basis: focus,
+                    )
+                    for i in group {
+                        reviews[i] = pick
+                    }
+                }
             }
         }
         var entries: [Int64: Entry] = [:]
@@ -178,7 +201,9 @@ public struct SoftFrames: Sendable, Equatable {
             }
             guard verdict != .none || relative[place] != nil else { continue }
             for photo in frame.photos {
-                entries[photo] = Entry(verdict: verdict, relative: relative[place])
+                var entry = Entry(verdict: verdict, relative: relative[place])
+                entry.burstPick = reviews[place]
+                entries[photo] = entry
             }
         }
         return SoftFrames(entries: entries)

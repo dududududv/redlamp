@@ -127,6 +127,7 @@ final class FilterAttributeRow: NSView {
         offline.onPress = { [weak self] _ in self?.model.libraryFilters?.toggle(.offline) }
         damaged.onPress = { [weak self] _ in self?.model.libraryFilters?.toggle(.damaged) }
         unpicked.onPress = { [weak self] _ in self?.model.libraryFilters?.toggle(.unpickedMoment) }
+        proposals.reviewSource = model.librarySoftFrames
         proposals.onChoose = { [weak self] choice in
             guard let model = self?.model else { return }
             if let mode = choice.mode {

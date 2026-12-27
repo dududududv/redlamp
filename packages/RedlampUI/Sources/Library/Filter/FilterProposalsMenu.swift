@@ -10,6 +10,7 @@ final class FilterProposalsMenu: NSPopUpButton {
         case off = 1, onePerMoment, bestTwo, runsOnly
         case proposed = 10, soft, changedByYou
         case accept = 20
+        case acceptBurst, ignoreBurst, restoreBurst
 
         /// The mode it shows proposals in, for the first four.
         var mode: SoftFrames.Mode?? {
@@ -37,9 +38,17 @@ final class FilterProposalsMenu: NSPopUpButton {
             case .onePerMoment, .bestTwo, .runsOnly: mode??.title ?? ""
             case .proposed, .soft, .changedByYou: trait?.title ?? ""
             case .accept: String(localized: "Accept Proposals")
+            case .acceptBurst: String(localized: "Pick This Burst’s Recommendation")
+            case .ignoreBurst: String(localized: "Ignore This Burst")
+            case .restoreBurst: String(localized: "Undo Last Ignored Burst")
             }
         }
     }
+
+    weak var reviewSource: LibrarySoftFrames?
+    private let detail = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let explanation = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private var review: LibrarySoftFrames.Review?
 
     var onChoose: ((Choice) -> Void)?
 
@@ -60,12 +69,27 @@ final class FilterProposalsMenu: NSPopUpButton {
             if choice == .proposed || choice == .accept {
                 menu.addItem(.separator())
             }
+            if choice == .acceptBurst {
+                menu.addItem(.separator())
+                menu.addItem(detail)
+                menu.addItem(explanation)
+                detail.isEnabled = false
+                explanation.isEnabled = false
+            }
             let item = NSMenuItem(title: choice.title, action: #selector(chose(_:)), keyEquivalent: "")
             item.tag = choice.rawValue
             item.target = self
             menu.addItem(item)
         }
+        menu.autoenablesItems = false
         self.menu = menu
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(refreshReview),
+            name: NSPopUpButton.willPopUpNotification,
+            object: self,
+        )
+        refreshReview()
         setAccessibilityIdentifier("library.filter.proposals")
         setAccessibilityLabel(String(localized: "Proposals"))
     }
@@ -89,9 +113,30 @@ final class FilterProposalsMenu: NSPopUpButton {
         itemArray.first { $0.tag == choice.rawValue }
     }
 
+    @objc func refreshReview() {
+        review = reviewSource?.currentBurst()
+        detail.title = review
+            .map { String(localized: "Recommended · \($0.name)") } ??
+            String(localized: "Select a measured burst in Bursts Only")
+        explanation.title = review?.reason ?? ""
+        explanation.isHidden = review == nil
+        item(.acceptBurst)?.isEnabled = review != nil
+        item(.ignoreBurst)?.isEnabled = review != nil
+        item(.restoreBurst)?.isEnabled = reviewSource?.canRestoreBurst == true
+    }
+
     @objc private func chose(_ item: NSMenuItem) {
         if let choice = Choice(rawValue: item.tag) {
-            onChoose?(choice)
+            switch choice {
+            case .acceptBurst: if let review {
+                    reviewSource?.acceptBurst(review)
+                }
+            case .ignoreBurst: if let review {
+                    reviewSource?.ignore(review.pick)
+                }
+            case .restoreBurst: reviewSource?.restoreBurst()
+            default: onChoose?(choice)
+            }
         }
     }
 }

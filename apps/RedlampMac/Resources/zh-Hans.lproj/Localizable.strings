@@ -3802,3 +3802,11 @@
 "AI Denoise failed. Check the local PMRID v1 model." = "AI 降噪失败，请检查本地 PMRID v1 模型。";
 "Install PMRID v1 or turn off AI Denoise before export." = "请安装 PMRID v1 或关闭 AI 降噪后再导出。";
 "AI Denoise does not support this RAW. Turn it off before export." = "这张原片暂不支持 AI 降噪，请关闭后再导出。";
+"Pick This Burst’s Recommendation" = "仅留用本组推荐照片";
+"Ignore This Burst" = "忽略本组建议";
+"Undo Last Ignored Burst" = "撤销上次忽略";
+"Recommended · %@" = "推荐 · %@";
+"Focus area detail · %lld frames compared" = "按对焦区细节比较了 %lld 帧";
+"Shared grid detail · %lld frames compared" = "按共同区域细节比较了 %lld 帧";
+"Select a measured burst in Bursts Only" = "切换到“仅连拍”并选中已评分的连拍组";
+"Not measured" = "未测量";
