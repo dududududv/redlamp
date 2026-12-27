@@ -154,12 +154,16 @@ struct ModuleSwitchingTests {
         try await fixture.open(count: 3)
         let model = fixture.model
         model.libraryIdleDelay = .milliseconds(10)
+        var trims = 0
+        let observation = model.editRenders.observeThumbnailTrim { trims += 1 }
+        defer { withExtendedLifetime(observation) {} }
         let first = try #require(model.info?.url)
         model.setValue(.exposure, 0.5)
         let opens = fixture.engine.opened.withLock { $0.count }
         model.showLibrary(.grid)
         try await fixture.eventually { model.parkedPhoto == first }
         #expect(!model.hasFrame && model.frames.current == nil)
+        #expect(trims == 1 && model.editRenders.isWindowOpen)
         model.showModule(.develop)
         try await fixture.eventually { model.parkedPhoto == nil }
         #expect(fixture.engine.opened.withLock { $0.count } == opens + 1)

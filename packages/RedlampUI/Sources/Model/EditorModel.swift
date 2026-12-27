@@ -1920,9 +1920,10 @@ public final class EditorModel {
                 engine.leaveDevelop(keepingActivePhoto: false)
             }
             frames.releaseHiddenDrawables()
-            thumbnailLoader.trim(to: 16 << 20)
+            thumbnailLoader.trim(to: libraryView == .grid ? 0 : 16 << 20)
             if libraryView == .grid {
                 previews.dropUnused()
+                editRenders.trimOffscreenThumbnails()
             }
             library.service?.trimMemory()
             // The last decode and the render queue may release their buffers after

@@ -136,7 +136,7 @@ public final class EditRenders {
     var developActive: ContinuousClock.Instant?
     var stepRunning = false
     private var observers: [UUID: @MainActor ([PhotoAddress]) -> Void] = [:]
-    private var windowClosing: [UUID: @MainActor () -> Void] = [:]
+    private var thumbnailTrims: [UUID: @MainActor () -> Void] = [:]
     private var observation: LibraryObservation?
     private var pumping = false
 
@@ -208,12 +208,11 @@ public final class EditRenders {
         return LibraryObservation { [weak self] in self?.observers.removeValue(forKey: id) }
     }
 
-    /// Calls `handler` when the editor window closes, for what keeps thumbnails beside the renders to let
-    /// go of them.
-    func observeWindowClosing(_ handler: @escaping @MainActor () -> Void) -> LibraryObservation {
+    /// Mounted views protect their visible cells when the window closes or the grid settles.
+    func observeThumbnailTrim(_ handler: @escaping @MainActor () -> Void) -> LibraryObservation {
         let id = UUID()
-        windowClosing[id] = handler
-        return LibraryObservation { [weak self] in self?.windowClosing.removeValue(forKey: id) }
+        thumbnailTrims[id] = handler
+        return LibraryObservation { [weak self] in self?.thumbnailTrims.removeValue(forKey: id) }
     }
 
     /// The editor window closed: the render running stops, the engine lets go of its photos, renders wait
@@ -221,7 +220,11 @@ public final class EditRenders {
     func windowClosed() {
         isWindowOpen = false
         letEngineGo()
-        for handler in windowClosing.values {
+        trimOffscreenThumbnails()
+    }
+
+    func trimOffscreenThumbnails() {
+        for handler in thumbnailTrims.values {
             handler()
         }
     }

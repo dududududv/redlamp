@@ -62,7 +62,7 @@ final class GridThumbnails {
     private var nextID: UInt64 = 0
     /// Bumped when the cache is emptied: decodes started before then are dropped.
     private var generation = 0
-    private var windowClosing: LibraryObservation?
+    private var thumbnailTrim: LibraryObservation?
     /// The photos left in Apple Photos whose thumbnails Photos had none of without iCloud when last asked: their
     /// cells show the cloud mark.
     private var inCloud: Set<URL> = []
@@ -81,7 +81,7 @@ final class GridThumbnails {
         self.store = store
         self.renders = renders
         self.decode = decode
-        windowClosing = renders?.observeWindowClosing { [weak self] in self?.trim(to: 0) }
+        thumbnailTrim = renders?.observeThumbnailTrim { [weak self] in self?.trim(to: 0) }
     }
 
     isolated deinit {
