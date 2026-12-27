@@ -400,6 +400,49 @@ struct EditorChromeTests {
         #expect(!window.isVisible)
     }
 
+    @Test func `moving a window keeps the photo fixed relative to its stage`() async throws {
+        let fixture = ModuleFixture()
+        defer { fixture.cleanUp() }
+        fixture.engine.pixelSize = PixelSize(width: 6000, height: 4000)
+        try await fixture.open(count: 1)
+        let model = fixture.model
+        model.showModule(.develop)
+        let controller = EditorWindowController(
+            model: model, theme: ThemeSettings(), onOpen: {}, onExport: {}, onExportWithPrevious: {},
+        )
+        let window = try #require(controller.window)
+        window.setFrameAutosaveName("")
+        window.setContentSize(CGSize(width: 1170, height: 730))
+        let root = try #require(window.contentViewController)
+        let split = try #require(root.children.compactMap { $0 as? NSSplitViewController }.first)
+        let content = try #require(split.splitViewItems[1].viewController as? ModuleContentController)
+        let canvas = model.canvas
+        window.layoutIfNeeded()
+        try await fixture.eventually { canvas.viewSize.width > 500 && canvas.stageInsets.top > 0 }
+        let origin = window.frame.origin
+        for zoom in [CanvasController.Zoom.fit, .twoToOne] {
+            canvas.zoom = zoom
+            try await fixture.settle()
+            let revision = canvas.revision
+            let renders = fixture.engine.renders.count
+            let image = canvas.imageRect(in: canvas.viewSize)
+            let stage = content.developView.convert(content.developView.bounds, to: nil)
+            let target = canvas.renderTarget
+            for offset in [0.5, 1, 7.5, 32, 9, 0] {
+                window.setFrameOrigin(CGPoint(x: origin.x + offset, y: origin.y - offset))
+                window.layoutIfNeeded()
+                await Task.yield()
+                #expect(canvas.imageRect(in: canvas.viewSize) == image)
+                #expect(content.developView.convert(content.developView.bounds, to: nil) == stage)
+                #expect(canvas.renderTarget == target)
+            }
+            try await fixture.settle()
+            #expect(canvas.revision == revision)
+            #expect(fixture.engine.renders.count == renders)
+        }
+        #expect(!window.isVisible)
+    }
+
     @Test func `the compact title bar keeps native window controls and sidebar toggle aligned`() throws {
         _ = NSApplication.shared
         let controller = EditorWindowController(

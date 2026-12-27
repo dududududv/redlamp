@@ -125,6 +125,45 @@ struct CanvasMetalViewTests {
         return (view, controller)
     }
 
+    @Test func `a title bar move cancels pending canvas input without moving the photo`() throws {
+        let (view, controller) = fittedView()
+        let window = NSWindow(contentRect: view.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = view
+        defer { window.contentView = nil }
+        let layer = try #require(view.layer as? CAMetalLayer)
+        let photo = try frame(ring(600, 400)[0])
+        controller.zoom = .twoToOne
+        view.display(photo)
+        let original = view.publishedRects
+        let center = controller.center
+        let revision = controller.revision
+        let size = layer.drawableSize
+        #expect(!original.isEmpty)
+        func mouse(_ type: NSEvent.EventType, _ x: CGFloat) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(
+                with: type, location: CGPoint(x: x, y: 310), modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1,
+            ))
+        }
+        try view.mouseDown(with: mouse(.leftMouseDown, 400))
+        view.wheelZoom.target = 3
+        NotificationCenter.default.post(name: NSWindow.willMoveNotification, object: window)
+        #expect(view.wheelZoom.target == nil)
+        try view.mouseDragged(with: mouse(.leftMouseDragged, 440))
+        try view.mouseUp(with: mouse(.leftMouseUp, 440))
+        try view.mouseUp(with: mouse(.leftMouseUp, 450))
+        view.setFrameSize(view.frame.size)
+        view.viewDidChangeBackingProperties()
+        #expect(controller.revision == revision)
+        #expect(controller.center == center)
+        #expect(view.publishedRects == original)
+        #expect(layer.drawableSize == size)
+        #expect(view.layerContentsRedrawPolicy == .never)
+        try view.mouseDown(with: mouse(.leftMouseDown, 450))
+        try view.mouseUp(with: mouse(.leftMouseUp, 450))
+        #expect(controller.zoom == .fit)
+    }
+
     @Test func `right-click distinguishes the photo from the surround at the current zoom`() throws {
         let (view, controller) = fittedView()
         let photo = NSMenu()

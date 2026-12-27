@@ -129,6 +129,9 @@ public final class CanvasMetalView: NSView {
         super.init(frame: .zero)
         setAccessibilityIdentifier("canvas")
         wantsLayer = true
+        // The drawable already holds the photo. AppKit should move it with the
+        // window, not redraw its backing store as the visible screen area changes.
+        layerContentsRedrawPolicy = .never
         trackController()
     }
 
@@ -143,7 +146,10 @@ public final class CanvasMetalView: NSView {
                 if zoomed != view.controller.isZoomedIn {
                     view.window?.invalidateCursorRects(for: view)
                 }
-                view.setNeedsRedraw()
+                // Layout or a newly arrived frame may already have published this revision.
+                if view.publishedRevision != view.controller.revision {
+                    view.setNeedsRedraw()
+                }
                 view.trackController()
             }
         }
@@ -192,7 +198,7 @@ public final class CanvasMetalView: NSView {
         }
         if drawablesReleased {
             drawablesReleased = false
-            updateDrawableSize()
+            metalLayer.drawableSize = drawableSize(at: metalLayer.contentsScale)
         }
         let surfaces = [frame.surface, frame.overview, frame.comparison, frame.comparisonOverview]
         let shown = Set(surfaces.compactMap { $0.map(IOSurfaceGetID) })
@@ -254,11 +260,13 @@ public final class CanvasMetalView: NSView {
 
     /// Where the last scene published put each layer, in NDC.
     private(set) var publishedRects: [SIMD4<Float>] = []
+    private var publishedRevision: Int?
 
     /// Publishes the current textures, geometry and surround to the render thread.
     func setNeedsRedraw() {
         guard let renderer else { return }
         let scene = scene(scale: metalLayer.contentsScale)
+        publishedRevision = controller.revision
         publishedRects = scene.layers.map(\.rect)
         renderer.publish(scene)
     }
@@ -302,19 +310,47 @@ public final class CanvasMetalView: NSView {
     override public func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         updateCoveredEventMonitor()
+        let center = NotificationCenter.default
+        center.removeObserver(self, name: NSWindow.willMoveNotification, object: nil)
+        guard let window else { return }
+        center.addObserver(
+            self,
+            selector: #selector(windowWillMove(_:)),
+            name: NSWindow.willMoveNotification,
+            object: window,
+        )
+        syncGeometry()
     }
 
-    private func updateDrawableSize() {
-        let scale = metalLayer.contentsScale
-        metalLayer.drawableSize = drawablesReleased
+    /// A title-bar drag belongs to the window, even if a previous wheel zoom
+    /// was still easing or a canvas drag lost its mouse-up.
+    @objc private func windowWillMove(_: Notification) {
+        dragOrigin = nil
+        stopWheelZoom()
+    }
+
+    private func drawableSize(at scale: CGFloat) -> CGSize {
+        drawablesReleased
             ? CGSize(width: 1, height: 1)
-            : CGSize(width: bounds.width * scale, height: bounds.height * scale)
+            : CGSize(width: (bounds.width * scale).rounded(), height: (bounds.height * scale).rounded())
     }
 
     private func syncGeometry() {
         let scale = window?.backingScaleFactor ?? 2
-        metalLayer.contentsScale = scale
-        updateDrawableSize()
+        let size = drawableSize(at: scale)
+        // A new screen origin or colour profile alone doesn't change the
+        // canvas's local coordinates. Keep the last presented drawable intact.
+        guard bounds.size != controller.viewSize || scale != controller.backingScale
+            || scale != metalLayer.contentsScale || metalLayer.drawableSize != size else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if metalLayer.contentsScale != scale {
+            metalLayer.contentsScale = scale
+        }
+        if metalLayer.drawableSize != size {
+            metalLayer.drawableSize = size
+        }
+        CATransaction.commit()
         controller.updateView(size: bounds.size, backingScale: scale)
         setNeedsRedraw()
     }
@@ -422,7 +458,7 @@ public final class CanvasMetalView: NSView {
             dragOrigin = nil
             window?.invalidateCursorRects(for: self)
         }
-        guard interactive, !didDrag else { return }
+        guard interactive, dragOrigin != nil, !didDrag else { return }
         let location = convert(event.locationInWindow, from: nil)
         switch clickAction {
         case .zoom:
