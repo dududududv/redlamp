@@ -335,6 +335,71 @@ struct EditorChromeTests {
         #expect(!window.isVisible)
     }
 
+    @Test func `title bar glass strips align and keep the two view toggles independent`() async throws {
+        let fixture = ModuleFixture()
+        defer { fixture.cleanUp() }
+        try await fixture.open(count: 1)
+        let model = fixture.model
+        model.showModule(.develop)
+        model.filmstripVisible = true
+        let controller = EditorWindowController(
+            model: model, theme: ThemeSettings(), onOpen: {}, onExport: {}, onExportWithPrevious: {},
+        )
+        let window = try #require(controller.window)
+        window.contentView?.superview?.layoutSubtreeIfNeeded()
+        let items = try #require(window.toolbar?.items)
+        let slot = try #require(items.first { $0.itemIdentifier.rawValue == "modules" }?.view)
+        let modules = try #require(slot.subviews.compactMap { $0 as? NSGlassEffectView }.first)
+        let views = try #require(items.first { $0.itemIdentifier.rawValue == "view" }?.view as? NSGlassEffectView)
+        let toggles = try #require(views.contentView as? ViewToggleStrip)
+        let picker = try #require(modules.contentView as? ModulePickerView)
+        #expect(modules.cornerRadius == views.cornerRadius)
+        #expect(modules.bounds.height == views.bounds.height)
+        #expect(abs(modules.convert(modules.bounds, to: nil).midY - views.convert(views.bounds, to: nil).midY) <= 1)
+        for strip in [picker as TitlebarStrip, toggles] {
+            strip.layoutSubtreeIfNeeded()
+            let left = strip.buttons[0].frame
+            let right = strip.buttons[1].frame
+            #expect(left.size == right.size && left.height == 22)
+            #expect(left.minX == left.minY && strip.bounds.maxX - right.maxX == right.minY)
+            #expect(right.minX - left.maxX == 2)
+            /// Sample the fill clear of the symbol and the curved end, before glass compositing.
+            func fill(_ rect: CGRect) throws -> NSColor {
+                let bitmap = try #require(strip.bitmapImageRepForCachingDisplay(in: strip.bounds))
+                strip.cacheDisplay(in: strip.bounds, to: bitmap)
+                let scale = CGFloat(bitmap.pixelsWide) / strip.bounds.width
+                let x = Int((rect.minX + 4) * scale)
+                return try #require(bitmap.colorAt(x: x, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.sRGB))
+            }
+            let selected = try fill(right)
+            #expect(try fill(left).alphaComponent == 0)
+            #expect((0.10 ... 0.17).contains(selected.alphaComponent))
+            #expect(abs(selected.blueComponent - selected.redComponent) < 0.05)
+            let event = try #require(NSEvent.enterExitEvent(
+                with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, trackingNumber: 0, userData: nil,
+            ))
+            strip.buttons[1].mouseEntered(with: event)
+            #expect(try fill(right).alphaComponent > selected.alphaComponent)
+            strip.buttons[1].mouseExited(with: event)
+            #expect(try fill(right).alphaComponent == selected.alphaComponent)
+        }
+        let before = toggles.buttons[0], film = toggles.buttons[1]
+        #expect(before.state == .off && film.state == .on)
+        before.performClick(nil)
+        #expect(model.showBefore && model.filmstripVisible)
+        film.performClick(nil)
+        #expect(model.showBefore && !model.filmstripVisible)
+        model.compareLayout = .split
+        model.filmstripVisible = true
+        try await fixture.eventually {
+            before.symbol == CompareLayout.split.symbol && before.state == .on && film.state == .on
+        }
+        model.showModule(.library)
+        try await fixture.eventually { picker.buttons[0].state == .on && picker.buttons[1].state == .off }
+        #expect(!window.isVisible)
+    }
+
     @Test func `the compact title bar keeps native window controls and sidebar toggle aligned`() throws {
         _ = NSApplication.shared
         let controller = EditorWindowController(

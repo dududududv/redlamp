@@ -23,7 +23,6 @@ public final class EditorWindowController: NSWindowController, NSToolbarDelegate
     private let onExport: () -> Void
     private var trackers: [Tracker] = []
     private weak var exportItem: NSToolbarItem?
-    private weak var viewGroup: NSToolbarItemGroup?
     private weak var feedbackItem: NSToolbarItem?
     private lazy var themePopover: NSPopover = {
         let popover = NSPopover()
@@ -117,12 +116,6 @@ public final class EditorWindowController: NSWindowController, NSToolbarDelegate
             Tracker { [weak self] in
                 guard let self else { return }
                 exportItem?.isEnabled = model.canExport
-                viewGroup?.setSelected(model.showBefore, at: 0)
-                viewGroup?.setSelected(model.filmstripVisible, at: 1)
-                viewGroup?.subitems.first?.image = Self.symbol(
-                    model.compareLayout.symbol,
-                    String(localized: "Before / After"),
-                )
             },
             Tracker { [weak self] in
                 guard let self else { return }
@@ -188,23 +181,17 @@ public final class EditorWindowController: NSWindowController, NSToolbarDelegate
             exportItem = item
             return item
         case .view:
-            let group = NSToolbarItemGroup(
-                itemIdentifier: identifier,
-                images: [
-                    Self.symbol(model.compareLayout.symbol, String(localized: "Before / After")),
-                    Self.symbol("film.stack", String(localized: "Filmstrip")),
-                ],
-                selectionMode: .selectAny,
-                labels: [String(localized: "Before / After"), String(localized: "Filmstrip")],
-                target: self,
-                action: #selector(viewGroupChanged(_:)),
-            )
-            group.subitems[0].toolTip = String(localized: "Before / After (\\)")
-            group.subitems[1].toolTip = String(localized: "Show Filmstrip")
-            group.setSelected(model.showBefore, at: 0)
-            group.setSelected(model.filmstripVisible, at: 1)
-            viewGroup = group
-            return group
+            let item = NSToolbarItem(itemIdentifier: identifier)
+            let strip = ViewToggleStrip(model: model)
+            let glass = NSGlassEffectView(frame: strip.bounds)
+            GlassStrip.configure(glass, height: TitlebarStrip.height, content: strip)
+            NSLayoutConstraint.activate([
+                glass.widthAnchor.constraint(equalToConstant: strip.intrinsicContentSize.width),
+                glass.heightAnchor.constraint(equalToConstant: TitlebarStrip.height),
+            ])
+            item.view = glass
+            item.isBordered = false
+            return item
         case .theme:
             return button(
                 identifier,
@@ -254,11 +241,6 @@ public final class EditorWindowController: NSWindowController, NSToolbarDelegate
 
     @objc private func export() {
         onExport()
-    }
-
-    @objc private func viewGroupChanged(_ group: NSToolbarItemGroup) {
-        model.showBefore = group.isSelected(at: 0)
-        model.filmstripVisible = group.isSelected(at: 1)
     }
 
     /// Reports with a reply or a change of state since they were seen, and reports waiting to be sent.

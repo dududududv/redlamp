@@ -1,6 +1,38 @@
 import AppKit
 import RedlampDesign
 
+/// Title-bar segments and the inspector share the same glass, foreground and capsule fills.
+@MainActor
+enum GlassStrip {
+    static let spacing: CGFloat = 2
+
+    static func configure(_ glass: NSGlassEffectView, height: CGFloat, content: NSView) {
+        glass.cornerRadius = height / 2
+        if #available(macOS 27.0, *) {
+            glass.effectIsInteractive = true
+        }
+        glass.contentView = content
+    }
+
+    static func drawCell(_ rect: CGRect, selected: Bool, hovered: Bool, pressed: Bool = false) -> RGBA {
+        guard selected || hovered || pressed else { return Palette.label }
+        let opacity: Double = if pressed {
+            0.24
+        } else if selected {
+            hovered ? 0.20 : 0.16
+        } else {
+            0.07
+        }
+        if let context = NSGraphicsContext.current?.cgContext {
+            let radius = rect.height / 2
+            context.addPath(CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil))
+            context.setFillColor(Palette.value.opacity(opacity).cgColor)
+            context.fillPath()
+        }
+        return Palette.labelHover
+    }
+}
+
 /// Crop, healing, red eye and masking tools, as in Lightroom's tool strip. Click a tool to
 /// open it, click it again to go back to Edit.
 final class ToolStripView: LayerDrawnView, NSViewToolTipOwner {
@@ -9,7 +41,6 @@ final class ToolStripView: LayerDrawnView, NSViewToolTipOwner {
     private var active = EditTool.edit
     private static let tools = EditTool.allCases
     private static let padding: CGFloat = 4
-    private static let spacing: CGFloat = 2
     private static let cellHeight: CGFloat = 30
     static let height = cellHeight + padding * 2
     private var hovered: Int? {
@@ -58,9 +89,9 @@ final class ToolStripView: LayerDrawnView, NSViewToolTipOwner {
     /// SwiftUI image frame does before it is rounded.
     private func exactCell(_ index: Int) -> CGRect {
         let count = CGFloat(Self.tools.count)
-        let width = (bounds.width - Self.padding * 2 - Self.spacing * (count - 1)) / count
+        let width = (bounds.width - Self.padding * 2 - GlassStrip.spacing * (count - 1)) / count
         return CGRect(
-            x: Self.padding + CGFloat(index) * (width + Self.spacing),
+            x: Self.padding + CGFloat(index) * (width + GlassStrip.spacing),
             y: Self.padding,
             width: width,
             height: Self.cellHeight,
@@ -72,21 +103,14 @@ final class ToolStripView: LayerDrawnView, NSViewToolTipOwner {
     }
 
     override func drawContent(in _: CGRect) {
-        guard let context = NSGraphicsContext.current?.cgContext else { return }
         for (index, tool) in Self.tools.enumerated() {
             let rect = cell(index)
             let selected = tool == active
-            let highlighted = hovered == index
-            if selected || highlighted {
-                let radius = rect.height / 2
-                context.addPath(CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil))
-                context.setFillColor(Palette.value.opacity(selected ? 0.16 : 0.07).cgColor)
-                context.fillPath()
-            }
+            let color = GlassStrip.drawCell(rect, selected: selected, hovered: hovered == index)
             let exact = exactCell(index)
             Symbol.draw(
                 tool.symbol, pointSize: 15, weight: selected ? .semibold : .regular,
-                color: selected || highlighted ? Palette.labelHover : Palette.label,
+                color: color,
                 centeredAt: CGPoint(x: exact.midX, y: exact.midY), scale: backingScale,
             )
         }

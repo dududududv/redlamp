@@ -802,9 +802,6 @@ final class ToolbarSlider: NSView, ThemeFollowing {
 /// The bezels of the Library's bars' buttons, in the theme's colours as Develop's tool strip draws its own.
 @MainActor
 enum ToolbarLook {
-    /// The module picker's chosen segment, on the window's toolbar.
-    static let chosen = NSColor(white: 1, alpha: 0.2).cgColor
-
     /// Behind a group of buttons that go together, as a segmented control's segments do: a well.
     static func group(_ tokens: PaletteTokens) -> CGColor {
         tokens.well.cgColor

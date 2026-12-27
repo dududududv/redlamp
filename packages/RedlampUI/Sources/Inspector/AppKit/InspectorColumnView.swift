@@ -25,11 +25,7 @@ final class InspectorColumnView: NSView {
         self.model = model
         let tools = ToolStripView(model: model)
         let glass = ToolStripGlass()
-        glass.cornerRadius = ToolStripView.height / 2
-        if #available(macOS 27.0, *) {
-            glass.effectIsInteractive = true
-        }
-        glass.contentView = tools
+        GlassStrip.configure(glass, height: ToolStripView.height, content: tools)
         top = ColumnView(
             spacing: 10,
             insets: NSEdgeInsets(top: 10, left: Metrics.panelCardMargin, bottom: 5, right: Metrics.panelCardMargin),
