@@ -120,6 +120,8 @@ The model sets the hot-photosite threshold and the dual-demosaic blend. No noise
 
 The Detail panel’s optional **By ISO** action sets the current RAW photo’s luminance and colour noise sliders in one undoable edit. `ImageInfo.suggestedNoiseReduction` interpolates between three settings in ISO stops. See [B019](roadmap/B019.md) for the samples, limits and measurements. Opening a photo leaves the sliders unchanged.
 
+The optional **Balance** action in Sharpening sets Radius, Detail and Masking together. It preserves Amount and the noise settings. [B020](roadmap/B020.md) compares strong edges, flat areas, interactive 1:1 frames and full-size exports.
+
 ## 9. Colour
 
 The pyramid holds balanced camera RGB. `ImageSession` (`ImageSession.swift`) sets up the matrix to linear Rec. 2020, the working space:
