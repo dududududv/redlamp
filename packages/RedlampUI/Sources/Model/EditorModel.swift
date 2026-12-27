@@ -1131,9 +1131,9 @@ public final class EditorModel {
         isLoading = false
         showPreview(of: url)
         download = OriginalDownload(url: url, state: .downloading(nil))
-        openTask = Task {
+        openTask = Task { [self] in
             do {
-                try await originals.local(url, priority: .open) { progress in
+                try await originals.local(url, priority: .open) { [weak self] progress in
                     Task { @MainActor [weak self] in
                         guard self?.download?.url == url, self?.download?.isDownloading == true else { return }
                         self?.download?.state = .downloading(progress)

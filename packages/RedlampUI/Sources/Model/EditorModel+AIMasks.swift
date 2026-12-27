@@ -123,7 +123,7 @@ public extension EditorModel {
         maskMessage = nil
         defer { modelDownloadProgress = nil }
         do {
-            try await engine.downloadModel(model.id) { fraction in
+            try await engine.downloadModel(model.id) { [weak self] fraction in
                 Task { @MainActor [weak self] in self?.modelDownloadProgress = fraction }
             }
             await refreshAvailableMasks()
@@ -169,7 +169,7 @@ public extension EditorModel {
         for offered in models {
             let (before, bytes) = (Double(done), Double(offered.downloadBytes))
             do {
-                try await engine.downloadModel(offered.id) { fraction in
+                try await engine.downloadModel(offered.id) { [weak self] fraction in
                     Task { @MainActor [weak self] in self?.modelDownloadProgress = (before + fraction * bytes) / total }
                 }
             } catch {

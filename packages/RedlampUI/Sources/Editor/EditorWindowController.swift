@@ -24,12 +24,14 @@ public final class EditorWindowController: NSWindowController, NSToolbarDelegate
     private var trackers: [Tracker] = []
     private weak var exportItem: NSToolbarItem?
     private weak var feedbackItem: NSToolbarItem?
-    private lazy var themePopover: NSPopover = {
+    private lazy var themePopover = makeThemePopover()
+
+    private func makeThemePopover() -> NSPopover {
         let popover = NSPopover()
         popover.behavior = .transient
         popover.contentViewController = NSHostingController(rootView: ThemePopover(theme: theme).focusEffectDisabled())
         return popover
-    }()
+    }
 
     public init(
         model: EditorModel, theme: ThemeSettings,

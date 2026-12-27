@@ -529,7 +529,7 @@ final class CodeReplacementsEditor: NSObject, NSTextViewDelegate, NSTextFieldDel
         panel.allowsMultipleSelection = false
         panel.allowedContentTypes = [.plainText, .tabSeparatedText]
         panel.message = String(localized: "Choose a file of code replacements: a code, a tab and its text on each line")
-        panel.beginSheetModal(for: window) { response in
+        panel.beginSheetModal(for: window) { [weak self] response in
             MainActor.assumeIsolated {
                 guard response == .OK, let url = panel.url else { return }
                 Task { [weak self] in

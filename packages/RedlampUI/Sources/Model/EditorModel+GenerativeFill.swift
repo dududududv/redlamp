@@ -36,7 +36,7 @@ public extension EditorModel {
         generativeDownload = 0
         defer { generativeDownload = nil }
         do {
-            try await engine.downloadModel(model.id) { fraction in
+            try await engine.downloadModel(model.id) { [weak self] fraction in
                 Task { @MainActor [weak self] in
                     if self?.generativeDownload != nil {
                         self?.generativeDownload = fraction
@@ -76,7 +76,7 @@ public extension EditorModel {
                         let fills = try await engine.generateFills(
                             for: spot, in: recipe, seeds: [Int.random(in: 0 ..< (1 << 31))],
                             options: GenerativeFillOptions(),
-                        ) { fraction in
+                        ) { [weak self] fraction in
                             Task { @MainActor [weak self] in
                                 if self?.generating?.spot == id {
                                     self?.generating?.progress = (done + fraction) / total

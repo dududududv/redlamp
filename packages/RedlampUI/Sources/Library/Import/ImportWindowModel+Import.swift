@@ -89,7 +89,7 @@ extension ImportWindowModel {
                 notify(.status)
                 let latest = ImportLatest<ImportProgress>()
                 let interval = Self.progressInterval
-                let outcome = try await importer.run(plan) { progress in
+                let outcome = try await importer.run(plan) { [weak self] progress in
                     guard latest.set(progress) else { return }
                     Task { @MainActor [weak self] in
                         try? await Task.sleep(for: interval)

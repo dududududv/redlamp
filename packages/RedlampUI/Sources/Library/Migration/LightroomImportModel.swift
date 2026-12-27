@@ -202,11 +202,11 @@ final class LightroomImportModel {
             changed()
             let importer = Self.importer(core, editor: editor)
             let shown = Mutex<ContinuousClock.Instant?>(nil)
-            let result = await Task.detached(priority: .userInitiated) { [stopping] () -> Result<
+            let result = await Task.detached(priority: .userInitiated) { [weak self, stopping] () -> Result<
                 LightroomImport.Outcome, any Error,
             > in
                 do {
-                    return try await .success(importer.run(plan, progress: { progress in
+                    return try await .success(importer.run(plan, progress: { [weak self] progress in
                         let due = shown.withLock { last in
                             let now = ContinuousClock.now
                             guard progress.done == progress.total || last.map({ now - $0 > .milliseconds(100) })
@@ -357,7 +357,7 @@ final class LightroomImportModel {
         problem = nil
         changed()
         let importer = Self.importer(core, editor: editor)
-        let progressed: @Sendable (LightroomImport.Progress) -> Void = { progress in
+        let progressed: @Sendable (LightroomImport.Progress) -> Void = { [weak self] progress in
             Task { @MainActor [weak self] in self?.undoProgressed(progress) }
         }
         work = Task { [weak self] in

@@ -637,7 +637,7 @@ extension EditRenders {
             readJobs += 1
             reading.formUnion(batch.map(\.item.address))
             let (photos, sidecars) = (batch, library.sidecars)
-            scheduler.submit(urgent ? .lookAhead : .background) {
+            scheduler.submit(urgent ? .lookAhead : .background) { [weak self] in
                 let read = Self.read(photos, sidecars: sidecars)
                 Task { @MainActor [weak self] in self?.received(read) }
             }

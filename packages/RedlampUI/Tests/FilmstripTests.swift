@@ -78,7 +78,8 @@ struct FilmstripTests {
                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue,
             ))
             let item = LibraryItem(url: URL(fileURLWithPath: "/photo-\(width).jpg"))
-            try cell.configure(item, image: #require(context.makeImage()))
+            let image = try #require(context.makeImage())
+            cell.configure(item, image: image)
             cell.isSelected = true
             cell.layoutSubtreeIfNeeded()
             let layers = try #require(cell.layer?.sublayers)
