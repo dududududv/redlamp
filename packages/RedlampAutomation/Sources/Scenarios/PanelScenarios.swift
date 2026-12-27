@@ -376,6 +376,9 @@
                     }
                 }
                 try app.waitForPanels()
+                for key in 1 ... 9 {
+                    try app.expect(try app.exists(.identifier("keywording.set.\(key)")), "No keyword shortcut \(key)")
+                }
                 try app.clickControl("keywording.set.1")
                 try app.wait("the set's first button to put Bride on") { model in
                     model.libraryPanels.selection.hasEverywhere(KeywordPath("Bride")!) == true

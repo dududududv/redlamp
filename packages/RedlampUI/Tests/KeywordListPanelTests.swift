@@ -288,7 +288,10 @@ struct LibraryPanelLayoutTests {
             let frames = buttons().map { panel.convert($0.bounds, from: $0) }
             #expect(frames.count == 9)
             for (index, frame) in frames.enumerated() {
-                #expect(frame.width > 70 && frame.height > 20 && panel.bounds.contains(frame))
+                #expect(
+                    frame.width > 70 && frame.height > 20 && panel.bounds.contains(frame),
+                    "Button \(index): \(frame) in \(panel.bounds)",
+                )
                 #expect(!frames.dropFirst(index + 1).contains { $0.intersects(frame) })
             }
         }

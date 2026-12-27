@@ -120,8 +120,10 @@ struct RejectedMarkTests {
     @Test func `the filmstrip's reject X reads on a white photo, which dims while the X keeps its strength`() throws {
         let photo = try Self.whitePhoto()
         let (kept, picked, rejected) = try (filmstrip(nil, photo), filmstrip(.pick, photo), filmstrip(.reject, photo))
-        // The mark's middle, and a spot on its disc below the X, inside the photo.
-        let (mark, disc) = (CGPoint(x: 9, y: 9), CGPoint(x: 9, y: 15))
+        // The 3:2 photo occupies 96 × 64 points in a 96 × 70 cell. The badges follow the
+        // photo's top edge, three points below the cell's, at both display scales.
+        let top = (FilmstripCellView.size.height - FilmstripCellView.size.width * 2 / 3) / 2
+        let (mark, disc) = (CGPoint(x: 9, y: top + 9), CGPoint(x: 9, y: top + 15))
         let middle = CGPoint(x: FilmstripCellView.size.width / 2, y: FilmstripCellView.size.height / 2)
 
         #expect(rejected.lightness(near: mark) > 0.9, "the X is white, not dimmed with the photo")

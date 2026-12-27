@@ -280,6 +280,7 @@ final class KeywordingPanelView: PanelStackView, NSTextFieldDelegate {
 private final class KeywordShortcuts: NSView {
     private var buttons: [KeywordShortcutButton] = []
     private var visible: [KeywordShortcutButton] = []
+    private var measuredWidth: CGFloat?
     private lazy var height = heightAnchor.constraint(equalToConstant: 0)
     private static let gap = Metrics.panelRowSpacing
     private static let rowHeight = Metrics.controlRowMinHeight
@@ -339,6 +340,10 @@ private final class KeywordShortcuts: NSView {
     }
 
     func prepare(for width: CGFloat) {
+        if measuredWidth != width {
+            measuredWidth = width
+            needsLayout = true
+        }
         let count = columns(width)
         let rows = (visible.count + count - 1) / count
         let total = CGFloat(rows) * Self.rowHeight + CGFloat(max(0, rows - 1)) * Self.gap
@@ -349,14 +354,17 @@ private final class KeywordShortcuts: NSView {
 
     override func layout() {
         super.layout()
-        let count = columns(bounds.width)
-        let pitch = (bounds.width + Self.gap) / CGFloat(count)
+        // On a 1x display AppKit can round the stack outwards by half a point.
+        // Use the panel's measured width for the column count and clamp the trailing edge.
+        let width = min(bounds.width, measuredWidth ?? bounds.width)
+        let count = columns(measuredWidth ?? width)
+        let pitch = (width + Self.gap) / CGFloat(count)
         for (index, button) in visible.enumerated() {
             let column = CGFloat(index % count)
             let x = (column * pitch).rounded()
             let y = CGFloat(index / count) * (Self.rowHeight + Self.gap)
             let end = ((column + 1) * pitch).rounded() - Self.gap
-            button.frame = CGRect(x: x, y: y, width: max(0, min(bounds.width, end) - x), height: Self.rowHeight)
+            button.frame = CGRect(x: x, y: y, width: max(0, min(width, end) - x), height: Self.rowHeight)
         }
     }
 }
