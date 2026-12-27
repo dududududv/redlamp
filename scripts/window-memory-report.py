@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """Summarize one isolated window per log. Never sum individual process peaks."""
+import argparse
+import json
 import math
 import sys
 from pathlib import Path
@@ -61,14 +63,51 @@ def summarize(path):
         raise ValueError('over budget: ' + ', '.join(failures))
 
 
+def latency(path):
+    laps = {}
+    complete = False
+    for line in path.read_text().splitlines():
+        if line.startswith('timed '):
+            _, lap, _, _, data = line.split(maxsplit=4)
+            times = json.loads(data)
+            if lap in laps or not isinstance(times, list) or not times or not all(
+                type(t) in (float, int) and math.isfinite(t) and t > 0 for t in times
+            ):
+                raise ValueError(f'{path.name}: invalid lap {lap}')
+            laps[lap] = times
+        elif line.startswith('FAIL'):
+            raise ValueError(line)
+        elif line.startswith('PASS '):
+            complete = True
+    if not complete or list(laps) != ['0', '1', '2', '3'] or any(len(t) != 99 for t in laps.values()):
+        raise ValueError(f'{path.name}: expected one warmup and three 100-photo runs')
+    samples = sorted(laps['1'] + laps['2'] + laps['3'])
+    return samples[math.ceil(len(samples) * 0.95) - 1]
+
+
 if __name__ == '__main__':
-    if len(sys.argv) < 2:
-        sys.exit('usage: window-memory-report.py <log> ...')
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--speed', nargs=2, type=Path, metavar=('BASELINE', 'CURRENT'),
+                        help='compare warm P95 across three laps in the same order')
+    parser.add_argument('logs', type=Path, nargs='*')
+    args = parser.parse_args()
+    if not args.logs and not args.speed:
+        parser.error('supply at least one log')
     failed = False
-    for filename in sys.argv[1:]:
+    for path in args.logs:
         try:
-            summarize(Path(filename))
+            summarize(path)
         except (ValueError, OSError, KeyError) as problem:
-            print(Path(filename).name, problem, file=sys.stderr)
+            print(path.name, problem, file=sys.stderr)
+            failed = True
+    if args.speed:
+        try:
+            before, after = map(latency, args.speed)
+            change = after / before - 1
+            print(f'Warm P95 (ms) {before:.2f} → {after:.2f} ({change:+.2%})')
+            if after > before * 1.1:
+                raise ValueError('over budget: warm P95')
+        except (ValueError, OSError) as problem:
+            print(problem, file=sys.stderr)
             failed = True
     sys.exit(int(failed))
