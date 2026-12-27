@@ -3,6 +3,7 @@ import RedlampDocument
 import RedlampEngineAPI
 import RedlampLibrary
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Where the files go and what they're called.
 struct ExportLocationSection: View {
@@ -115,6 +116,8 @@ struct ExportLocationSection: View {
 
 /// Format, quality or compression, bit depth and color space.
 struct ExportFileSection: View {
+    @State private var choosingICC = false
+    @State private var profileError = false
     @Binding var settings: ExportSettings
 
     var body: some View {
@@ -179,8 +182,36 @@ struct ExportFileSection: View {
                 }
                 .pickerStyle(.segmented)
             }
-            Picker(String(localized: "Color space"), selection: $settings.colorSpace) {
-                ForEach(OutputColorSpace.allCases, id: \.self) { Text($0.name).tag($0) }
+            LabeledContent(String(localized: "Color space")) {
+                Menu {
+                    ForEach(OutputColorSpace.allCases, id: \.self) { space in
+                        Button(space.name) { settings.outputICC = nil; settings.colorSpace = space }
+                    }
+                    if settings.format.supportsOutputICC {
+                        Divider()
+                        Button("Adobe RGB (1998)") { settings.outputICC = .adobeRGB }
+                        Button("ProPhoto RGB") { settings.outputICC = .proPhoto }
+                        Button(String(localized: "Choose RGB ICC…")) { choosingICC = true }
+                    }
+                } label: {
+                    Text(settings.outputICC?.name ?? settings.colorSpace.name).lineLimit(1).truncationMode(.middle)
+                }
+                .automationIdentifier("export.colorProfile")
+            }
+            .fileImporter(
+                isPresented: $choosingICC,
+                allowedContentTypes: [
+                    UTType(filenameExtension: "icc") ?? .data,
+                    UTType(filenameExtension: "icm") ?? .data,
+                ],
+            ) { result in
+                do { settings.outputICC = try ExportICC.load(result.get()) } catch { profileError = true }
+            }
+            .alert(
+                String(localized: "Choose an RGB output profile. The previous selection is unchanged."),
+                isPresented: $profileError,
+            ) {
+                Button(String(localized: "OK")) {}
             }
         } header: {
             Text(String(localized: "File"))

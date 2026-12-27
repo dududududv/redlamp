@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import ImageIO
 import Testing
 @testable import RedlampDocument
 
@@ -57,5 +58,68 @@ struct PrintProofTests {
             zip(relative, gamut).count { $0 != $1 },
         )
         #expect(try ImageExporter.encode(source, settings: ExportSettings()) == normal)
+    }
+}
+
+struct ExportICCTests {
+    @Test func `16 bit output transforms primaries and retains its profile`() throws {
+        let src = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        let ctx = try #require(CGContext(
+            data: nil,
+            width: 5,
+            height: 1,
+            bitsPerComponent: 16,
+            bytesPerRow: 0,
+            space: src,
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue | CGImageByteOrderInfo.order16Little.rawValue,
+        ))
+        for (
+            i,
+            c,
+        ) in [[0.45, 0.45, 0.45], [0.7, 0.32, 0.44], [0.3, 0.65, 0.45], [0.2, 0.35, 0.67], [0.49, 0.512, 0.498]]
+            .enumerated() {
+            ctx.setFillColor(red: c[0], green: c[1], blue: c[2], alpha: 1)
+            ctx.fill(CGRect(x: i, y: 0, width: 1, height: 1))
+        }
+        let source = try #require(ctx.makeImage())
+        var settings = ExportSettings()
+        settings.setFormat(.tiff)
+        settings.tiffCompression = .none
+        settings.bitDepth = 16
+        let custom = try ExportICC.load(URL(filePath: "/System/Library/ColorSync/Profiles/DCI(P3) RGB.icc"))
+        for (key, profile) in [("adobe", ExportICC.adobeRGB), ("romm", .proPhoto), ("custom", custom)] {
+            settings.outputICC = profile
+            let saved = try JSONEncoder().encode(settings)
+            #expect(try JSONDecoder().decode(ExportSettings.self, from: saved) == settings)
+            for type in [ExportFormat.tiff, .png] {
+                settings.setFormat(type)
+                settings.bitDepth = 16
+                let data = try ImageExporter.encode(source, settings: settings)
+                let decoder = try #require(CGImageSourceCreateWithData(data as CFData, nil))
+                let output = try #require(CGImageSourceCreateImageAtIndex(decoder, 0, nil))
+                #expect(output.bitsPerComponent == 16)
+                // ImageIO can return an unnamed space for a tagged Adobe RGB PNG.
+                // Compare the actual profile transform, not its optional alias.
+                let actual = try #require(output.colorSpace)
+                let expected = try profile.space()
+                let reference = try #require(CGColorSpace(name: CGColorSpace.extendedLinearSRGB))
+                for patch: [CGFloat] in [[0.75, 0.3, 0.2, 1], [0.3, 0.8, 0.25, 1], [0.2, 0.25, 0.8, 1]] {
+                    func value(_ space: CGColorSpace) throws -> [CGFloat] {
+                        try #require(CGColor(colorSpace: space, components: patch)?.converted(
+                            to: reference,
+                            intent: .relativeColorimetric,
+                            options: nil,
+                        )?.components)
+                    }
+                    let difference = try zip(value(actual), value(expected)).map { abs($0 - $1) }.max()
+                    #expect(try #require(difference) < 0.001)
+                }
+                if let folder = ProcessInfo.processInfo.environment["REDLAMP_ICC_FIXTURES"] {
+                    try data.write(to: URL(filePath: folder).appending(path: key + "." + type.fileExtension))
+                }
+            }
+        }
+        settings.outputICC = .custom(name: "broken", profile: Data([0]))
+        #expect(throws: PrintProof.Failure.self) { try ImageExporter.encode(source, settings: settings) }
     }
 }

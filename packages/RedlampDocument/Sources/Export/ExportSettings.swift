@@ -46,6 +46,10 @@ public enum ExportFormat: String, Codable, Sendable, Hashable, CaseIterable {
         self == .png || self == .tiff || self == .jxlLossless
     }
 
+    public var supportsOutputICC: Bool {
+        self == .tiff || self == .png || self == .jpeg
+    }
+
     var isJPEGXL: Bool {
         self == .jxl || self == .jxlLossless
     }
@@ -196,6 +200,8 @@ public struct ExportSettings: Sendable, Hashable {
     public var tiffCompression: TIFFCompression = .zip
     public var bitDepth = 8
     public var colorSpace: OutputColorSpace = .sRGB
+    /// Optional final RGB transform for JPEG, TIFF and PNG.
+    public var outputICC: ExportICC?
     public var sizing = ExportSizing()
     /// Sharpening for the screen, applied when the export is reduced (EDT-28).
     public var sharpening: OutputSharpening = .off
@@ -213,6 +219,9 @@ public struct ExportSettings: Sendable, Hashable {
     /// Changes the format, keeping the bit depth if the new format can hold it.
     public mutating func setFormat(_ format: ExportFormat) {
         self.format = format
+        if !format.supportsOutputICC {
+            outputICC = nil
+        }
         if !format.bitDepths.contains(bitDepth) {
             bitDepth = format.defaultBitDepth
         }
@@ -245,8 +254,8 @@ public struct ExportSettings: Sendable, Hashable {
         var request = StillRequest(
             recipe: border.apply(to: recipe),
             maxLongEdge: sizing.maxLongEdge(for: sizingSource(recipe: recipe, size: size)),
-            colorSpace: colorSpace,
-            bitsPerComponent: bitsPerComponent,
+            colorSpace: outputICC == nil ? colorSpace : .displayP3,
+            bitsPerComponent: outputICC == nil ? bitsPerComponent : 16,
             purpose: .export,
         )
         request.outputSharpening = sharpening
@@ -257,7 +266,7 @@ public struct ExportSettings: Sendable, Hashable {
 
 extension ExportSettings: Codable {
     private enum CodingKeys: String, CodingKey {
-        case format, quality, limitsFileSize, fileSizeLimitKB, tiffCompression, bitDepth, colorSpace, sizing
+        case format, quality, limitsFileSize, fileSizeLimitKB, tiffCompression, bitDepth, colorSpace, sizing, outputICC
         case sharpening, border, metadata, destinationFolder, naming, existingFiles, revealInFinder
     }
 
@@ -276,6 +285,7 @@ extension ExportSettings: Codable {
         tiffCompression = value(.tiffCompression, defaults.tiffCompression)
         bitDepth = value(.bitDepth, defaults.bitDepth)
         colorSpace = value(.colorSpace, defaults.colorSpace)
+        outputICC = try container.decodeIfPresent(ExportICC.self, forKey: .outputICC)
         sizing = value(.sizing, defaults.sizing)
         sharpening = value(.sharpening, defaults.sharpening)
         border = value(.border, defaults.border)

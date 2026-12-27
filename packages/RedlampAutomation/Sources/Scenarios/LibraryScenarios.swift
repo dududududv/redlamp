@@ -1017,6 +1017,19 @@
                     }
                 }
             }
+            for profile in [ExportICC.adobeRGB, .proPhoto] {
+                var settings = ExportSettings()
+                settings.setFormat(.tiff)
+                settings.bitDepth = 16
+                settings.outputICC = profile
+                settings.sizing = ExportSizing(mode: .longEdge)
+                settings.sizing.longEdge = 800
+                let url = try app.export(settings, as: profile.name)
+                let expected = profile == .proPhoto ? "ROMM" : "Adobe"
+                guard let file = app.imageProperties(url), file.depth == 16, file.space.contains(expected) else {
+                    throw ScenarioFailure("Wrong 16-bit output profile: \(profile.name)")
+                }
+            }
             app.covered(.feature("export.formats"), via: .model)
         }
 
