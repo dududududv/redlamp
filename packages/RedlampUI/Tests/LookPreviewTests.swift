@@ -8,10 +8,10 @@ import Testing
 /// Hovering a look previews it, wherever it's listed (UX-45, UX-54).
 @MainActor
 struct LookPreviewTests {
-    private func openEditor() async throws -> (EditorModel, () -> Void) {
+    private func openEditor(engine: StubEngine = StubEngine()) async throws -> (EditorModel, () -> Void) {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let model = EditorModel(engine: StubEngine())
+        let model = EditorModel(engine: engine)
         model.select(folder.appending(path: "IMG_0001.ARW"))
         for _ in 0 ..< 200 where model.info == nil {
             try await Task.sleep(for: .milliseconds(5))
@@ -116,5 +116,45 @@ struct LookPreviewTests {
         #expect(sections.first?.name == BaseLookGroups.inUse)
         #expect(sections.first?.ids == [recipe.baseLook?.id].compactMap(\.self))
         #expect(sections.dropFirst().allSatisfy { Set($0.ids).isDisjoint(with: filmLooks) })
+    }
+}
+
+extension LookPreviewTests {
+    @Test func `portable preset profile`() async throws {
+        let engine = StubEngine()
+        engine.camera = ("SONY", "ILCE-7M5")
+        let installed = BaseLookReference(id: BaseLookReference.adobeIDPrefix + "0123456789abcdef", name: "Camera ST")
+        engine.cameraProfiles = [CameraProfileLook(reference: installed, group: .cameraMatching, summary: "ST")]
+        let (model, cleanup) = try await openEditor(engine: engine)
+        defer { cleanup() }
+        await model.refreshCameraProfiles()
+        let initial = model.recipe
+        for (name, camera, match) in [
+            ("Camera ST", "ILCE-7M5", true),
+            ("Missing", "ILCE-7M5", false),
+            ("Camera ST", "ILCE-7CR", false),
+        ] {
+            let xml = """
+            <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:PresetType="Normal"
+            crs:CameraModelRestriction="\(camera)" crs:CameraProfile="\(name)" crs:Contrast2012="22" />
+            </rdf:RDF>
+            """
+            let imported = try LightroomPreset.convert(Data(xml.utf8), name: "Race").recipe
+            let (recipe, _) = try RecipeValidator.decode(RecipeFile.encode(imported))
+            let preview = model.previewEdit(for: recipe)
+            model.applyRecipe(recipe)
+            #expect(model.recipe.baseLook == (match ? installed : initial.baseLook))
+            #expect(model.recipe.baseLook == preview.baseLook)
+            #expect(model.recipe[.contrast] == 22)
+            #expect((model.currentProfileWarning == nil) == match)
+            let applied = model.recipe
+            let index = model.historyIndex
+            model.applyRecipe(recipe)
+            #expect(model.recipe == applied)
+            #expect(model.historyIndex == index)
+            model.undo()
+            #expect(model.recipe == initial)
+        }
     }
 }

@@ -21,11 +21,11 @@ A preset made without its process version converts: its Process 2012 settings ma
 ## The recipe
 
 - **Name:** the name passed to `convert`, else the preset's `crs:Name`, else empty, for the importer to name the recipe after the file. **Group:** the preset's `crs:Group`, else empty, for the importer to choose one. **Summary:** `crs:Description`. **Tag:** `lightroom`. The id is a new `local/` one.
-- **Included groups:** exactly the setting groups the preset's settings were carried into. Lightroom applies only the settings a preset holds, while a recipe controls whole groups: an included group's unlisted values take their defaults, as with every recipe. A preset of Exposure alone includes only Tone, so it also sets Contrast, Highlights and the rest of Tone to their defaults, and leaves Presence, the Color Mixer and every other group as the photo has them. An ignored setting never includes a group.
+- **Included groups** follow the converted settings. Newly imported tone groups remember each supplied control, including explicit zero. A preset containing only Exposure preserves Contrast and Highlights. Other groups and older files still apply whole groups.
 - **Values:** only those that differ from Redlamp's default are listed, except a custom white balance's temperature and tint, which are always listed: Redlamp takes a custom white balance's unlisted temperature or tint from the photo.
 - **Ranges:** a value outside Redlamp's range is clamped and reported as approximated, with the value it was clamped to.
 
-The groups a preset can include are Treatment, White Balance, Tone, Presence, Tone Curve, Color Mixer, Color Grading, Detail and Effects. Base Look and Color Chrome are never included: Lightroom's profiles aren't converted, and Lightroom has no Color Chrome.
+Presets can include Treatment, White Balance, Tone, Presence, Tone Curve, Color Mixer, Color Grading, Detail and Effects. The editor resolves a referenced Base Look against the current camera when applying the recipe. Color Chrome is excluded.
 
 ## Mapping
 
@@ -140,14 +140,14 @@ The tests check the result against Redlamp's own geometry (`GeometryMap`): for e
 
 | Camera Raw setting | Outcome |
 | --- | --- |
-| `CameraProfile`, `Look`, and `OverrideLookVignette` when on | ignored: Redlamp doesn't convert Lightroom's profiles, so the photo keeps its Base Look. The note names the preset's profile. |
+| `CameraProfile`, `Look` | Store the name and amount. A named Look takes precedence over the underlying DCP. Match the installed kind and camera at application time. Missing profiles leave the existing Base Look in place. OverrideLookVignette is ignored. |
 | `MaskGroupBasedCorrections`, `GradientBasedCorrections`, `CircularGradientBasedCorrections`, `PaintBasedCorrections`, `DepthBasedCorrections`, `RangeMaskMapInfo`, `DepthMapInfo` | ignored: Redlamp keeps masks with each photo. This includes an adaptive preset's AI masks. |
 | `RetouchAreas`, `RetouchInfo` | ignored: Redlamp keeps Heal and Clone spots with each photo |
 | `RedEyeInfo` | ignored: red-eye corrections belong to each photo |
 | `LensBlur` | ignored: Redlamp has no Lens Blur yet |
 | `PointColors` | ignored: Redlamp has no Point Color yet |
 | `HDREditMode`, with `HDRMaxValue` and the `SDR*` settings | ignored while HDR editing is on: Redlamp doesn't edit in HDR yet. Not reported when off. |
-| `CameraModelRestriction` | ignored: Redlamp's recipes apply to photos from every camera |
+| `CameraModelRestriction` | Restricts the referenced profile. Other supported settings remain available. |
 | Any other setting | ignored: Redlamp doesn't read it |
 
 The preset's own metadata (`Name`, `Group`, `Description`, `UUID`, `PresetType`, the `Supports*` flags, `Version`, `ProcessVersion`, `HasSettings` and the like) and blank fields, which Lightroom writes for fields it leaves unset, aren't reported.

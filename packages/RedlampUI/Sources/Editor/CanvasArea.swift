@@ -105,7 +105,7 @@ import UniformTypeIdentifiers
             VStack(spacing: 8) {
                 // The command palette says what it's previewing beside its own hint bar.
                 if model.lightsOut == 0, model.commandPalette == nil,
-                   model.exportStatus != nil
+                   model.exportStatus != nil || model.currentProfileWarning != nil
                    || model.isShowingOriginal || model.previewingRecipe != nil || model.previewingLook != nil
                    || model.previewingEdit != nil
                    || model.eyedropperActive || model.pointColorEyedropperActive || model.calibrationTargetActive
@@ -226,7 +226,7 @@ import UniformTypeIdentifiers
     }
 
     private var statusText: String {
-        if let status = model.exportStatus {
+        if let status = model.exportStatus ?? model.currentProfileWarning {
             return status
         }
         if let kind = model.drawingKind {

@@ -70,7 +70,10 @@ public final class RecipeRenderer: @unchecked Sendable {
             start[.temperature] = wb.temperature
             start[.tint] = wb.tint
         }
-        guard let recipe else { return start }
+        guard var recipe else { return start }
+        if recipe.presetProfile != nil, let currentInfo {
+            recipe = await recipe.resolvingProfile(for: currentInfo, in: engine.cameraProfileLooks())
+        }
         prepare(recipe)
         var auto: WhiteBalanceValue?
         if recipe.includes.contains(.whiteBalance), recipe.settings.whiteBalanceMode == .auto, let url = currentImage {

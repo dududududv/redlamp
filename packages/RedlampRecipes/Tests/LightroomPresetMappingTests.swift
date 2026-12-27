@@ -352,7 +352,8 @@ struct LightroomPresetMappingTests {
         """)
         let report = imported.report
         #expect(imported.recipe.includes.isEmpty)
-        #expect(report.entries.allSatisfy { $0.outcome == .ignored })
+        #expect(report.entries(.approximated).map(\.setting) == ["Look"])
+        #expect(report.entries.filter { $0.setting != "Look" }.allSatisfy { $0.outcome == .ignored })
         #expect(report.note("Look") == Note.look("Studio Look"))
         #expect(report.note("CameraProfile") == Note.profile)
         #expect(report.note("OverrideLookVignette") == Note.profile)
@@ -733,14 +734,14 @@ struct LightroomPresetRealWorldTests {
 
         let ignored = Set(imported.report.entries(.ignored).map(\.setting))
         #expect(ignored == [
-            "CameraProfile", "Look", "AutoLateralCA", "LensProfileEnable", "LensManualDistortionAmount",
+            "CameraProfile", "AutoLateralCA", "LensProfileEnable", "LensManualDistortionAmount",
             "VignetteAmount", "DefringePurpleAmount", "DefringePurpleHueLo", "DefringePurpleHueHi",
             "DefringeGreenAmount", "DefringeGreenHueLo", "DefringeGreenHueHi", "PerspectiveUpright",
             "PerspectiveVertical", "PerspectiveHorizontal", "PerspectiveRotate", "PerspectiveAspect",
             "PerspectiveScale", "PerspectiveX", "PerspectiveY", "ShadowTint", "RedHue", "RedSaturation", "GreenHue",
             "GreenSaturation", "BlueHue", "BlueSaturation", "MaskGroupBasedCorrections",
         ])
-        #expect(imported.report.entries(.approximated).isEmpty)
+        #expect(imported.report.entries(.approximated).map(\.setting) == ["Look"])
         #expect(imported.report.entries(.mapped).count == 81)
         #expect(imported.report.note("Look") == LightroomPreset.Note.look("Studio Look"))
         #expect(imported.crop == nil)

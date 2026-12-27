@@ -1197,6 +1197,18 @@
             try app.wait("Portra 400's look") { $0.baseLook.id == recipe.baseLook?.id }
             try app.expect(try app.main { $0.value(.grainAmount) } == 0, "Apply Base Look Only added grain")
             try app.choose(.resetAll)
+            let xml = """
+            <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:PresetType="Normal"
+             crs:CameraProfile="Unavailable test profile" crs:Contrast2012="22" />
+            </rdf:RDF>
+            """
+            let preset = try LightroomPreset.convert(Data(xml.utf8), name: "Test").recipe
+            let before = try app.main { $0.baseLook }
+            try app.main { $0.applyRecipe(preset) }
+            try app.wait("portable profile fallback") { $0.baseLook == before && $0.value(.contrast) == 22 }
+            try app.main { $0.undo() }
+            try app.wait("undo preset") { $0.baseLook == before && $0.value(.contrast) == 0 }
             app.covered(.feature("recipes.applying"), via: .model)
         }
 

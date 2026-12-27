@@ -1,4 +1,5 @@
 import Foundation
+import RedlampEngineAPI
 
 /// A Lightroom develop preset converted to a recipe (EDT-11): an `.xmp` file of Camera Raw
 /// settings in the `crs` namespace, read with Redlamp's own reader. Only the settings the preset
@@ -152,5 +153,54 @@ public enum LightroomPreset {
     private static func mentionsCameraRawSettings(_ data: Data) -> Bool {
         let head = data.prefix(64 * 1024)
         return [CameraRawSettings.rdf, CameraRawSettings.namespace].allSatisfy { head.range(of: Data($0.utf8)) != nil }
+    }
+}
+
+/// A portable reference, resolved against the open camera's catalog at application time.
+/// Never embed or silently substitute Adobe profile data in an imported preset.
+public struct PresetProfile: Codable, Sendable, Hashable {
+    public let name: String
+    public let isLook: Bool
+    public let amount: Double
+    public let camera: String?
+
+    init?(_ settings: CameraRawSettings) {
+        let look = settings.structure("Look")
+        let named = look?.text("Name")?.trimmingCharacters(in: .whitespacesAndNewlines)
+        isLook = named?.isEmpty == false
+        guard let value = isLook ? named : settings.text("CameraProfile")?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+            !value.isEmpty, value != "Embedded" else { return nil }
+        name = value
+        amount = isLook ? min(200, max(0, (look?.number("Amount") ?? 1) * 100)) : 100
+        let restriction = settings.text("CameraModelRestriction")?.trimmingCharacters(in: .whitespacesAndNewlines)
+        camera = restriction?.isEmpty == false ? restriction : nil
+    }
+
+    public func matches(_ info: ImageInfo) -> Bool {
+        guard let camera else { return true }
+        guard let model = info.model else { return false }
+        let full = [info.make, model].compactMap(\.self).joined(separator: " ")
+        return [model, full].contains { $0.caseInsensitiveCompare(camera) == .orderedSame }
+    }
+}
+
+public extension Recipe {
+    func resolvingProfile(for info: ImageInfo, in profiles: [CameraProfileLook]) -> Recipe {
+        guard let request = presetProfile else { return self }
+        var copy = self
+        copy.baseLook = nil
+        copy.includes.remove(.baseLook)
+        guard request.matches(info),
+              let found = LightroomPhoto.adobeProfile(named: request.name, isLook: request.isLook, in: profiles),
+              found.reference.id.dropFirst(BaseLookReference.adobeIDPrefix.count).contains("/") == request.isLook
+        else { return copy }
+        copy.baseLook = found.reference.withAmount(min(200, max(0, request.amount)))
+        copy.includes.insert(.baseLook)
+        if found.isMonochrome {
+            copy.includes.insert(.treatment)
+            copy.settings.treatment = .blackAndWhite
+        }
+        return copy
     }
 }

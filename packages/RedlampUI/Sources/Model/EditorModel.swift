@@ -671,6 +671,8 @@ public final class EditorModel {
     public internal(set) var cameraProfileLooks: [CameraProfileLook] = []
     /// The photo `cameraProfileLooks` was listed for.
     var cameraProfilesPhoto: URL?
+    var profileWarning: (visit: PhotoVisit, message: String)?
+    @ObservationIgnored var profileWarningTask: Task<Void, Never>?
     /// What the last Choose Camera Profiles… couldn't use, with the reasons, for its alert.
     public var cameraProfileIssues: [String] = []
     /// The lens profiles on this Mac the open photo can be given by hand (LNS-15); nil until found.

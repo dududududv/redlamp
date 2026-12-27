@@ -3851,3 +3851,6 @@
 "This photo has no capture date for the watermark." = "此照片没有可用于水印的拍摄日期。";
 "Could not render the watermark." = "无法绘制水印。";
 "Sample placement. Each export uses its own frame and capture date." = "位置示例。导出时按每张照片的画幅与拍摄日期生成。";
+"Profiles are loading. Apply the preset again shortly." = "配置文件加载中，请稍后重新应用预设。";
+"Profile unavailable · Current Base Look kept" = "此配置不可用，已保留当前基础外观";
+"Different camera · Current Base Look kept" = "相机型号不符，已保留当前基础外观";

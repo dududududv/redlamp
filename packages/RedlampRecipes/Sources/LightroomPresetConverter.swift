@@ -29,9 +29,17 @@ extension LightroomPreset {
         if !converter.toneFields.isEmpty {
             recipe.importedToneFields = converter.toneFields
         }
+        recipe.presetProfile = PresetProfile(settings)
+        var entries = converter.entries
+        if let request = recipe.presetProfile {
+            let field = request.isLook ? "Look" : "CameraProfile"
+            for index in entries.indices where entries[index].setting == field {
+                entries[index] = .init(setting: field, outcome: .approximated, note: Note.look(request.name))
+            }
+        }
         var result = LightroomPresetImport(
             recipe: recipe,
-            report: LightroomImportReport(processVersion: processVersion, entries: converter.entries),
+            report: LightroomImportReport(processVersion: processVersion, entries: entries),
         )
         result.crop = LightroomCrop(settings)
         return result

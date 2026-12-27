@@ -347,8 +347,8 @@ extension LightroomPreset {
     enum Note {
         static let unknown = "Redlamp doesn't read this setting."
         static let unreadable = "Its value can't be read."
-        static let camera = "Redlamp's recipes apply to photos from every camera."
-        static let profile = "Redlamp doesn't convert Lightroom's profiles, so the photo keeps its Base Look."
+        static let camera = "The camera restriction affects profile matching only. Other adjustments apply to every camera."
+        static let profile = "No separate base profile is applied for this field."
         static let auto = "Lightroom works Auto out for each photo, and a recipe holds fixed values."
         static let lens = "Redlamp keeps lens corrections with each photo, so recipes don't carry them."
         static let lensProfileOn = lens + " Redlamp applies a photo's own lens profile unless it's switched off."
@@ -422,7 +422,7 @@ extension LightroomPreset {
         }
 
         static func look(_ name: String) -> String {
-            "The profile “\(name)” isn't carried over: \(profile)"
+            "The profile “\(name)” is used when available for this camera. Otherwise the photo keeps its Base Look."
         }
     }
 }

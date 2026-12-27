@@ -6,8 +6,28 @@ public extension EditorModel {
     /// Applies a recipe. Its Amount stays adjustable until the edit changes some other way; a
     /// recipe that holds only a border has none, and leaves the look's alone.
     func applyRecipe(_ recipe: Recipe, amount: Double = 100) {
-        let recipe = recipes.resolved(recipe)
+        let recipe = resolvedForCurrentPhoto(recipes.resolved(recipe))
         previewingRecipe = nil
+        profileWarningTask?.cancel()
+        profileWarning = nil
+        if let request = recipe.presetProfile, recipe.baseLook == nil, let info, let visit = currentVisit {
+            let loading = cameraProfilesPhoto != info.url
+            let message = if loading {
+                String(localized: "Profiles are loading. Apply the preset again shortly.")
+            } else if request.matches(info) {
+                String(localized: "Profile unavailable · Current Base Look kept")
+            } else {
+                String(localized: "Different camera · Current Base Look kept")
+            }
+            profileWarning = (visit, message)
+            profileWarningTask = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(4)) } catch { return }
+                self?.profileWarning = nil
+            }
+            if loading || recipe.includes.isEmpty {
+                requestRender(); return
+            }
+        }
         if recipe.isBorderOnly {
             commit(recipe.apply(to: self.recipe), .recipe, String(localized: "Recipe")) { _ in recipe.displayName }
             return
@@ -88,7 +108,7 @@ public extension EditorModel {
 
     /// Hover preview: renders a recipe without applying it; nil ends any hover preview.
     func previewRecipe(_ recipe: Recipe?) {
-        let recipe = recipe.map(recipes.resolved)
+        let recipe = recipe.map { resolvedForCurrentPhoto(recipes.resolved($0)) }
         guard previewingRecipe != recipe || previewingLook != nil else { return }
         previewingLook = nil
         if let recipe {
@@ -190,8 +210,18 @@ public extension EditorModel {
         return recipes.save(captured)
     }
 
+    var currentProfileWarning: String? {
+        guard let profileWarning, currentVisit == profileWarning.visit else { return nil }
+        return profileWarning.message
+    }
+
+    private func resolvedForCurrentPhoto(_ recipe: Recipe) -> Recipe {
+        guard recipe.presetProfile != nil, let info else { return recipe }
+        return recipe.resolvingProfile(for: info, in: cameraProfilesPhoto == info.url ? cameraProfileLooks : [])
+    }
+
     internal func previewEdit(for recipe: Recipe) -> EditRecipe {
-        anchored(recipe.apply(to: self.recipe, whiteBalance: resolveWhiteBalance))
+        anchored(resolvedForCurrentPhoto(recipe).apply(to: self.recipe, whiteBalance: resolveWhiteBalance))
     }
 
     internal func resolveWhiteBalance(_ mode: WhiteBalanceMode) -> WhiteBalanceValue? {
