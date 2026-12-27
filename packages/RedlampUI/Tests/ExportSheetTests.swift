@@ -126,7 +126,7 @@ struct ExportSheetTests {
         #expect(window.sheetHeight(fitting: ExportSheet.size.height) == ExportSheet.size.height)
     }
 
-    @Test func `Return exports and Escape cancels a short dialog`() async throws {
+    @Test func `pressing Return exports and Escape cancels a short dialog`() async throws {
         var exported: URL?
         var cancelled = false
         let window = try await dialog(
@@ -143,7 +143,7 @@ struct ExportSheetTests {
 
     /// Tab goes through every control or only the text fields, by the Mac's Keyboard
     /// Navigation setting; either way it ends on Resolution, below the fold.
-    @Test func `Tab reaches the lowest field and scrolls it into view`() async throws {
+    @Test func `pressing Tab reaches the lowest field and scrolls it into view`() async throws {
         let window = try await dialog(height: 560)
         defer { window.contentViewController = nil }
         window.makeKeyAndOrderFront(nil)
@@ -165,16 +165,12 @@ struct ExportSheetTests {
             try await settle(window)
             focused = (window.firstResponder as? NSTextView)?.delegate as? NSTextField
         }
-        withKnownIssue("On macOS 27 Tab focuses none of the dialog's fields (UX-44)") {
-            #expect(focused === lowest)
-            let frame = lowest.convert(lowest.bounds, to: document)
-            #expect(
-                scroll.contentView.documentVisibleRect.contains(frame),
-                "\(frame) outside \(scroll.contentView.documentVisibleRect)",
-            )
-        } when: {
-            ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27
-        }
+        #expect(focused === lowest)
+        let frame = lowest.convert(lowest.bounds, to: document)
+        #expect(
+            scroll.contentView.documentVisibleRect.contains(frame),
+            "\(frame) outside \(scroll.contentView.documentVisibleRect)",
+        )
     }
 
     /// The destination's files are read through the decode service in the app, which may be
