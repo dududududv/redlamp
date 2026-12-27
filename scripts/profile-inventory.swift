@@ -127,7 +127,7 @@ private func verify() throws {
         lookTable: .uniform(shift: SIMD3(3, 1, 1)),
         settings: [
             "Shadows2012": "+11",
-            "Clarity2012": "+9",
+            "UnmappedLocalField": "+9",
         ],
     )
     try write(folder + "shared.xmp", mixed)
@@ -153,7 +153,7 @@ private func verify() throws {
     precondition(report == Inventory([root]).report)
     precondition(report
         .contains("RAW\t2\nbitmap\t1\npartial-unique\t1\nexcluded\t3\nRAW-partial\t1\nbitmap-partial\t1"))
-    precondition(report.contains("Clarity2012\t1\nShadows2012\t1"))
+    precondition(report.contains("UnmappedLocalField\t1"))
     precondition(report.contains("missing-dcp\tAbsent") && report.contains("requires-photo-tables"))
     precondition(!report.contains(root.path) && !report.contains("Table_") && !report.contains("+11"))
     precondition(!report.contains("/Users/") && report.contains("[redacted]"))

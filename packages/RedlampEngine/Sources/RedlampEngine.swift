@@ -601,12 +601,14 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
             recipe, session: photo, retouched: session, commands: commands,
             needsGuide: maskOverlay != nil && maskOverlayStyle == .luminanceMap, retouchMaps: retouchMaps,
         )
+        let profile = resolveBaseLook(recipe.baseLook, session: session)
+        let recipe = profile.applyingProfile(to: recipe)
         let processed = detail ? try detailStage.process(
             recipe, session: session, region: region, outputSize: size, commands: commands, cache: cacheDetail,
             masks: maskBindings,
         ) : nil
         var inputs = DevelopParameters.make(
-            recipe: recipe, session: session, baseLook: resolveBaseLook(recipe.baseLook, session: session),
+            recipe: recipe, session: session, baseLook: profile,
             outputSize: size, region: region, encoding: encoding,
             showClipping: showClipping, maskOverlay: maskOverlay, maskOverlayColor: maskOverlayColor,
             maskOverlayStyle: maskOverlayStyle, maskOverlayOpacity: maskOverlayOpacity, masks: maskBindings,
@@ -976,6 +978,9 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
         baseLooks.unregister(gone)
         for entry in entries {
             baseLooks.register(entry.look)
+            if let legacy = entry.legacy {
+                baseLooks.register(legacy)
+            }
         }
         return entries
     }
@@ -987,8 +992,10 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
     func resolveBaseLook(_ reference: BaseLookReference, session: ImageSession) -> BaseLookRegistry.Resolved {
         guard reference.isAdobeProfile else { return baseLooks.resolve(reference) }
         let entries = registerProfileLooks(for: session.photo)
-        guard let own = entries.first(where: { $0.look.reference.isSameLook(as: reference) })
-            ?? entries.first(where: { $0.look.reference.isSameAdobeLook(as: reference) })
+        let current = entries.first { $0.look.reference.isSameLook(as: reference) }
+            ?? entries.first { $0.look.reference.isSameAdobeLook(as: reference) }
+        guard let own = current?.look.reference
+            ?? entries.compactMap(\.descriptor.legacyReference).first(where: { $0.isSameAdobeLook(as: reference) })
         else {
             let standIn = reference.adobeStandIn ?? .color
             return BaseLookRegistry.Resolved(
@@ -998,7 +1005,7 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
                 isAvailable: false,
             )
         }
-        return baseLooks.resolve(own.look.reference.withAmount(reference.amount))
+        return baseLooks.resolve(own.withAmount(reference.amount))
     }
 }
 

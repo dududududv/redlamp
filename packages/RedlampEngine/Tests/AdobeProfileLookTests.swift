@@ -317,6 +317,54 @@ struct AdobeProfileLookTests {
         #expect(HueSatMapTests.worst(double, full) > 0.005)
     }
 
+    @Test func `profile tone settings move a grey ramp without touching saved sliders or old looks`() throws {
+        let dcp = Synthetic.dcp(
+            name: "Adobe Standard",
+            camera: "Canon EOS R5",
+            colorMatrices: [Self.colorMatrix],
+            illuminants: [21],
+            forwardMatrices: [Self.forward],
+        )
+        let fields: [(String, ParameterID, Double)] = [
+            ("Exposure2012", .exposure, 0.5), ("Contrast2012", .contrast, 25), ("Highlights2012", .highlights, -36),
+            ("Shadows2012", .shadows, 31), ("Whites2012", .whites, -15), ("Blacks2012", .blacks, 15),
+        ]
+        var files = ["CameraProfiles/Standard.dcp": dcp]
+        for (name, _, value) in fields {
+            files["Settings/" + name + ".xmp"] = Synthetic.xmpLook(
+                name: name,
+                lookTable: .uniform(shift: SIMD3(0, 1, 1)),
+                settings: [name: String(value)],
+            )
+        }
+        let (engine, root) = try engine(with: files)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let ramp: [SIMD3<Float>] = [0.01, 0.04, 0.10, 0.18, 0.35, 0.55, 0.8, 0.98].map { SIMD3(repeating: $0) }
+        let photo = try session(ramp)
+        for (name, parameter, value) in fields {
+            let parsed = try AdobeLook(xmp: #require(files["Settings/" + name + ".xmp"]))
+            let prefix = try BaseLookReference.adobeIDPrefix + #require(DCPProfile(data: dcp)).identity + "/"
+            let current = BaseLookReference(id: prefix + parsed.identity, version: 2, name: name)
+            let legacy = try BaseLookReference(id: prefix + #require(parsed.legacyIdentity), name: name)
+            let baseline = try render(photo, look: legacy, engine: engine)
+            let adjusted = try render(photo, look: current, engine: engine)
+            #expect(try render(photo, look: current.withAmount(0), engine: engine) == baseline)
+            #expect(adjusted.allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite })
+            #expect(HueSatMapTests.worst(adjusted, baseline) > 0.0001, "\(name)")
+            let delta = zip(adjusted, baseline).map { $0.y - $1.y }
+            if parameter == .contrast {
+                #expect(try #require(delta.min()) < 0 && delta.max()! > 0)
+            } else {
+                #expect(value > 0 ? delta.max()! > 0 : delta.min()! < 0, "\(name)")
+            }
+            var edit = EditRecipe()
+            edit.baseLook = current.withAmount(50)
+            let profile = engine.resolveBaseLook(current, session: photo)
+            #expect(profile.applyingProfile(to: edit)[parameter] == value / 2)
+            #expect(edit[parameter] == 0)
+        }
+    }
+
     @Test func `channel curves distinguish profiles with the same tables and scale with Amount`() throws {
         let data = Synthetic.xmpLook(
             name: "Tint",

@@ -156,7 +156,8 @@ struct AdobeProfileReadingTests {
         // Red outermost: the sample after the first two whole blue runs is red 0, green 2, blue 0.
         #expect(abs(colors.samples[6 * 3 + 1] - 0.5) < 1e-4 && abs(colors.samples[6 * 3]) < 1e-4)
         #expect(look.toneCurve?.first == SIMD2(0, 10) / 255 && look.toneCurve?.count == 3)
-        #expect(look.leftOut.sorted() == ["Shadows +10", "Split Toning Shadow Hue 30"])
+        #expect(look.leftOut == ["Split Toning Shadow Hue 30"])
+        #expect(look.adjustments[.shadows] == 10)
     }
 
     @Test func `a 1D color table is a curve per channel`() throws {

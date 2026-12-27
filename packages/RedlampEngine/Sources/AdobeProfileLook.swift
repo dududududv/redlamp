@@ -10,7 +10,7 @@ import simd
 /// into a scene-referred table for RAW or a display-referred table for bitmaps. It renders locally
 /// (DEC-85).
 struct AdobeProfileLook: Sendable {
-    let reference: BaseLookReference
+    var reference: BaseLookReference
     let parameters: BaseLookParameters
     let calibration: ProfileCalibration?
     /// Whether the table holds the look at the edit's Amount (an XMP look); otherwise the kernel
@@ -315,6 +315,13 @@ final class CameraProfileLooks: @unchecked Sendable {
     struct Entry: Sendable {
         let look: AdobeProfileLook
         let descriptor: CameraProfileLook
+
+        var legacy: AdobeProfileLook? {
+            guard let reference = descriptor.legacyReference else { return nil }
+            var value = look
+            value.reference = reference
+            return value
+        }
     }
 
     let library: CameraProfileLibrary
@@ -357,8 +364,9 @@ final class CameraProfileLooks: @unchecked Sendable {
             defer { cameras[key] = (revision, entries) }
             return cameras[key]?.entries ?? []
         }
-        let ids = Set(entries.map(\.look.reference.id))
-        return (entries, before.map(\.look.reference).filter { !ids.contains($0.id) })
+        let ids = Set(entries.map(\.look.reference.id) + entries.compactMap(\.descriptor.legacyReference?.id))
+        let previous = before.map(\.look.reference) + before.compactMap(\.descriptor.legacyReference)
+        return (entries, previous.filter { !ids.contains($0.id) })
     }
 
     private func calibration(_ dcp: DCPProfile) -> ProfileCalibration {
@@ -399,8 +407,11 @@ final class CameraProfileLooks: @unchecked Sendable {
             let baseID = base?.identity ?? "bitmap"
             let reference = BaseLookReference(
                 id: BaseLookReference.adobeIDPrefix + baseID + "/" + look.identity,
-                version: ProfileLookBake.version, name: look.name,
+                version: look.legacyIdentity == nil ? ProfileLookBake.version : 2, name: look.name,
             )
+            let legacy = look.legacyIdentity.map {
+                BaseLookReference(id: BaseLookReference.adobeIDPrefix + baseID + "/" + $0, version: 1, name: look.name)
+            }
             let parameters = look.convertsToGrayscale
                 ? BaseLookParameters(contrast: 1, saturation: 1, warmth: 0, isMonochrome: true) : .identity
             entries.append(Entry(
@@ -411,7 +422,7 @@ final class CameraProfileLooks: @unchecked Sendable {
                 descriptor: CameraProfileLook(
                     reference: reference, group: Self.group(item.source, look: look),
                     summary: Self.summary(item, base: base), isMonochrome: look.convertsToGrayscale,
-                    leftOut: look.leftOut,
+                    leftOut: look.leftOut, legacyReference: legacy,
                 ),
             ))
         }

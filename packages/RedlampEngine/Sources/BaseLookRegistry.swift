@@ -20,6 +20,19 @@ final class BaseLookRegistry: @unchecked Sendable {
         var calibration: ProfileCalibration?
         /// Whether the table holds the look at the edit's Amount, so it applies whole.
         var amountInTable = false
+        var adjustments: [ParameterID: Double] = [:]
+
+        /// Apply to a temporary rendering copy, never the edit, history or synced settings.
+        func applyingProfile(to edit: EditRecipe) -> EditRecipe {
+            guard !adjustments.isEmpty else { return edit }
+            let strength = edit.baseLook.amount.rounded() / 100
+            guard strength > 0 else { return edit }
+            var result = edit
+            for (parameter, adjustment) in adjustments {
+                result[parameter] = edit[parameter] + strength * adjustment
+            }
+            return result
+        }
     }
 
     /// An Adobe profile's look and its tables baked so far, by whole Amount, most recent last.
@@ -235,6 +248,7 @@ final class BaseLookRegistry: @unchecked Sendable {
         var resolved = Resolved(
             parameters: look.parameters, table: nil, tableSize: 0, isAvailable: true, tableSpace: look.bake.space,
             calibration: look.calibration, amountInTable: look.amountInTable,
+            adjustments: look.reference.version == 2 ? look.bake.look?.adjustments ?? [:] : [:],
         )
         guard look.bake.hasTable else { return resolved }
         lock.lock()

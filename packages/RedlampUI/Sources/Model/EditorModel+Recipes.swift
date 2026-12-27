@@ -170,7 +170,10 @@ public extension EditorModel {
         _ = recipes.revision
         if baseLook.isAdobeProfile {
             return cameraProfilesPhoto == info?.url
-                && !cameraProfileLooks.contains { $0.reference.isSameAdobeLook(as: baseLook) }
+                && !cameraProfileLooks.contains {
+                    $0.reference.isSameAdobeLook(as: baseLook) || $0.legacyReference?
+                        .isSameAdobeLook(as: baseLook) == true
+                }
         }
         return !recipes.isAvailable(baseLook)
     }

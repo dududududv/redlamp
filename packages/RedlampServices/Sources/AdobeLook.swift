@@ -1,4 +1,5 @@
 import Foundation
+import RedlampEngineAPI
 
 /// An Adobe XMP profile's look, as Camera Raw stores Adobe Color and the other Adobe Raw looks,
 /// the creative looks and some camera-matching profiles: tables and a curve applied over a camera
@@ -43,6 +44,15 @@ public struct AdobeLook: Sendable, Hashable {
     public var toneCurve: [SIMD2<Float>]?
     /// Separate red, green and blue curves, indexed in RGB order. Identity curves are omitted.
     public private(set) var channelCurves: [Int: [SIMD2<Float>]] = [:]
+    /// Profile-only adjustments. They never enter the saved slider values.
+    public private(set) var adjustments: [ParameterID: Double] = [:]
+    public private(set) var legacyIdentity: String?
+    private static let fields: [String: ParameterID] = [
+        "Exposure2012": .exposure, "Contrast2012": .contrast,
+        "Highlights2012": .highlights, "Shadows2012": .shadows,
+        "Whites2012": .whites, "Blacks2012": .blacks,
+    ]
+
     /// The settings it carries that Redlamp leaves out, each as `Shadows +10`.
     public var leftOut: [String]
     /// Property keys only, for a local compatibility inventory. Never include table payloads or settings values.
@@ -160,6 +170,14 @@ public struct AdobeLook: Sendable, Hashable {
                 continue
             }
             if case let .literal(value) = property.value {
+                if let field = Self.fields[name] {
+                    guard let number = Double(value.trimmingCharacters(in: .whitespacesAndNewlines)),
+                          number.isFinite, field.spec.clamp(number) == number else { throw .invalid(name) }
+                    if number != field.spec.defaultValue {
+                        adjustments[field] = number
+                    }
+                    continue
+                }
                 if !Self.isDefault(value) {
                     omitted.append((name, "\(Self.words(name)) \(value.trimmingCharacters(in: .whitespaces))"))
                 }
@@ -199,6 +217,16 @@ public struct AdobeLook: Sendable, Hashable {
             identity.add(channelCurves[channel]?.flatMap { [$0.x, $0.y] } ?? [])
         }
         self.identity = identity.digest
+        if !adjustments.isEmpty {
+            legacyIdentity = self.identity
+            var versioned = ProfileIdentity("profile-settings-v2")
+            versioned.add(self.identity)
+            for (field, value) in adjustments.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
+                versioned.add(field.rawValue)
+                versioned.add(value)
+            }
+            self.identity = versioned.digest
+        }
     }
 
     /// 16 hex digits of a SHA-256 over what renders, so the same look is one look wherever its file is.
