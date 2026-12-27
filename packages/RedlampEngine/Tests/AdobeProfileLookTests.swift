@@ -423,6 +423,41 @@ struct AdobeProfileLookTests {
         }
     }
 
+    @Test func `profile split toning scales chroma, mixes across zero and respects curve pivots`() throws {
+        let look = try AdobeLook(xmp: Synthetic.xmpLook(
+            name: "Split",
+            lookTable: .uniform(shift: SIMD3(0, 1, 1)),
+            settings: [
+                "ParametricHighlights": "-32",
+                "ParametricShadowSplit": "30",
+                "ParametricMidtoneSplit": "50",
+                "SplitToningShadowHue": "350",
+                "SplitToningShadowSaturation": "20",
+                "SplitToningBalance": "10",
+            ],
+        ))
+        #expect(look.leftOut.isEmpty)
+        let resolved = BaseLookRegistry.Resolved(
+            parameters: .identity,
+            table: nil,
+            tableSize: 0,
+            isAvailable: true,
+            adjustments: look.adjustments,
+        )
+        var edit = EditRecipe()
+        edit.baseLook = edit.baseLook.withAmount(50)
+        let half = resolved.applyingProfile(to: edit)
+        #expect(half[.gradeShadowsHue] == 350 && half[.gradeShadowsSaturation] == 10)
+        #expect(half[.curveHighlights] == -16 && half[.curveSplitMidtones] == 50)
+        #expect(abs(half[.curveSplitShadows] - 27.5) <= 0.5)
+        edit[.gradeShadowsHue] = 10
+        edit[.gradeShadowsSaturation] = 10
+        let combined = resolved.applyingProfile(to: edit)
+        #expect(combined[.gradeShadowsHue] < 1 || combined[.gradeShadowsHue] > 359)
+        #expect(combined[.gradeShadowsSaturation] > 19)
+        #expect(edit[.gradeShadowsHue] == 10)
+    }
+
     @Test func `channel curves distinguish profiles with the same tables and scale with Amount`() throws {
         let data = Synthetic.xmpLook(
             name: "Tint",

@@ -50,6 +50,14 @@ public struct AdobeLook: Sendable, Hashable {
     private static let fields: [String: ParameterID] = {
         var result: [String: ParameterID] = [
             "Saturation": .saturation,
+            "ParametricShadows": .curveShadows, "ParametricDarks": .curveDarks,
+            "ParametricLights": .curveLights, "ParametricHighlights": .curveHighlights,
+            "ParametricShadowSplit": .curveSplitShadows, "ParametricMidtoneSplit": .curveSplitMidtones,
+            "ParametricHighlightSplit": .curveSplitHighlights,
+            "SplitToningShadowHue": .gradeShadowsHue, "SplitToningShadowSaturation": .gradeShadowsSaturation,
+            "SplitToningHighlightHue": .gradeHighlightsHue,
+            "SplitToningHighlightSaturation": .gradeHighlightsSaturation,
+            "SplitToningBalance": .gradeBalance,
             "Exposure2012": .exposure, "Contrast2012": .contrast,
             "Highlights2012": .highlights, "Shadows2012": .shadows,
             "Whites2012": .whites, "Blacks2012": .blacks, "Clarity2012": .clarity,
@@ -187,10 +195,16 @@ public struct AdobeLook: Sendable, Hashable {
                 // Gray Mixer controls lightness before the monochrome conversion.
                 // Never let an inactive mixer overwrite the active one in XML order.
                 if let field = Self.fields[name],
+                   field != .gradeShadowsHue || text("SplitToningShadowSaturation") != nil,
+                   field != .gradeHighlightsHue || text("SplitToningHighlightSaturation") != nil,
                    !name.hasPrefix("GrayMixer") || convertsToGrayscale,
                    !name.hasPrefix("LuminanceAdjustment") || !convertsToGrayscale {
                     guard let number = Double(value.trimmingCharacters(in: .whitespacesAndNewlines)),
-                          number.isFinite, field.spec.clamp(number) == number else { throw .invalid(name) }
+                          number.isFinite else { throw .invalid(name) }
+                    guard field.spec.clamp(number) == number else {
+                        omitted.append((name, "\(Self.words(name)) \(value)"))
+                        continue
+                    }
                     if number != field.spec.defaultValue {
                         adjustments[field] = number
                     }

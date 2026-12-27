@@ -29,7 +29,33 @@ final class BaseLookRegistry: @unchecked Sendable {
             guard strength > 0 else { return edit }
             var result = edit
             for (parameter, adjustment) in adjustments {
-                result[parameter] = edit[parameter] + strength * adjustment
+                switch parameter {
+                case .gradeShadowsHue, .gradeShadowsSaturation, .gradeHighlightsHue, .gradeHighlightsSaturation:
+                    continue
+                case .curveSplitShadows, .curveSplitMidtones, .curveSplitHighlights:
+                    // Pivot positions are absolute, unlike the four tone offsets.
+                    result[parameter] = edit[parameter] + min(1, strength) * (adjustment - parameter.spec.defaultValue)
+                default:
+                    result[parameter] = edit[parameter] + strength * adjustment
+                }
+            }
+            if result[.curveSplitShadows] >= result[.curveSplitMidtones] {
+                result[.curveSplitShadows] = result[.curveSplitMidtones] - 1
+            }
+            if result[.curveSplitHighlights] <= result[.curveSplitMidtones] {
+                result[.curveSplitHighlights] = result[.curveSplitMidtones] + 1
+            }
+            // Strength changes the tint's magnitude, never its angle. Compose an existing
+            // user tint on the wheel, including when the two hues straddle zero.
+            for range in [GradingRange.shadows, .highlights] {
+                let hue = range.hueParameter, saturation = range.saturationParameter
+                guard let amount = adjustments[saturation] else { continue }
+                let angle = adjustments[hue] ?? 0
+                let delta = (edit[hue] - angle) * .pi / 180
+                let x = amount * strength + edit[saturation] * cos(delta)
+                let y = edit[saturation] * sin(delta)
+                result[saturation] = hypot(x, y)
+                result[hue] = (angle + atan2(y, x) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
             }
             return result
         }
