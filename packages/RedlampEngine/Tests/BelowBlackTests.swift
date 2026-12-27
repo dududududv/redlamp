@@ -12,6 +12,14 @@ import Testing
 /// (DN-11 §5.5).
 @Suite(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
 struct BelowBlackTests {
+    @Test func `AI strength blends sensor codes without losing values below black or overflowing`() {
+        let raw: [UInt16] = [0, 1, 65535, 128, 32768]
+        let clean: [UInt16] = [1, 65535, 0, 88, 32768]
+        #expect(RevisionStage.blend(raw, clean, strength: 0) == raw)
+        #expect(RevisionStage.blend(raw, clean, strength: 50) == [1, 32768, 32768, 108, 32768])
+        #expect(RevisionStage.blend(raw, clean, strength: 100) == clean)
+    }
+
     let detail: DetailStageTests
 
     init() throws {

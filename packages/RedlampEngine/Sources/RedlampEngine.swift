@@ -140,14 +140,14 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
     /// in the photographer's Adobe camera profiles from `cameraProfiles` (TON-51, TON-52).
     public convenience init(
         decoder: any ImageDecoding, lensProfiles: LCPProfileLibrary? = nil, cameraProfiles: CameraProfileLibrary? = nil,
-        worker: Bool = false,
+        worker: Bool = false, denoiseModelURL: URL? = nil,
     ) throws {
         try self.init(
             stillTile: 2048,
             decoder: decoder,
             lensProfiles: lensProfiles,
             cameraProfiles: cameraProfiles,
-            worker: worker,
+            worker: worker, denoiseModelURL: denoiseModelURL,
         )
     }
 
@@ -158,6 +158,7 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
         lensProfiles: LCPProfileLibrary? = nil,
         cameraProfiles: CameraProfileLibrary? = nil,
         worker: Bool = false,
+        denoiseModelURL: URL? = nil,
         thermalState: @escaping @Sendable () -> ProcessInfo.ThermalState = { ProcessInfo.processInfo.thermalState },
     ) throws {
         self.stillTile = stillTile
@@ -194,6 +195,7 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
         self.stacks = stacks
         let builder = SessionBuilder(
             device: device, queue: buildQueue, kernels: kernels, lensProfiles: lensProfiles, files: files,
+            denoiseModelURL: denoiseModelURL ?? PMRID.installedURL,
         )
         revisions = RevisionStage(builder: builder)
         let expected = ExpectedRevisions()
@@ -443,8 +445,9 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
         }) {
             guard let current = session.withLock({ $0 }) else { continue }
             do {
-                let frame = try renderFrame(request, session: current)
+                // Drop the previous strength before allocating the next full sensor pyramid.
                 letGo(of: revisions.keep(for: [request.recipe] + [request.comparison].compactMap(\.self), of: current))
+                let frame = try renderFrame(request, session: current)
                 continuation.withLock { _ = $0?.yield(frame) }
             } catch {
                 Logger(subsystem: "app.redlamp.engine", category: "render").error("Render failed: \(error)")
@@ -568,6 +571,12 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
     /// Lets go of variants no edit renders from any more (an edit's process updated), and of what
     /// the stages kept for them.
     private func letGo(of variants: [ImageSession]) {
+        // Reusable detail scratch textures can be larger than the sensor itself.
+        // A strength change rebuilds the whole pyramid before any of them can
+        // be reused. Release that pool ahead of the demosaic allocation.
+        if variants.contains(where: { $0.info.aiDenoise == .ready }) {
+            detailStage.keepOnly(nil)
+        }
         for variant in variants {
             retouch.letGo(ofVariant: variant)
             masks.letGo(ofVariant: variant)
@@ -763,6 +772,12 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
         if let source = request.source, source.standardizedFileURL != current.info.url.standardizedFileURL {
             throw EngineError.imageChanged
         }
+        if request.purpose == .export, request.recipe.isOn(.detail), request.recipe[.aiDenoise] > 0,
+           current.info.aiDenoise != .ready {
+            throw EngineError.renderFailed(current.info.aiDenoise == .missingModel
+                ? String(localized: "Install PMRID v1 or turn off AI Denoise before export.")
+                : String(localized: "AI Denoise does not support this RAW. Turn it off before export."))
+        }
         let job = StillJob(request: request, session: current)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
@@ -781,6 +796,9 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
         // anything for it, nor evicting what it keeps for the photo open. Its retouches and masks
         // last until it's done, for its tiles.
         let isOpen = currentSession() === session
+        if isOpen, session.info.aiDenoise == .ready {
+            letGo(of: revisions.keep(for: [request.recipe], of: session))
+        }
         defer {
             if !isOpen {
                 let open = currentSession()

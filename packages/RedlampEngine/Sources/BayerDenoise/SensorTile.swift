@@ -27,12 +27,17 @@ struct SensorTile {
     let pixels: [Quad]
     let noise: NoiseModel
 
-    init(_ raw: DecodedImage, left: Int, top: Int, mirrorTail: Bool = false) throws {
+    static func supports(_ raw: DecodedImage) -> Bool {
         guard ["ILCE-7M5", "ILCE-7CR", "ILCE-6700"].contains(raw.info.model ?? ""),
               case let .mosaic(cfa) = raw.layout, cfa.width == 2, cfa.height == 2, cfa.colors == [0, 1, 1, 2],
               !raw.balancedInCamera, raw.banding == nil, raw.gainMaps.isEmpty, raw.dngColor == nil,
               raw.dngProfile == nil, raw.earlierWhiteLevel == nil,
-              raw.info.suggestedNoiseReduction != nil else { throw BayerFailure.unsupported }
+              raw.info.suggestedNoiseReduction != nil else { return false }
+        return true
+    }
+
+    init(_ raw: DecodedImage, left: Int, top: Int, mirrorTail: Bool = false) throws {
+        guard Self.supports(raw) else { throw BayerFailure.unsupported }
         // Last grid origin rounds up to a multiple of 32. Reflect each photosite
         // without swapping the even/odd CFA phases at the sensor boundary.
         let extra = mirrorTail ? 31 : 0

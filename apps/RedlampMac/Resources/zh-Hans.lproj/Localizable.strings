@@ -3793,3 +3793,12 @@
 "The correction embedded in this RAW takes priority over automatic matches." = "优先使用 RAW 内嵌校正，不叠加自动匹配的配置。";
 "The selected profile replaces automatic and embedded corrections." = "手选配置取代自动匹配或内嵌校正，只应用一次。";
 "This profile matches the camera and lens. Only one profile is used." = "已按机身和镜头匹配，只使用这一份配置。";
+
+"AI Denoise" = "AI 降噪";
+"PMRID v1 is missing or invalid. Install the local model and reopen the photo." = "未找到有效的 PMRID v1 模型。请安装本地模型后重新打开照片。";
+"Requires a supported A7 V, A7CR or A6700 Bayer RAW." = "需使用受支持的 A7 V、A7CR 或 A6700 拜耳 RAW 原片。";
+"Preview skips AI Denoise. Export is paused for this photo." = "当前预览未应用 AI 降噪，这张照片暂时无法导出。";
+"Turn Off AI Denoise" = "关闭 AI 降噪";
+"AI Denoise failed. Check the local PMRID v1 model." = "AI 降噪失败，请检查本地 PMRID v1 模型。";
+"Install PMRID v1 or turn off AI Denoise before export." = "请安装 PMRID v1 或关闭 AI 降噪后再导出。";
+"AI Denoise does not support this RAW. Turn it off before export." = "这张原片暂不支持 AI 降噪，请关闭后再导出。";

@@ -67,7 +67,35 @@ private struct DetailActionButton: View {
     }
 }
 
+struct DenoiseNotice: View {
+    @Environment(EditorModel.self) private var model
+
+    var body: some View {
+        if model.info?.aiDenoise != .ready {
+            let active = model.recipe.isOn(.detail) && model.recipe[.aiDenoise] > 0
+            VStack(alignment: .leading, spacing: 4) {
+                if model.info?.aiDenoise == .missingModel {
+                    Text("PMRID v1 is missing or invalid. Install the local model and reopen the photo.")
+                        .help(Text(verbatim: "~/Library/Application Support/Redlamp/Models/PMRID-v1.mlmodelc"))
+                } else {
+                    Text("Requires a supported A7 V, A7CR or A6700 Bayer RAW.")
+                }
+                if active {
+                    Text("Preview skips AI Denoise. Export is paused for this photo.")
+                    Button("Turn Off AI Denoise") { model.reset(.aiDenoise) }
+                        .controlSize(.small)
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
 @_spi(Harness) public struct DetailPanel: View {
+    @Environment(EditorModel.self) private var model
     public init() {}
 
     public var body: some View {
@@ -84,10 +112,13 @@ private struct DetailActionButton: View {
             ParameterSlider(parameter: .sharpenMasking)
             SubsectionHeader(
                 title: String(localized: "Noise Reduction"),
-                parameters: [.noiseLuminance, .noiseLuminanceDetail, .noiseLuminanceContrast],
+                parameters: [.aiDenoise, .noiseLuminance, .noiseLuminanceDetail, .noiseLuminanceContrast],
             ) {
                 DetailActionButton(action: .noise)
             }
+            ParameterSlider(parameter: .aiDenoise)
+                .disabled(model.info?.aiDenoise != .ready)
+            DenoiseNotice()
             ParameterSlider(parameter: .noiseLuminance)
             ParameterSlider(parameter: .noiseLuminanceDetail)
             ParameterSlider(parameter: .noiseLuminanceContrast)

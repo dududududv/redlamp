@@ -28,6 +28,7 @@ struct AdjustmentSearchTests {
         #expect(Set(results("white balance").prefix(2)) == [.temperature, .tint])
         #expect(first("sharpen") == .sharpenAmount)
         #expect(first("nr") == .noiseLuminance)
+        #expect(first("pmrid") == .aiDenoise)
         #expect(first("colour noise") == .noiseColor)
         let toning = try #require(first("split toning"))
         #expect(PanelID.colorGrading.parameters.contains(toning))

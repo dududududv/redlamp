@@ -144,7 +144,7 @@ public extension FeedbackArea {
         case .temperature, .tint: return "develop.white-balance"
         case .exposure, .contrast, .highlights, .shadows, .whites, .blacks: return "develop.tone"
         case .texture, .clarity, .dehaze, .vibrance, .saturation: return "develop.presence"
-        case .noiseLuminance, .noiseLuminanceDetail, .noiseLuminanceContrast,
+        case .aiDenoise, .noiseLuminance, .noiseLuminanceDetail, .noiseLuminanceContrast,
              .noiseColor, .noiseColorDetail, .noiseColorSmoothness:
             return "develop.noise-reduction"
         default: break

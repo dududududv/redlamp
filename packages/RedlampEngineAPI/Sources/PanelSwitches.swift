@@ -37,7 +37,7 @@ public enum SwitchablePanel: String, Codable, Sendable, Hashable, CaseIterable, 
                 + [.gradeBlending, .gradeBalance]
         case .detail:
             [
-                .sharpenAmount, .sharpenRadius, .sharpenDetail, .sharpenMasking, .noiseLuminance,
+                .sharpenAmount, .sharpenRadius, .sharpenDetail, .sharpenMasking, .aiDenoise, .noiseLuminance,
                 .noiseLuminanceDetail, .noiseLuminanceContrast, .noiseColor, .noiseColorDetail,
                 .noiseColorSmoothness,
             ]

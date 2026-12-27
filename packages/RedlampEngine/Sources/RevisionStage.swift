@@ -1,5 +1,6 @@
 import Foundation
 import RedlampEngineAPI
+import RedlampServices
 import Synchronization
 
 /// An edit made before its photo's raw stages last changed (`RawRevision`) renders from a variant:
@@ -15,6 +16,67 @@ final class RevisionStage: @unchecked Sendable {
     private let lock = NSLock()
     private var variants: [ImageSession] = []
     private var builds = 0
+
+    /// A normal raw revision must never satisfy an AI request or vice versa.
+    /// Only the current and comparison strengths need GPU variants. Share one
+    /// full-strength UInt16 mosaic between adjustments, never the float tiles.
+    private struct Denoised {
+        let session: ImageSession
+        let strength: Double
+        let revision: RawRevision
+
+        func matches(_ recipe: EditRecipe) -> Bool {
+            recipe.isOn(.detail) && recipe[.aiDenoise] == strength && recipe.rawRevision == revision
+        }
+    }
+
+    private var denoised: [Denoised] = []
+    private var prediction: (photo: ImageSession, samples: [UInt16])?
+
+    private func filtered(_ recipe: EditRecipe, photo: ImageSession) throws -> ImageSession {
+        lock.lock()
+        defer { lock.unlock() }
+        if let hit = denoised.first(where: { $0.session.photo === photo && $0.matches(recipe) }) {
+            return hit.session
+        }
+        guard let source = photo.rawSource else { throw BayerFailure.unsupported }
+        // A service-backed image materialises samples on access. Do this once,
+        // rather than copying a 61 MP array for every tile.
+        let raw = SensorTile.rebuild(source.decoded, samples: source.decoded.samples, noise: source.noise)
+        if prediction?.photo !== photo {
+            prediction = nil
+            let model = try PMRID(url: builder.denoiseModelURL)
+            let result = try MosaicGrid(raw).compose(raw, area: SensorRegion(raw)) { key in
+                try autoreleasepool {
+                    try SensorTile(raw, left: key.x, top: key.y, mirrorTail: true).denoise(with: model)
+                }
+            }
+            prediction = (photo, result.samples)
+        }
+        guard let prediction else { throw BayerFailure.invalidPrediction }
+        let strength = recipe[.aiDenoise]
+        let samples = Self.blend(raw.samples, prediction.samples, strength: strength)
+        let image = SensorTile.rebuild(raw, samples: samples, noise: source.noise)
+        guard let variant = try builder.variant(of: photo, at: recipe.rawRevision, denoised: image)
+        else { throw BayerFailure.unsupported }
+        if denoised.count == 2 {
+            denoised.removeFirst()
+        }
+        denoised.append(Denoised(session: variant, strength: strength, revision: recipe.rawRevision))
+        return variant
+    }
+
+    static func blend(_ source: [UInt16], _ target: [UInt16], strength: Double) -> [UInt16] {
+        guard strength > 0 else { return source }
+        guard strength < 100 else { return target }
+        let amount = Float(strength / 100)
+        var result = source
+        for i in result.indices {
+            let original = Float(source[i])
+            result[i] = UInt16((original + (Float(target[i]) - original) * amount).rounded())
+        }
+        return result
+    }
 
     init(builder: SessionBuilder) {
         self.builder = builder
@@ -33,6 +95,15 @@ final class RevisionStage: @unchecked Sendable {
     /// The session `recipe` renders from: `session` when it serves the edit's raw revision, otherwise
     /// the photo or its variant at that revision, built the first time it's asked for.
     func session(for recipe: EditRecipe, base session: ImageSession) throws -> ImageSession {
+        if recipe.isOn(.detail), recipe[.aiDenoise] > 0, session.photo.info.aiDenoise == .ready {
+            do {
+                return try autoreleasepool { try filtered(recipe, photo: session.photo) }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                throw EngineError.renderFailed(String(localized: "AI Denoise failed. Check the local PMRID v1 model."))
+            }
+        }
         let revision = recipe.rawRevision
         guard !session.serves(revision) else { return session }
         let photo = session.photo
@@ -53,6 +124,10 @@ final class RevisionStage: @unchecked Sendable {
         let photo = session?.photo
         lock.withLock {
             variants.removeAll { $0.photo !== photo }
+            denoised.removeAll { $0.session.photo !== photo }
+            if prediction?.photo !== photo {
+                prediction = nil
+            }
         }
     }
 
@@ -65,7 +140,15 @@ final class RevisionStage: @unchecked Sendable {
             variant.photo === photo && !revisions.contains(where: variant.serves)
         }
         return lock.withLock {
-            let dropped = variants.filter(unused)
+            var dropped = variants.filter(unused)
+            denoised.removeAll { entry in
+                guard entry.session.photo === photo, !recipes.contains(where: entry.matches) else { return false }
+                dropped.append(entry.session)
+                return true
+            }
+            if prediction?.photo === photo, !recipes.contains(where: { $0.isOn(.detail) && $0[.aiDenoise] > 0 }) {
+                prediction = nil
+            }
             variants.removeAll(where: unused)
             return dropped
         }

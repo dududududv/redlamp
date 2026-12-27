@@ -12,7 +12,7 @@ products="$PWD/build/DerivedData/Build/Products/Release"
 native=research/prototypes/raw_denoise/native
 xcrun swiftc -swift-version 6 -parse-as-library -O -whole-module-optimization -target arm64-apple-macos26.0 \
     -F "$products" -I "$products/include" -Xlinker -rpath -Xlinker "$products" \
-    "$native"/*.swift "$native"/preview/*.swift scripts/noise-preview{,-seams}.swift -o "$root/check"
+    packages/RedlampEngine/Sources/BayerDenoise/*.swift "$native"/preview/*.swift scripts/noise-preview{,-seams}.swift -o "$root/check"
 offline=(/usr/bin/sandbox-exec -p '(version 1)(allow default)(deny network*)' "$root/check")
 if [[ $1 == --view ]]; then
     exec "${offline[@]}" view "$root/view" "$model" "$2"

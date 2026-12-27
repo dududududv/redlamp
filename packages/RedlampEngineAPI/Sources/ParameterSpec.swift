@@ -329,6 +329,7 @@ public enum ParameterCatalog {
             .sharpenDetail, String(localized: "Detail"), range: 0 ... 100, default: 25, format: .integer,
         ),
         ParameterSpec(.sharpenMasking, String(localized: "Masking"), range: 0 ... 100, format: .integer),
+        ParameterSpec(.aiDenoise, String(localized: "AI Denoise"), range: 0 ... 100, format: .integer),
         ParameterSpec(.noiseLuminance, String(localized: "Luminance"), range: 0 ... 100, format: .integer),
         ParameterSpec(
             .noiseLuminanceDetail, String(localized: "Detail"), range: 0 ... 100, default: 50, format: .integer,

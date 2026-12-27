@@ -121,7 +121,8 @@ public struct SettingsGroup: Sendable, Hashable, Identifiable {
                 [.sharpenAmount, .sharpenRadius, .sharpenDetail, .sharpenMasking],
             ),
             SettingsItem("detail.noise", String(localized: "Noise Reduction"), [
-                .noiseLuminance, .noiseLuminanceDetail, .noiseLuminanceContrast, .noiseColor, .noiseColorDetail,
+                .aiDenoise, .noiseLuminance, .noiseLuminanceDetail, .noiseLuminanceContrast, .noiseColor,
+                .noiseColorDetail,
                 .noiseColorSmoothness,
             ]),
         ]),

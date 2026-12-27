@@ -310,7 +310,7 @@ final class ImageSession: @unchecked Sendable {
         textures += [hueSatMaps?.cool, hueSatMaps?.warm, gainTableMap?.texture].compactMap(\.self)
         var seen = Set<ObjectIdentifier>()
         return textures.filter { seen.insert(ObjectIdentifier($0)).inserted }.map(\.allocatedSize).reduce(0, +)
-            + analysis.pixels.withUnsafeBytes(\.count) + (rawSource?.decoded.samples.withUnsafeBytes(\.count) ?? 0)
+            + analysis.pixels.withUnsafeBytes(\.count) + (rawSource?.decoded.withSampleBytes(\.count) ?? 0)
     }
 
     /// The bench's only 7M5 estimate came from a reduced ARW6 file. Full-size lossless

@@ -39,6 +39,8 @@ struct SessionBuilder {
     /// service). None are found by builders that only render.
     var files: any FileInspecting = UnreadableFiles()
 
+    var denoiseModelURL = PMRID.installedURL
+
     static let analysisLongEdge = 1024
     /// A photosite counts as hot when it is this many noise sigmas above every neighbour...
     static let hotPixelThreshold: Float = 8
@@ -76,6 +78,10 @@ struct SessionBuilder {
         // A look designed to follow the gain table map renders as meant only where the map applies.
         info.embeddedBaseLookProcess = embeddedLook != nil && decoded.dngProfile?.gainTableMap != nil ? 5 : nil
         info.lensCorrection = LensCorrectionReader.correction(for: decoded, profiles: lensProfiles)
+        info.aiDenoise = nil
+        if SensorTile.supports(decoded), (try? MosaicGrid(decoded)) != nil {
+            info.aiDenoise = (try? PMRID.validateWeights(at: denoiseModelURL)) != nil ? .ready : .missingModel
+        }
         info.baselineExposure = decoded.isRaw ? decoded.baselineExposure : nil
 
         return try ImageSession(
@@ -84,7 +90,10 @@ struct SessionBuilder {
             pyramid: pyramid,
             rawRevision: revision,
             rawChanges: changes,
-            rawSource: changes.isEmpty ? nil : ImageSession.RawSource(decoded: decoded, noise: noise),
+            rawSource: changes.isEmpty && info.aiDenoise != .ready ? nil : ImageSession.RawSource(
+                decoded: decoded,
+                noise: noise,
+            ),
             colorModel: colorModel,
             balanceMultipliers: balance,
             analysis: maps.analysis,
@@ -115,9 +124,13 @@ struct SessionBuilder {
     /// `photo` built again at `revision` from its raw source, with its own pyramid and maps, for
     /// the photo's edits at that revision (`RevisionStage`). Nil when every revision builds the
     /// photo's own pyramid.
-    func variant(of photo: ImageSession, at revision: RawRevision) throws -> ImageSession? {
+    func variant(
+        of photo: ImageSession,
+        at revision: RawRevision,
+        denoised: DecodedImage? = nil,
+    ) throws -> ImageSession? {
         guard let source = photo.rawSource else { return nil }
-        let decoded = Self.taken(source.decoded, at: revision)
+        let decoded = Self.taken(denoised ?? source.decoded, at: revision)
         // A raw the camera balanced has variants only across the fourth revision, and a small raw
         // whose white level was measured only across the revision that brings it, either of which
         // measures its noise differently.

@@ -11,7 +11,7 @@ root=build/b026
 products="$PWD/build/DerivedData/Build/Products/Release"
 xcrun swiftc -parse-as-library -O -whole-module-optimization -target arm64-apple-macos26.0 \
     -F "$products" -I "$products/include" -Xlinker -rpath -Xlinker "$products" \
-    research/prototypes/raw_denoise/native/*.swift scripts/noise-native.swift -o "$root/verify"
+    packages/RedlampEngine/Sources/BayerDenoise/{PMRID,Protection,SensorTile}.swift scripts/noise-native.swift -o "$root/verify"
 for name in "${cases[@]}"; do
     for sensor in 1 0; do
         log="$root/$name-$sensor.log"

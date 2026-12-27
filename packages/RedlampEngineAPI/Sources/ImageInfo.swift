@@ -37,6 +37,10 @@ public struct PixelSize: Codable, Sendable, Hashable {
 
 /// What the engine knows about an opened image.
 public struct ImageInfo: Codable, Sendable, Hashable {
+    /// Set at open, never inferred from the filename. Nil for untested or unsupported sensors.
+    public enum DenoiseSupport: String, Codable, Sendable { case ready, missingModel }
+    public var aiDenoise: DenoiseSupport?
+
     public var url: URL
     /// Size after orientation is applied.
     public var pixelSize: PixelSize

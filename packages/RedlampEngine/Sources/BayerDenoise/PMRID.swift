@@ -1,4 +1,4 @@
-// B026 research only. Fixed-size sensor tile. No photo URL, white balance or network access.
+// PMRID v1. Fixed-size sensor tile. No photo URL, white balance or network access.
 import CoreML
 import CryptoKit
 import Foundation
@@ -19,11 +19,17 @@ struct PMRID {
     private static let shape: [NSNumber] = [1, 4, NSNumber(value: rows), NSNumber(value: columns)]
     private let model: MLModel
 
-    init(url: URL) throws {
+    static let installedURL = URL.applicationSupportDirectory.appending(path: "Redlamp/Models/PMRID-v1.mlmodelc")
+
+    static func validateWeights(at url: URL) throws {
         let weights = try Data(contentsOf: url.appending(path: "weights/weight.bin"), options: .mappedIfSafe)
         let digest = SHA256.hash(data: weights).map { String(format: "%02x", $0) }.joined()
         guard digest == "a439e52a9951d47a39138c1bea21cc9bbab4a0c1842628554943afc223a7c2fd"
         else { throw BayerFailure.invalidModel }
+    }
+
+    init(url: URL) throws {
+        try Self.validateWeights(at: url)
         let config = MLModelConfiguration()
         config.computeUnits = .cpuAndGPU
         model = try MLModel(contentsOf: url, configuration: config)

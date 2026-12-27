@@ -15,10 +15,14 @@ struct PanelSwitchTests {
     /// Detail off is no sharpening and no noise reduction, though both have defaults that act.
     @Test func `Detail off renders no sharpening and no noise reduction`() {
         var recipe = EditRecipe()
+        #expect(recipe[.aiDenoise] == 0)
+        recipe[.aiDenoise] = 60
         recipe[.noiseLuminance] = 30
         recipe.setPanel(.detail, on: false)
         let rendered = recipe.rendered
         #expect(rendered[.sharpenAmount] == 0)
+        #expect(rendered[.aiDenoise] == 0)
+        #expect(recipe[.aiDenoise] == 60)
         #expect(rendered[.noiseLuminance] == 0)
         #expect(rendered[.noiseColor] == 0)
         #expect(rendered.panelsOff.isEmpty)
@@ -178,12 +182,16 @@ struct PanelSwitchPasteTests {
         source[.sharpenAmount] = 90
         source.setPanel(.detail, on: false)
         var target = EditRecipe()
+        target[.aiDenoise] = 45
         target[.noiseLuminance] = 20
         target[.grainAmount] = 30
         let pasted = target.pasting(source, SettingsSelection(items: ["detail.sharpening"]))
         #expect(pasted[.sharpenAmount] == 90)
         #expect(!pasted.isOn(.detail), "the source's Detail is off, so the target's is")
         #expect(pasted[.noiseLuminance] == 20)
+        #expect(pasted[.aiDenoise] == 45)
+        let noise = source.pasting(target, SettingsSelection(items: ["detail.noise"]))
+        #expect(noise[.aiDenoise] == 45 && noise[.sharpenAmount] == 90)
         #expect(pasted.rendered[.sharpenAmount] == source.rendered[.sharpenAmount])
 
         var off = EditRecipe()

@@ -219,7 +219,7 @@ public enum PanelID: String, CaseIterable, Identifiable, Sendable {
                 .sharpenRadius,
                 .sharpenDetail,
                 .sharpenMasking,
-                .noiseLuminance,
+                .aiDenoise, .noiseLuminance,
                 .noiseLuminanceDetail,
                 .noiseLuminanceContrast,
                 .noiseColor,

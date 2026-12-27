@@ -89,6 +89,8 @@ public enum ParameterID: String, CaseIterable, Codable, Sendable, Hashable {
     case sharpenRadius = "detail.sharpen.radius"
     case sharpenDetail = "detail.sharpen.detail"
     case sharpenMasking = "detail.sharpen.masking"
+    /// Pinned model and sensor processing, independent of legacy recipe process versions.
+    case aiDenoise = "detail.noise.pmrid.v1"
     case noiseLuminance = "detail.noise.luminance"
     case noiseLuminanceDetail = "detail.noise.luminanceDetail"
     case noiseLuminanceContrast = "detail.noise.luminanceContrast"

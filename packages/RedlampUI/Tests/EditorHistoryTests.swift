@@ -122,6 +122,33 @@ struct EditorHistoryTests {
         #expect(model.recipe == expected)
     }
 
+    @Test func `AI strength survives a sidecar round trip and a whole drag undoes in one step`() async throws {
+        let (editor, cleanup) = try await openEditor()
+        defer { cleanup() }
+        let model = editor.model
+        model.setValue(.noiseLuminance, 17)
+        let before = model.recipe
+        let count = model.history.count
+        model.beginEdit(.aiDenoise)
+        model.setValue(.aiDenoise, 20)
+        model.setValue(.aiDenoise, 64)
+        model.endEdit()
+        #expect(model.history.count == count + 1)
+        #expect(model.history.last?.action == .adjustment(.aiDenoise))
+        let edited = model.recipe
+        #expect(edited[.aiDenoise] == 64)
+        model.undo()
+        #expect(model.recipe == before)
+        model.redo()
+        #expect(model.recipe == edited)
+        try await open(editor.other, in: model)
+        try await eventually { !editor.savedSessions.isEmpty }
+        try await open(editor.photo, in: model)
+        #expect(model.recipe == edited)
+        model.reset(.aiDenoise)
+        #expect(model.recipe == before)
+    }
+
     @Test func `a slider step shows its value before and after`() async throws {
         let (editor, cleanup) = try await openEditor()
         defer { cleanup() }

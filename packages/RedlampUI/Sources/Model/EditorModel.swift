@@ -2063,7 +2063,10 @@ public final class EditorModel {
         guard next != recipe else { return }
         let previous = recipe
         recipe = next
-        requestRender()
+        // The first nonzero strength runs the full sensor grid. Commit once on release.
+        if parameter != .aiDenoise || editStart == nil {
+            requestRender()
+        }
         scheduleSave()
         if editStart == nil {
             recordStep(for: parameter, from: previous)
@@ -2092,13 +2095,14 @@ public final class EditorModel {
 
     private func finishEdit(_ record: (EditRecipe) -> Void) {
         let adjustingMask = isAdjustingMask
+        let changedAI = editStart.map { $0[.aiDenoise] != recipe[.aiDenoise] } ?? false
         defer {
             editStart = nil
             editParameter = nil
             isAdjustingAngle = false
             // The overlay comes back once the drag ends, and so does the margin around the
             // visible part, so panning afterwards doesn't render.
-            if adjustingMask, activeTool == .masking, showMaskOverlay {
+            if changedAI || (adjustingMask && activeTool == .masking && showMaskOverlay) {
                 requestRender()
             } else if pendingCanvas == nil, requestedTarget != nil, requestedTarget != canvas.renderTarget {
                 requestRender()

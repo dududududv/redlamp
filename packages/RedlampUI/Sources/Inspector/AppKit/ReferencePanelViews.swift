@@ -25,7 +25,8 @@ import SwiftUI
             .detail,
             rows: [header(String(localized: "Sharpening"), sharpening, .balance)]
                 + rows.sliders(sharpening)
-                + [header(String(localized: "Noise Reduction"), luminance, .noise)]
+                + [header(String(localized: "Noise Reduction"), [.aiDenoise] + luminance, .noise)]
+                + [rows.slider(.aiDenoise, enabled: { model.info?.aiDenoise == .ready }), rows.native(DenoiseNotice())]
                 + rows.sliders(luminance)
                 + [rows.gap()]
                 + rows.sliders([.noiseColor, .noiseColorDetail, .noiseColorSmoothness]),
