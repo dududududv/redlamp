@@ -207,19 +207,31 @@ struct LensProfileRenderTests {
             info: info,
         )
         decoded.lensCorrection = Self.lens
-        let session = try SessionBuilder(
+        let builder = SessionBuilder(
             device: device, queue: queue, kernels: kernels, lensProfiles: LCPProfileLibrary(directory: folder),
-        ).build(decoded)
+        )
+        let session = try builder.build(decoded)
+        let embedded = try render(session, EditRecipe())
         var recipe = EditRecipe()
         #expect(session.lensCorrection(for: recipe) == Self.lens)
         recipe.lensProfileChoice = LensProfileChoice(setup: .auto, name: "Mine (Helios 44-2)", fileName: "Helios.lcp")
         #expect(session.lensCorrection(for: recipe) == Self.lens, "under Auto the file's own correction comes first")
+        #expect(try render(session, recipe) == embedded)
         recipe.lensProfileChoice?.setup = .custom
         let named = try #require(session.lensCorrection(for: recipe))
         #expect(named.source == .profile && named.profileFileName == "Helios.lcp")
-        #expect(try render(session, recipe) != render(session, EditRecipe()))
+        let manual = try render(session, recipe)
+        #expect(manual != embedded)
+        // An embedded correction and a manual replacement must produce exactly
+        // the same pixels as the replacement by itself.
+        decoded.lensCorrection = nil
+        let plain = try builder.build(decoded)
+        #expect(try render(plain, recipe) == manual)
         recipe.lensProfileChoice?.fileName = "Gone.lcp"
         #expect(session.lensCorrection(for: recipe) == Self.lens, "a profile not on this Mac leaves the photo's own")
+        #expect(try render(session, recipe) == embedded)
+        #expect(plain.lensCorrection(for: recipe) == nil)
+        #expect(try render(plain, recipe) == render(plain, EditRecipe()))
     }
 
     /// The camera samples whose corrections process 16 reads (LNS-02).

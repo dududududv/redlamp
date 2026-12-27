@@ -136,6 +136,7 @@ public final class LCPProfileLibrary: Sendable {
     /// equals. Where there's none, process 17 looks further (`acrossBodies`), fisheye profiles
     /// included, and the correction says so in its `profileProcess`. Nil when nothing matches.
     public func correction(for info: ImageInfo, sensorSize: PixelSize, orientation: Int) -> LensCorrection? {
+        guard info.isRaw else { return nil }
         if var correction = ownBody(for: info, sensorSize: sensorSize, orientation: orientation) {
             correction.profileFolder = .redlamp
             return correction
@@ -178,8 +179,9 @@ public final class LCPProfileLibrary: Sendable {
         named choice: LensProfileChoice, for info: ImageInfo, sensorSize: PixelSize, orientation: Int,
     ) -> LensCorrection? {
         guard info.isRaw, choice.namesProfile, let photo = PhotoIdentity(info, requiringLens: false) else { return nil }
-        if useLocalProfiles, choice.fileName?.hasPrefix("lensfun-") == true {
-            guard let match = LensfunDatabase.local.match(info), choice.fileName == match.option.fileName else {
+        if useLocalProfiles, let fileName = choice.fileName, fileName.hasPrefix("lensfun-"),
+           !fileName.lowercased().hasSuffix(".lcp") {
+            guard let match = LensfunDatabase.local.match(info), fileName == match.option.fileName else {
                 return nil
             }
             return match.correction
@@ -197,19 +199,24 @@ public final class LCPProfileLibrary: Sendable {
         for file in named {
             guard let profile = wholeProfile(file.url) else { continue }
             let subProfiles = profile.subProfiles.filter(\.isRaw)
-            guard let first = subProfiles.first,
-                  choice.setup == .custom || photo.lensMatch(first, identified: nil) != nil,
-                  var correction = fitted(
-                      subProfiles,
-                      body: photo.body(first),
-                      info: info,
-                      size: sensorSize,
-                      orientation: orientation,
-                  )
+            guard let first = subProfiles.first else { continue }
+            let body = photo.body(first)
+            // A Lightroom name narrows the search. It cannot make an automatic
+            // match valid for a different camera system. Allow explicit adapters.
+            if choice.setup != .custom, body == nil || photo.lensMatch(first, identified: nil) == nil {
+                continue
+            }
+            guard var correction = fitted(
+                subProfiles,
+                body: body,
+                info: info,
+                size: sensorSize,
+                orientation: orientation,
+            )
             else { continue }
             correction.profileFolder = file.folder
             correction.profileFileName = file.url.lastPathComponent
-            if photo.body(first) != .own {
+            if body != .own {
                 correction.profileCamera = first.cameraPrettyName ?? first.model ?? first.make
             }
             return correction

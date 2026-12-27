@@ -338,6 +338,48 @@ struct LCPProfileLibraryTests {
         #expect(scaled.profileCamera == "Nikon Z 6")
     }
 
+    @Test func `automatic LCP choices cannot bypass the camera check by naming a file`() throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        var other = SyntheticLCP.Spec()
+        (other.make, other.model, other.cameraName) = ("SONY", "ILCE-7M3", "Sony A7 III")
+        other.sensorFormatFactor = 1
+        try write([other], to: "other.lcp")
+        let library = LCPProfileLibrary(directory: directory)
+        var photo = Self.info
+        photo.cropFactor = 1
+        func named(_ setup: LensProfileChoice.Setup) -> LensCorrection? {
+            library.correction(
+                named: .init(setup: setup, fileName: "other.lcp"),
+                for: photo,
+                sensorSize: photo.pixelSize,
+                orientation: 0,
+            )
+        }
+        #expect(correction(photo, in: library) == nil)
+        #expect(named(.defaults) == nil)
+        #expect(named(.auto) == nil)
+        #expect(named(.custom)?.profileFileName == "other.lcp")
+        try write([SyntheticLCP.Spec()], to: "own.lcp")
+        #expect(correction(photo, in: library)?.profileFileName == "own.lcp")
+        photo.isRaw = false
+        photo.recordedLensProfile = "Already corrected"
+        #expect(correction(photo, in: library) == nil)
+        #expect(named(.custom) == nil)
+        #expect(library.options(for: photo).isEmpty)
+    }
+
+    @Test func `no lens metadata gives no automatic correction while an explicit profile still works`() throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try write([SyntheticLCP.Spec()], to: "manual.lcp")
+        let library = LCPProfileLibrary(directory: directory)
+        var photo = Self.info
+        photo.lens = nil
+        #expect(correction(photo, in: library) == nil)
+        let option = try #require(library.options(for: photo).first)
+        let manual = library.correction(named: option.choice, for: photo, sensorSize: photo.pixelSize, orientation: 0)
+        #expect(manual?.profileFileName == "manual.lcp")
+    }
+
     @Test func `the profiles a photo can be given by hand cover its sensor, by make, model and name`() throws {
         let library = LCPProfileLibrary(folders: [
             .init(url: directory.appending(path: "Redlamp"), kind: .redlamp),
@@ -521,7 +563,12 @@ struct LocalOpticsTests {
         lens: "E 70-350mm F4.5-6.3 G OSS", aperture: 5.6, focalLength: 150,
     )
 
-    private func database(_ measurements: String, mount: String = "Sony E", copies: Int = 1) throws -> LensfunDatabase {
+    private func database(
+        _ measurements: String,
+        mount: String = "Sony E",
+        copies: Int = 1,
+        extra: String = "",
+    ) throws -> LensfunDatabase {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -533,7 +580,7 @@ struct LocalOpticsTests {
         let document = """
         <lensdatabase version="2"><camera><maker>Sony</maker><model>ILCE-6700</model>
         <model lang="en">Alpha 6700</model><mount>Sony E</mount><cropfactor>1.5</cropfactor></camera>
-        \(String(repeating: lens, count: copies))</lensdatabase>
+        \(String(repeating: lens, count: copies))\(extra)</lensdatabase>
         """
         try Data(document.utf8).write(to: folder.appending(path: "test.xml"))
         return LensfunDatabase(directory: folder)
@@ -556,6 +603,23 @@ struct LocalOpticsTests {
         var cropped = Self.photo
         cropped.cropFactor = 3
         #expect(try abs(#require(db.match(cropped)?.correction.distortion.last).y - 0.99625) < 1e-6)
+    }
+
+    @Test func `Lensfun distinguishes names by mount and refuses conflicting body records`() throws {
+        let line = #"<distortion model="poly3" focal="150" k1="0.01"/>"#
+        let other = """
+        <lens><maker>Sony</maker><model>E 70-350mm f/4.5-6.3 G OSS</model>
+        <mount>Other</mount><cropfactor>1.5</cropfactor>
+        <calibration><distortion model="poly3" focal="150" k1="0.04"/></calibration></lens>
+        """
+        let lens = try #require(database(line, extra: other).match(Self.photo)?.correction)
+        #expect(try lens == database(line).match(Self.photo)?.correction)
+        let body = """
+        <camera><maker>Sony</maker><model>ILCE-6700</model>
+        <mount>Other</mount><cropfactor>1.5</cropfactor></camera>
+        """
+        #expect(try database(line, extra: other + body).match(Self.photo) == nil)
+        #expect(try database(line, mount: "").match(Self.photo) == nil)
     }
 
     @Test func `lensfun rejects invalid ambiguous and rendered matches`() throws {

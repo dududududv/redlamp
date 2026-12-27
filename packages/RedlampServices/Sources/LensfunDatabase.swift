@@ -22,7 +22,7 @@ struct LensfunDatabase: Sendable {
         return LensfunDatabase()
     }()
 
-    private var cameras: [String: Body] = [:]
+    private var cameras: [String: Set<Body>] = [:]
     private var lenses: [String: [Lens]] = [:]
 
     private init() {}
@@ -42,7 +42,9 @@ struct LensfunDatabase: Sendable {
             parser.delegate = reader
             guard parser.parse() else { continue }
             for body in reader.cameras {
-                cameras[key(body.maker) + ":" + key(body.model)] = body
+                let make = key(body.maker), model = key(body.model)
+                guard !make.isEmpty, !model.isEmpty, !body.mounts.isEmpty else { continue }
+                cameras[make + ":" + model, default: []].insert(body)
             }
             for lens in reader.lenses {
                 let name = key(lens.model)
@@ -65,11 +67,14 @@ struct LensfunDatabase: Sendable {
         guard info.isRaw, let name = info.lens, let focal = info.focalLength, focal.isFinite, focal > 0,
               let candidates = lenses[key(name)] else { return nil }
         let bodies = [(info.make, info.model), (info.canonicalMake, info.canonicalModel)]
-        let body = bodies.compactMap { make, model -> Body? in
-            guard let make, let model else { return nil }
-            return cameras[key(make) + ":" + key(model)]
-        }.first
-        guard let body, let crop = info.cropFactor ?? body.crop, crop.isFinite, crop > 0 else { return nil }
+        // A second file or canonical alias must not silently win by load order.
+        var records = Set<Body>()
+        for (make, model) in bodies {
+            guard let make, let model, let found = cameras[key(make) + ":" + key(model)] else { continue }
+            records.formUnion(found)
+        }
+        guard records.count == 1, let body = records.first, let crop = info.cropFactor ?? body.crop, crop.isFinite,
+              crop > 0 else { return nil }
         let matches = candidates.filter {
             !$0.mounts.isDisjoint(with: body.mounts) && $0.crop > 0 && $0.crop <= crop * 1.05
         }.sorted { abs($0.crop - crop) < abs($1.crop - crop) }
@@ -89,11 +94,20 @@ struct LensfunDatabase: Sendable {
         return (option, correction)
     }
 
-    private struct Body: Sendable {
+    private struct Body: Sendable, Hashable {
         var maker = ""
         var model = ""
         var mounts: Set<String> = []
         var crop: Double?
+
+        static func == (lhs: Body, rhs: Body) -> Bool {
+            lhs.mounts == rhs.mounts && lhs.crop == rhs.crop
+        }
+
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(mounts)
+            hasher.combine(crop)
+        }
     }
 
     private struct Lens: Sendable {
@@ -275,7 +289,9 @@ struct LensfunDatabase: Sendable {
                 calibration = nil
             case "model": camera?.model = value; lens?.model = value
             case "maker": camera?.maker = value; lens?.maker = value
-            case "mount": camera?.mounts.insert(value); lens?.mounts.insert(value)
+            case "mount" where !value.isEmpty:
+                camera?.mounts.insert(value)
+                lens?.mounts.insert(value)
             case "cropfactor": camera?.crop = Double(value); lens?.crop = Double(value) ?? 0
             case "aspect-ratio": lens?.aspect = aspect(value)
             case "type": lens?.rectilinear = value == "rectilinear"
