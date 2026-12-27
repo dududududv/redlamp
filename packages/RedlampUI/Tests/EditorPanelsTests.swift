@@ -1,10 +1,10 @@
 import AppKit
 import Foundation
-import RedlampCanvas
 import RedlampEngineAPI
 import SwiftUI
 import Testing
-@testable import RedlampUI
+@testable import RedlampCanvas
+@_spi(Harness) @testable import RedlampUI
 
 /// The editor's panel columns, as its split view lays them out from the model's visibility.
 @MainActor
@@ -246,6 +246,28 @@ struct EditorChromeTests {
         }
     }
 
+    @Test func `hover and press change the pixels without shifting controls`() throws {
+        _ = NSApplication.shared
+        func check(_ label: some View) throws {
+            func render(hovered: Bool, pressed: Bool) throws -> CGImage {
+                let view = label.modifier(CanvasControlFeedback(hovered: hovered, pressed: pressed))
+                return try #require(ImageRenderer(content: view).cgImage)
+            }
+            let idle = try render(hovered: false, pressed: false)
+            let hover = try render(hovered: true, pressed: false)
+            let press = try render(hovered: true, pressed: true)
+            for (from, to) in [(idle, hover), (hover, press)] {
+                #expect(from.width == to.width && from.height == to.height)
+                let before = try #require(from.dataProvider?.data)
+                let after = try #require(to.dataProvider?.data)
+                #expect(!CFEqual(before, after))
+            }
+        }
+        try check(CanvasZoomLabel(title: "适合窗口", selected: true))
+        try check(CanvasZoomLabel(title: "填充", selected: false))
+        try check(Image(systemName: "chevron.down").frame(width: 18, height: 22))
+    }
+
     @Test func `a narrow stage wraps whole control groups`() throws {
         _ = NSApplication.shared
         let model = EditorModel(engine: StubEngine())
@@ -260,6 +282,57 @@ struct EditorChromeTests {
         #expect(wide.height == 30)
         #expect(narrow.height == wide.height * 2 + 8)
         #expect(narrow.width <= 274)
+    }
+
+    @Test func `the glass controls move their cursor exclusion with the stage and release it in Lights Out`(
+    ) async throws {
+        let fixture = ModuleFixture()
+        defer { fixture.cleanUp() }
+        try await fixture.open(count: 1)
+        let model = fixture.model
+        model.showModule(.develop)
+        model.canvas.zoom = .twoToOne
+        let root = CanvasArea(onOpen: {}).environment(model).environment(ThemeSettings())
+        let host = NSHostingView(rootView: root.focusEffectDisabled())
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 700, height: 400),
+            styleMask: .borderless, backing: .buffered, defer: false,
+        )
+        host.sizingOptions = []
+        window.contentView = host
+        defer { window.contentView = nil }
+        func canvas(in view: NSView) -> CanvasMetalView? {
+            if let canvas = view as? CanvasMetalView {
+                return canvas
+            }
+            for child in view.subviews {
+                if let found = canvas(in: child) {
+                    return found
+                }
+            }
+            return nil
+        }
+        host.layoutSubtreeIfNeeded()
+        let metal = try #require(canvas(in: host))
+        try await fixture.eventually { !metal.controlsRect.isEmpty }
+        let wide = metal.controlsRect
+        #expect(wide.height == 30)
+        #expect(abs(wide.midX - metal.bounds.midX) <= 1)
+        #expect(abs(metal.bounds.maxY - wide.maxY - 14) <= 1)
+        model.canvas.stageInsets = StageInsets(leading: 280, trailing: 150, bottom: 56)
+        try await fixture.eventually {
+            host.layoutSubtreeIfNeeded()
+            return metal.controlsRect != wide
+        }
+        let wrapped = metal.controlsRect
+        #expect(wrapped.height == 68)
+        #expect(abs(wrapped.midX - metal.bounds.midX - 65) <= 1)
+        #expect(abs(metal.bounds.maxY - wrapped.maxY - 70) <= 1)
+        model.lightsOut = 1
+        try await fixture.eventually { metal.controlsRect.isEmpty }
+        model.lightsOut = 0
+        try await fixture.eventually { metal.controlsRect == wrapped }
+        #expect(!window.isVisible)
     }
 
     @Test func `the compact title bar keeps native window controls and sidebar toggle aligned`() throws {

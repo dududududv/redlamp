@@ -11,12 +11,15 @@ import UniformTypeIdentifiers
     @Environment(EditorModel.self) private var model
     @Environment(ThemeSettings.self) private var theme
     @State private var dropTargeted = false
+    @Namespace private var canvasSpace
+    @State private var controlsRect = CGRect.zero
 
     public init(onOpen: @escaping () -> Void) {
         self.onOpen = onOpen
     }
 
     public var body: some View {
+        let showsControls = model.info != nil && model.lightsOut == 0 && !model.isPresenting
         ZStack {
             Color(white: 0.12)
 
@@ -37,6 +40,7 @@ import UniformTypeIdentifiers
                     // Library covers this still-mounted canvas. Its loupe and Compare must
                     // receive their own pinch and two-finger scroll events.
                     forwardsCoveredEvents: model.module == .develop && model.commandPalette == nil,
+                    controlsRect: showsControls ? controlsRect : .zero,
                     photoMenu: { FilmstripMenu.canvasMenu(model: model) },
                     surroundMenu: { DevelopBackgroundPreference.shared.menu() },
                     onSample: { model.sampleEyedropper(at: $0) },
@@ -123,8 +127,15 @@ import UniformTypeIdentifiers
             .id(theme.selection)
         }
         .overlay(alignment: .bottom) {
-            if model.info != nil, model.lightsOut == 0, !model.isPresenting {
+            if showsControls {
                 CanvasControls()
+                    .contentShape(Rectangle())
+                    .pointerStyle(.default)
+                    .onGeometryChange(for: CGRect.self) { [canvasSpace] proxy in
+                        proxy.frame(in: .named(canvasSpace))
+                    } action: { frame in
+                        controlsRect = frame
+                    }
                     .padding(.bottom, 14)
                     .padding(stagePadding)
                     .id(theme.selection)
@@ -139,6 +150,7 @@ import UniformTypeIdentifiers
                     .allowsHitTesting(false)
             }
         }
+        .coordinateSpace(name: canvasSpace)
         .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
             Task {
                 var urls: [URL] = []
@@ -327,6 +339,7 @@ struct CanvasControls: View {
     private let controlHeight: CGFloat = 22
     private let inset: CGFloat = 4
     @Environment(EditorModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -372,12 +385,13 @@ struct CanvasControls: View {
                     Image(systemName: "chevron.down")
                         .font(.system(size: 8, weight: .semibold))
                         .foregroundStyle(Theme.label)
-                        .frame(width: 12, height: controlHeight)
+                        .frame(width: 18, height: controlHeight)
                 }
                 .menuStyle(.button)
                 .buttonStyle(.plain)
                 .menuIndicator(.hidden)
                 .fixedSize()
+                .modifier(CanvasControlFeedback(pressed: false))
                 .help(String(localized: "Before / After Layout (Y)"))
             }
             iconToggle(
@@ -404,11 +418,11 @@ struct CanvasControls: View {
     private func zoomButton(_ title: String, _ zoom: CanvasController.Zoom) -> some View {
         let selected = model.canvas.zoom == zoom
         return Button {
-            withAnimation(.snappy) { model.canvas.zoom = zoom }
+            withAnimation(reduceMotion ? nil : .snappy) { model.canvas.zoom = zoom }
         } label: {
             CanvasZoomLabel(title: title, selected: selected)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(CanvasControlStyle())
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -423,8 +437,36 @@ struct CanvasControls: View {
                 .foregroundStyle(isOn.wrappedValue ? Color.accentColor : Theme.label)
                 .background(Capsule().fill(isOn.wrappedValue ? Theme.selection : .clear))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(CanvasControlStyle())
+        .accessibilityAddTraits(isOn.wrappedValue ? .isSelected : [])
         .help(help)
+    }
+}
+
+private struct CanvasControlStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.modifier(CanvasControlFeedback(pressed: configuration.isPressed))
+    }
+}
+
+/// Overlay the selection fill so even the active control responds to the pointer.
+struct CanvasControlFeedback: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State var hovered = false
+    let pressed: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                Capsule()
+                    .fill(.primary.opacity(pressed ? 0.19 : hovered ? 0.11 : 0))
+                    .allowsHitTesting(false)
+            }
+            .scaleEffect(pressed && !reduceMotion ? 0.95 : 1)
+            .contentShape(Rectangle())
+            .onHover { hovered = $0 }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: hovered)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.09), value: pressed)
     }
 }
 

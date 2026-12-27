@@ -26,8 +26,21 @@ public final class CanvasMetalView: NSView {
         }
     }
 
+    var controlsRect = CGRect.zero {
+        didSet {
+            if controlsRect != oldValue {
+                window?.invalidateCursorRects(for: self)
+            }
+        }
+    }
+
     var interactive = true {
-        didSet { updateCoveredEventMonitor() }
+        didSet {
+            if interactive != oldValue {
+                window?.invalidateCursorRects(for: self)
+            }
+            updateCoveredEventMonitor()
+        }
     }
 
     /// Scrolling and pinching over views drawn on the canvas reach it too (CoveredEvents).
@@ -123,10 +136,15 @@ public final class CanvasMetalView: NSView {
     /// update. Observation reports a change before it is stored, so the redraw waits a turn, and
     /// a burst of changes redraws once.
     private func trackController() {
+        let zoomed = controller.isZoomedIn
         withObservationTracking { _ = controller.revision } onChange: { [weak self] in
             Task { @MainActor in
-                self?.setNeedsRedraw()
-                self?.trackController()
+                guard let view = self else { return }
+                if zoomed != view.controller.isZoomedIn {
+                    view.window?.invalidateCursorRects(for: view)
+                }
+                view.setNeedsRedraw()
+                view.trackController()
             }
         }
     }
@@ -303,12 +321,33 @@ public final class CanvasMetalView: NSView {
 
     // MARK: - Events
 
+    /// AppKit cursor rectangles remain active underneath SwiftUI overlays. Keep them
+    /// disjoint so hitting a button never depends on cursor registration order.
+    var photoCursorRects: [CGRect] {
+        let cut = bounds.intersection(controlsRect)
+        guard !cut.isEmpty else { return [bounds] }
+        return [
+            CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: cut.minY - bounds.minY),
+            CGRect(x: bounds.minX, y: cut.maxY, width: bounds.width, height: bounds.maxY - cut.maxY),
+            CGRect(x: bounds.minX, y: cut.minY, width: cut.minX - bounds.minX, height: cut.height),
+            CGRect(x: cut.maxX, y: cut.minY, width: bounds.maxX - cut.maxX, height: cut.height),
+        ].filter { !$0.isEmpty }
+    }
+
     override public func resetCursorRects() {
         guard interactive else { return }
+        let cut = bounds.intersection(controlsRect)
+        if !cut.isEmpty {
+            addCursorRect(cut, cursor: .arrow)
+        }
+        let cursor: NSCursor
         switch clickAction {
-        case .sample: addCursorRect(bounds, cursor: .crosshair)
-        case .zoom: addCursorRect(bounds, cursor: controller.isZoomedIn ? .openHand : .arrow)
-        case .none: break
+        case .sample: cursor = .crosshair
+        case .zoom: cursor = controller.isZoomedIn ? .openHand : .arrow
+        case .none: return
+        }
+        for rect in photoCursorRects {
+            addCursorRect(rect, cursor: cursor)
         }
     }
 
@@ -338,7 +377,7 @@ public final class CanvasMetalView: NSView {
     /// Reports the photo point under `location` (in view points) to `onHover` when it changes.
     func hover(at location: CGPoint?) {
         guard interactive, let onHover else { return }
-        let point = location.flatMap { controller.imagePoint(for: $0) }
+        let point = location.flatMap { controlsRect.contains($0) ? nil : controller.imagePoint(for: $0) }
         guard point != hovered else { return }
         hovered = point
         onHover(point)
@@ -353,7 +392,8 @@ public final class CanvasMetalView: NSView {
 
     /// A non-interactive canvas (the Navigator) leaves clicks to the SwiftUI views over it.
     override public func hitTest(_ point: NSPoint) -> NSView? {
-        interactive ? super.hitTest(point) : nil
+        guard interactive, !controlsRect.contains(convert(point, from: superview)) else { return nil }
+        return super.hitTest(point)
     }
 
     override public func mouseDown(with event: NSEvent) {

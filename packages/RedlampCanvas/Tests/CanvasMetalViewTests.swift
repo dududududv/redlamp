@@ -9,6 +9,43 @@ import Testing
 /// size changes, and a surface the canvas still holds stays in memory.
 @MainActor
 struct CanvasMetalViewTests {
+    @Test func `floating controls exclude the pan and sample cursors without losing the photo around them`() {
+        let controller = CanvasController()
+        let canvas = CanvasMetalView(controller: controller)
+        let host = NSView(frame: CGRect(x: 0, y: 0, width: 800, height: 500))
+        host.addSubview(canvas)
+        canvas.frame = CGRect(x: 80, y: 20, width: 640, height: 440)
+        controller.imageSize = PixelSize(width: 4000, height: 3000)
+        controller.zoom = .twoToOne
+        #expect(controller.isZoomedIn)
+        var point: CGPoint?
+        canvas.onHover = { point = $0 }
+        for rect in [
+            CGRect(x: 140, y: 396, width: 360, height: 30),
+            CGRect(x: 210, y: 358, width: 220, height: 68),
+            CGRect(x: -12, y: 424, width: 200, height: 30),
+        ] {
+            canvas.controlsRect = rect
+            let clipped = rect.intersection(canvas.bounds)
+            let outside = CGPoint(x: 320, y: 150)
+            let inside = CGPoint(x: clipped.midX, y: clipped.midY)
+            let regions = canvas.photoCursorRects
+            #expect(regions.allSatisfy { $0.intersection(clipped).isEmpty })
+            let area = regions.reduce(CGFloat.zero) { $0 + $1.width * $1.height }
+            #expect(area + clipped.width * clipped.height == canvas.bounds.width * canvas.bounds.height)
+            #expect(canvas.hitTest(canvas.convert(inside, to: host)) == nil)
+            #expect(canvas.hitTest(canvas.convert(outside, to: host)) === canvas)
+            canvas.hover(at: outside)
+            #expect(point != nil)
+            canvas.hover(at: inside)
+            #expect(point == nil)
+        }
+        canvas.controlsRect = .zero
+        #expect(canvas.photoCursorRects == [canvas.bounds])
+        canvas.controlsRect = canvas.bounds
+        #expect(canvas.photoCursorRects.isEmpty)
+    }
+
     /// Three surfaces, as the engine's `SurfacePool` makes for one size.
     private func ring(_ width: Int, _ height: Int) throws -> [IOSurfaceRef] {
         try (0 ..< 3).map { _ in

@@ -58,7 +58,7 @@ extension CanvasMetalView {
         }
         return CoveredEvent(
             sameWindow: true,
-            onStage: controller.fullStage(in: bounds.size).contains(point),
+            onStage: controller.fullStage(in: bounds.size).contains(point) && !controlsRect.contains(point),
             hitsCanvas: hit === self,
             hitsScrollingView: scrolling,
         )

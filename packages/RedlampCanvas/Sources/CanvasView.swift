@@ -73,6 +73,8 @@ public struct CanvasView: NSViewRepresentable {
     let whiteFrame: Double
     /// Scrolling and pinching over views drawn on the canvas (a tool's overlay) zoom and pan it.
     let forwardsCoveredEvents: Bool
+    /// Floating controls in the flipped canvas coordinate space, excluding outer stage padding.
+    let controlsRect: CGRect
     /// The photo menu is independent of the background colour menu.
     let photoMenu: (() -> NSMenu?)?
     /// The menu a right-click on the surround, outside the photo, opens.
@@ -89,6 +91,7 @@ public struct CanvasView: NSViewRepresentable {
         surround: Double = CanvasMetalView.defaultSurround,
         whiteFrame: Double = 0,
         forwardsCoveredEvents: Bool = false,
+        controlsRect: CGRect = .zero,
         photoMenu: (() -> NSMenu?)? = nil,
         surroundMenu: (() -> NSMenu?)? = nil,
         onSample: @escaping (CGPoint) -> Void = { _ in },
@@ -99,6 +102,7 @@ public struct CanvasView: NSViewRepresentable {
         self.surround = surround
         self.whiteFrame = whiteFrame
         self.forwardsCoveredEvents = forwardsCoveredEvents
+        self.controlsRect = controlsRect
         self.photoMenu = photoMenu
         self.surroundMenu = surroundMenu
         self.feed = feed
@@ -123,6 +127,7 @@ public struct CanvasView: NSViewRepresentable {
         view.surround = surround
         view.whiteFrame = whiteFrame
         view.forwardsCoveredEvents = forwardsCoveredEvents
+        view.controlsRect = controlsRect
         view.photoMenu = photoMenu
         view.surroundMenu = surroundMenu
         view.onSample = onSample
