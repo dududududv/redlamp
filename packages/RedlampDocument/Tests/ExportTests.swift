@@ -229,6 +229,36 @@ struct ExportWriterTests {
     }
 
     @Test(arguments: TIFFCompression.allCases)
+    func `lossless TIFF preserves individual low bits of all three channels`(_ compression: TIFFCompression) throws {
+        let space = try #require(CGColorSpace(name: CGColorSpace.displayP3))
+        let original: [UInt16] = [1, 258, 65534, 65535, 32767, 32768, 32769, 65535]
+        let info = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder16Little.rawValue
+        let provider = try #require(CGDataProvider(data: original.withUnsafeBytes { Data($0) } as CFData))
+        let image = try #require(CGImage(
+            width: 2, height: 1, bitsPerComponent: 16, bitsPerPixel: 64, bytesPerRow: 16, space: space,
+            bitmapInfo: CGBitmapInfo(rawValue: info), provider: provider, decode: nil,
+            shouldInterpolate: false, intent: .defaultIntent,
+        ))
+        var settings = ExportSettings()
+        settings.setFormat(.tiff)
+        settings.bitDepth = 16
+        settings.colorSpace = .displayP3
+        settings.tiffCompression = compression
+        let data = try ImageExporter.encode(image, settings: settings)
+        let source = try #require(CGImageSourceCreateWithData(data as CFData, nil))
+        let result = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        var decoded = [UInt16](repeating: 0, count: original.count)
+        try decoded.withUnsafeMutableBytes { bytes in
+            let context = try #require(CGContext(
+                data: bytes.baseAddress, width: 2, height: 1, bitsPerComponent: 16, bytesPerRow: 16,
+                space: space, bitmapInfo: info,
+            ))
+            context.draw(result, in: CGRect(x: 0, y: 0, width: 2, height: 1))
+        }
+        #expect(decoded == original)
+    }
+
+    @Test(arguments: TIFFCompression.allCases)
     func `TIFF compression is written`(compression: TIFFCompression) throws {
         var settings = ExportSettings()
         settings.setFormat(.tiff)

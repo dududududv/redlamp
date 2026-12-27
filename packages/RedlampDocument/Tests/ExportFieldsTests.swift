@@ -337,4 +337,32 @@ struct ExportFieldsTests {
         let iptc = try Self.dictionary(kCGImagePropertyIPTCDictionary, of: now)
         #expect(iptc[kCGImagePropertyIPTCKeywords] as? [String] == (policy == .none ? nil : ["harbour", "dusk"]))
     }
+
+    @Test(arguments: [ExportFormat.jpeg, .heic, .tiff])
+    func `camera latitude and time survive All with upright pixels`(_ format: ExportFormat) throws {
+        let data = try Self.export(format)
+        let gps = try Self.dictionary(kCGImagePropertyGPSDictionary, of: data)
+        let latitude = try #require(gps[kCGImagePropertyGPSLatitude] as? Double)
+        #expect(abs(latitude - 38.7) < 0.000001)
+        #expect(gps[kCGImagePropertyGPSLatitudeRef] as? String == "N")
+        let exif = try Self.dictionary(kCGImagePropertyExifDictionary, of: data)
+        #expect(exif[kCGImagePropertyExifDateTimeOriginal] as? String == "2026:10:01 12:00:00")
+        let orientation = try ExportWriterTests.properties(data)[kCGImagePropertyOrientation] as? Int
+        #expect(orientation == nil || orientation == 1)
+    }
+
+    @Test(arguments: ExportMetadataPolicy.allCases)
+    func `HEIC identifies rendered sRGB even without camera metadata`(_ policy: ExportMetadataPolicy) throws {
+        let data = try Self.export(.heic, policy: policy)
+        let exif = try Self.dictionary(kCGImagePropertyExifDictionary, of: data)
+        #expect(exif[kCGImagePropertyExifColorSpace] as? Int == 1)
+        var settings = ExportSettings()
+        settings.setFormat(.heic)
+        settings.metadata = policy
+        settings.colorSpace = .displayP3
+        let wide = try ImageExporter.encode(ExportWriterTests.image(space: CGColorSpace.displayP3), settings: settings)
+        let wideExif = try Self.dictionary(kCGImagePropertyExifDictionary, of: wide)
+        #expect(wideExif[kCGImagePropertyExifColorSpace] as? Int != 1)
+        #expect(try ExportWriterTests.properties(wide)[kCGImagePropertyProfileName] as? String == "Display P3")
+    }
 }

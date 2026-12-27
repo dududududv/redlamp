@@ -60,6 +60,13 @@ public enum ExportMetadata {
         format: ExportFormat,
     ) {
         var properties = properties
+        // ImageIO may leave both the primaries and transfer function unspecified
+        // in the HEIC nclx box. Identify the rendered pixels even without camera tags.
+        if format == .heic, image.colorSpace?.name == CGColorSpace.sRGB {
+            var exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:]
+            exif[kCGImagePropertyExifColorSpace] = 1
+            properties[kCGImagePropertyExifDictionary] = exif
+        }
         let edit = properties.removeValue(forKey: EmbeddedEdit.propertyKey) as? Data
         let fields = properties.removeValue(forKey: Fields.propertyKey) as? Data
         var attempts = [[edit, fields].compactMap(\.self)]
