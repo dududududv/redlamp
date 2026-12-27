@@ -380,7 +380,7 @@ public final class BatchExport {
                 image,
                 to: target.url,
                 settings: settings,
-                metadata: metadata,
+                metadata: metadata, captureDate: info.captureDate,
                 source: url,
                 expected: target.expected,
                 reading: files,

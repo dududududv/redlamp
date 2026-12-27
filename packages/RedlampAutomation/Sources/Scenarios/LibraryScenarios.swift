@@ -1045,6 +1045,14 @@
                 )
                 previous = Double(contrast)
             }
+            var stamp = ExportWatermark()
+            stamp.text = "© 影像"
+            reduced.watermark = stamp
+            let marked = try app.export(reduced, as: "credit")
+            try app.expect(
+                try neighbourContrast(marked).contrast != previous,
+                "Watermark did not affect the exported pixels",
+            )
             app.covered(.feature("export.formats"), via: .model)
         }
 

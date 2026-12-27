@@ -82,7 +82,7 @@ public enum ExportActions {
         }
         sheetWindow.contentViewController = NSHostingController(rootView: ExportSheet(
             plan: plan,
-            photoSize: info?.pixelSize,
+            photoSize: info?.pixelSize, captureDate: info?.captureDate,
             recipe: info == nil ? nil : model.unobservedRecipe,
             borders: model.recipes.library.all.filter(\.isBorderOnly).map { recipe in
                 ExportBorder(recipeID: recipe.id, name: recipe.name, values: recipe.settings.values)

@@ -36,7 +36,8 @@ extension EditorModel {
                     fields: fields,
                 )
                 try ImageExporter.write(
-                    image, to: url, settings: settings, metadata: metadata, source: source, expected: expected,
+                    image, to: url, settings: settings, metadata: metadata, captureDate: info.captureDate,
+                    source: source, expected: expected,
                     reading: files,
                 )
             }.value

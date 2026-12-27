@@ -15,6 +15,7 @@ public struct ExportSheet: View {
     /// The open photo's size; nil while no photo is open, as in the Library once another is chosen in the grid,
     /// which leaves the exported size out.
     let photoSize: PixelSize?
+    let captureDate: Date?
     /// The open photo's edit, for the bordered size; nil leaves the readout at the photo's size.
     let recipe: EditRecipe?
     /// The Borders recipes the Border menu offers.
@@ -54,7 +55,7 @@ public struct ExportSheet: View {
 
     init(
         plan: ExportPlan,
-        photoSize: PixelSize?,
+        photoSize: PixelSize?, captureDate: Date? = nil,
         recipe: EditRecipe? = nil,
         borders: [ExportBorder] = [],
         store: ExportPresetStore,
@@ -66,6 +67,7 @@ public struct ExportSheet: View {
         onExport: @escaping (ExportSettings, UUID?, [ExportNames.Target]) -> Void,
     ) {
         self.photoSize = photoSize
+        self.captureDate = captureDate
         self.recipe = recipe
         self.borders = borders
         _plan = State(initialValue: plan)
@@ -169,6 +171,10 @@ public struct ExportSheet: View {
                 sharpening: $settings.sharpening,
                 sharpeningMedium: $settings.sharpeningMedium,
             )
+            WatermarkSection(mark: $settings.watermark, size: photoSize.map { size in
+                let canvas = recipe.map { settings.sizingSource(recipe: $0, size: size) } ?? size
+                return settings.sizing.isValid ? settings.sizing.resolve(canvas) : canvas
+            }, date: captureDate)
             Section {
                 Picker(String(localized: "Metadata"), selection: $settings.metadata) {
                     ForEach(ExportMetadataPolicy.allCases, id: \.self) { Text($0.name).tag($0) }

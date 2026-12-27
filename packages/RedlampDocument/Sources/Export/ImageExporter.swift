@@ -13,10 +13,11 @@ public enum ImageExporter {
         to url: URL,
         settings: ExportSettings,
         metadata: [CFString: Any] = [:],
+        captureDate: Date? = nil,
         source: URL? = nil, expected: ExportFileState? = nil,
         reading files: any FileInspecting,
     ) throws {
-        let image = try prepared(image, settings: settings)
+        let image = try prepared(image, settings: settings, date: captureDate)
         try place(at: url, source: source, expected: expected, reading: files) { temporary in
             if settings.appliesFileSizeLimit || settings.format.isJPEGXL {
                 let data = try encodePrepared(image, settings: settings, metadata: metadata)
@@ -103,11 +104,17 @@ public enum ImageExporter {
         _ image: CGImage,
         settings: ExportSettings,
         metadata: [CFString: Any] = [:],
+        captureDate: Date? = nil,
     ) throws -> Data {
-        try encodePrepared(prepared(image, settings: settings), settings: settings, metadata: metadata)
+        try encodePrepared(
+            prepared(image, settings: settings, date: captureDate),
+            settings: settings,
+            metadata: metadata,
+        )
     }
 
-    private static func prepared(_ image: CGImage, settings: ExportSettings) throws -> CGImage {
+    private static func prepared(_ source: CGImage, settings: ExportSettings, date: Date?) throws -> CGImage {
+        let image = try settings.watermark?.apply(to: source, date: date) ?? source
         guard let output = settings.outputICC else { return image }
         guard settings.format.supportsOutputICC else { throw ExportError.cannotEncode(settings.format) }
         return try output.convert(image, bits: settings.bitsPerComponent)

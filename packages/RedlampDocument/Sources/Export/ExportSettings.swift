@@ -202,6 +202,7 @@ public struct ExportSettings: Sendable, Hashable {
     public var colorSpace: OutputColorSpace = .sRGB
     /// Optional final RGB transform for JPEG, TIFF and PNG.
     public var outputICC: ExportICC?
+    public var watermark: ExportWatermark?
     public var sizing = ExportSizing()
     /// Output sharpening, applied when the export is reduced (EDT-28).
     public var sharpening: OutputSharpening = .off
@@ -247,7 +248,7 @@ public struct ExportSettings: Sendable, Hashable {
     public func sizingSource(recipe: EditRecipe, size: PixelSize) -> PixelSize {
         let exported = border.apply(to: recipe)
         let layout = exported.borderLayout(imageSize: size)
-        return layout.hasBorder ? layout.canvasSize : size
+        return layout.canvasSize
     }
 
     /// The still to render for a photo of `source` pixels, with the export's border.
@@ -268,7 +269,8 @@ public struct ExportSettings: Sendable, Hashable {
 
 extension ExportSettings: Codable {
     private enum CodingKeys: String, CodingKey {
-        case format, quality, limitsFileSize, fileSizeLimitKB, tiffCompression, bitDepth, colorSpace, sizing, outputICC
+        case format, quality, limitsFileSize, fileSizeLimitKB, tiffCompression, bitDepth, colorSpace, sizing, outputICC,
+             watermark
         case sharpening, sharpeningMedium, border, metadata, destinationFolder, naming, existingFiles, revealInFinder
     }
 
@@ -287,6 +289,7 @@ extension ExportSettings: Codable {
         tiffCompression = value(.tiffCompression, defaults.tiffCompression)
         bitDepth = value(.bitDepth, defaults.bitDepth)
         colorSpace = value(.colorSpace, defaults.colorSpace)
+        watermark = try container.decodeIfPresent(ExportWatermark.self, forKey: .watermark)
         outputICC = try container.decodeIfPresent(ExportICC.self, forKey: .outputICC)
         sizing = value(.sizing, defaults.sizing)
         sharpening = value(.sharpening, defaults.sharpening)
