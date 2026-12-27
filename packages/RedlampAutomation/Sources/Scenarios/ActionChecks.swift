@@ -311,6 +311,10 @@
                 })
             case .clipping: .toggle(action) { "\($0.showClipping)" }
             case .rawClipping: .toggle(action) { "\($0.showRawClipping)" }
+            case .softProof: ActionCheck(
+                    action: action,
+                    unavailable: "requires a rendered preview: checked by viewing.overlays",
+                )
             case .colorAssessment: .toggle(action) { "\($0.colorAssessment)" }
             case .labReadout: .toggle(action) { "\($0.showsLabReadout)" }
             case .infoOverlay:

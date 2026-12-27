@@ -3816,3 +3816,16 @@
 "Retry Failed (%lld)" = "重试失败项（%lld）";
 "Retry Failed Sync Items" = "重试同步失败的项目";
 "ICC missing or invalid, using sRGB" = "ICC 缺失或无效，已按 sRGB 处理";
+"Soft Proof…" = "软打样…";
+"Soft Proof" = "软打样";
+"Generic CMYK" = "通用 CMYK";
+"Simulate Paper" = "模拟纸张";
+"Choose Paper ICC…" = "选择纸张 ICC…";
+"Rendering Intent" = "渲染意图";
+"Relative Colorimetric" = "相对比色";
+"Absolute Colorimetric" = "绝对比色";
+"Perceptual" = "感知";
+"Gamut Warning" = "色域警告";
+"Magenta marks large changes after conversion to paper and back." = "品红色标记经纸张配置往返转换后偏差明显的色块。";
+"Choose a valid RGB or CMYK ICC profile." = "请选择有效的 RGB 或 CMYK ICC 配置文件。";
+"Could not convert this image using the selected profile." = "无法用所选配置文件转换这张照片。";

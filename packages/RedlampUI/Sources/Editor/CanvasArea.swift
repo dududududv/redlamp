@@ -19,6 +19,7 @@ import UniformTypeIdentifiers
     }
 
     public var body: some View {
+        @Bindable var model = model
         let showsControls = model.info != nil && model.lightsOut == 0 && !model.isPresenting
         ZStack {
             Color(white: 0.12)
@@ -125,6 +126,9 @@ import UniformTypeIdentifiers
             .padding(.top, 14)
             .padding(stagePadding)
             .id(theme.selection)
+        }
+        .sheet(isPresented: $model.showingSoftProof) {
+            PrintProofSheet().environment(model)
         }
         .overlay(alignment: .bottom) {
             if showsControls {
@@ -404,6 +408,13 @@ struct CanvasControls: View {
                 isOn: $model.showRawClipping,
                 help: String(localized: "Show Sensor Clipping (⌥J)"),
             )
+            Button { model.perform(.softProof) } label: {
+                Image(systemName: "printer").font(.system(size: 12))
+                    .frame(width: 26, height: controlHeight).contentShape(Rectangle()).foregroundStyle(Theme.label)
+            }
+            .buttonStyle(CanvasControlStyle())
+            .help(String(localized: "Soft Proof…"))
+            .automationIdentifier("canvas.softProof")
             iconToggle(
                 "square.dashed",
                 isOn: $model.colorAssessment,

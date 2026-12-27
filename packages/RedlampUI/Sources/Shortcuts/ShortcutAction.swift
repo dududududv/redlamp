@@ -146,7 +146,8 @@ public enum ShortcutAction: String, CaseIterable, Sendable, Identifiable {
     // View
     case beforeAfter, nextCompareLayout, previousCompareLayout
     case toggleZoom, zoomIn, zoomOut
-    case clipping, rawClipping, colorAssessment, labReadout, infoOverlay, lightsOut, fullScreenPreview, toggleToolbar
+    case clipping, rawClipping, colorAssessment, softProof, labReadout, infoOverlay, lightsOut, fullScreenPreview,
+         toggleToolbar
     case cycleDevelopBackground, cycleDevelopBackgroundBack
 
     // Panels
@@ -213,7 +214,8 @@ public enum ShortcutAction: String, CaseIterable, Sendable, Identifiable {
              .convertLightroomEdits:
             .library
         case .beforeAfter, .nextCompareLayout, .previousCompareLayout,
-             .toggleZoom, .zoomIn, .zoomOut, .clipping, .rawClipping, .colorAssessment, .labReadout, .infoOverlay,
+             .toggleZoom, .zoomIn, .zoomOut, .clipping, .rawClipping, .colorAssessment, .softProof, .labReadout,
+             .infoOverlay,
              .lightsOut, .fullScreenPreview, .toggleToolbar, .cycleDevelopBackground,
              .cycleDevelopBackgroundBack:
             .view
@@ -340,6 +342,7 @@ public enum ShortcutAction: String, CaseIterable, Sendable, Identifiable {
         case .zoomOut: String(localized: "Zoom Out")
         case .clipping: String(localized: "Show Clipping")
         case .rawClipping: String(localized: "Show Sensor Clipping")
+        case .softProof: String(localized: "Soft Proof…")
         case .colorAssessment: String(localized: "Color Assessment View")
         case .labReadout: String(localized: "Show L*a*b* Values")
         case .infoOverlay: String(localized: "Cycle Info Overlay")
@@ -527,6 +530,7 @@ public enum ShortcutAction: String, CaseIterable, Sendable, Identifiable {
         case .zoomOut: [.char("-", command: true)]
         case .clipping: [.char("j")]
         case .rawClipping: [.char("j", option: true)]
+        case .softProof: []
         case .colorAssessment: [.char("l", shift: true)]
         case .labReadout: []
         case .infoOverlay: [.char("i")]

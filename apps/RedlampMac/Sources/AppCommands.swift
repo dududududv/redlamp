@@ -361,6 +361,7 @@ struct AppCommands: Commands {
     /// Before and after, the zoom, the panels, the sources shown and the filmstrip.
     @ViewBuilder private var viewPhotoItems: some View {
         let shown = menu.shown
+        item(.softProof)
         Menu(String(localized: "Before / After")) {
             item(.beforeAfter)
             Divider()

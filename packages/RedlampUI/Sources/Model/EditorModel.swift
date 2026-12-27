@@ -336,6 +336,7 @@ public final class EditorModel {
         didSet { requestRender() }
     }
 
+    public var showingSoftProof = false
     /// A middle-grey surround and white frame for judging colour (ISO 12646).
     public var colorAssessment = false {
         // The view shows the photo without its border.

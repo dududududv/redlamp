@@ -70,6 +70,7 @@ public extension EditorModel {
         case .zoomOut: canvas.zoomOut()
         case .clipping: showClipping.toggle()
         case .rawClipping: showRawClipping.toggle()
+        case .softProof: showingSoftProof = true
         case .colorAssessment: colorAssessment.toggle()
         case .labReadout: showsLabReadout.toggle()
         case .infoOverlay: infoOverlay = (infoOverlay + 1) % 3
@@ -256,6 +257,7 @@ public extension EditorModel {
         case .selectAllPhotos: return photoSelection.count < items.count
         case .syncSettings, .syncSettingsAgain: return canSync
         case .retryFailedSync: return settingsSync.retryCount > 0 && settingsSync.progress == nil
+        case .softProof: return photo && module == .develop && !showingSoftProof
         case .undoSync: return settingsSync.canUndo
         case .toggleAutoSync: return true
         case .deselectOtherPhotos: return isMultiSelecting

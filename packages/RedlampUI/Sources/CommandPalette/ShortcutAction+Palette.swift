@@ -120,6 +120,7 @@ extension ShortcutAction {
         .zoomOut: ["smaller"],
         .clipping: ["clipping", "blown", "warning", "overexposed"],
         .rawClipping: ["sensor", "raw", "clipped", "overexposed"],
+        .softProof: ["ICC", "print", "paper", "gamut", "proof"],
         .colorAssessment: ["grey", "gray", "surround", "proof"],
         .labReadout: ["lab", "l*a*b*", "readout", "values", "pixel", "histogram", "measure"],
         .infoOverlay: ["info", "metadata", "exif"],
@@ -298,6 +299,7 @@ extension ShortcutAction {
         case .zoomOut: "minus.magnifyingglass"
         case .clipping: "exclamationmark.triangle"
         case .rawClipping: "camera.aperture"
+        case .softProof: "printer"
         case .colorAssessment: "square.dashed"
         case .labReadout: "eyedropper.halffull"
         case .infoOverlay: "info.circle"

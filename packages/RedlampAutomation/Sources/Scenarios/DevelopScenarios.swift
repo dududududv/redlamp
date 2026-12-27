@@ -952,6 +952,16 @@
             try app.press(.clipping)
             try app.press(.rawClipping)
             try app.press(.colorAssessment)
+            let edit = try app.main { $0.recipe }
+            try app.choose(.softProof)
+            try app.waitForSheet("Soft Proof")
+            try app.wait("rendered proof", timeout: 35) { _ in
+                guard let sheet = Views.editorWindow?.attachedSheet else { return false }
+                return Views.find("proof.result", in: sheet) != nil
+            }
+            try app.pressInSheet(KeyCombo(.escape))
+            try app.waitForNoSheet("Soft Proof")
+            try app.expect(app.main { $0.recipe == edit }, "Proof affected edits")
             try app.wait("the three views") { $0.showClipping && $0.showRawClipping && $0.colorAssessment }
             try app.press(.clipping)
             try app.press(.rawClipping)
