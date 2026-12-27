@@ -13,8 +13,8 @@ struct LibraryJudgingTests {
         .appending(path: "tests/fixtures")
 
     /// A sharp board of greys, 1200 by 800 by default: every photo's previews and the photo itself.
-    private nonisolated static func board(_ size: Int, limit: Int = 1200) -> CGImage? {
-        let (width, height) = (min(size, limit), min(size, limit) * 2 / 3)
+    private nonisolated static func board(_ size: Int, limit: Int = 1200, fullHeight: Int? = nil) -> CGImage? {
+        let (width, height) = (min(size, limit), fullHeight ?? (min(size, limit) * 2 / 3))
         guard let context = CGContext(
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue,
@@ -30,8 +30,18 @@ struct LibraryJudgingTests {
 
     /// The modules shown in the loupe over five photos, the first a Sony raw whose maker notes give an AF point,
     /// sensor clipping read through `engine`.
-    private func loupe(_ fixture: ModuleFixture, engine: FakeClippingEngine) async throws -> ModuleWindow {
-        fixture.engine.decodedThumbnail = { _, size in Self.board(size) }
+    private func loupe(
+        _ fixture: ModuleFixture, engine: FakeClippingEngine, boardLimit: Int = 1200,
+    ) async throws -> ModuleWindow {
+        // At 1:1 the loader rejects a preview smaller than the file header.
+        // Only the Sony fixture has a real header. Keep previews and synthetic files small.
+        fixture.engine.decodedThumbnail = { url, size in
+            if size > boardLimit, let details = PhotoDetails(reading: url),
+               let width = details.width, let height = details.height, size >= max(width, height) {
+                return Self.board(width, limit: width, fullHeight: height)
+            }
+            return Self.board(size, limit: boardLimit)
+        }
         try await fixture.open(count: 5)
         let sony = Self.fixtures.appending(path: "cameras/Sony_ILCE-7M4.ARW")
         if FileManager.default.fileExists(atPath: sony.path) {
@@ -223,11 +233,10 @@ struct LibraryJudgingTests {
         defer { fixture.cleanUp() }
         // A band down the middle clipped in red, which the part on screen at 1:1 takes in.
         let engine = FakeClippingEngine { point in [abs(point.x - 0.5) < 0.05, false, false] }
-        let modules = try await loupe(fixture, engine: engine)
+        // At 1:1 the full photo must exceed the viewport even on a 2x display.
+        let modules = try await loupe(fixture, engine: engine, boardLimit: 4096)
         let model = fixture.model
         let loupe = modules.content.library.loupe
-        // At 1:1 the full photo must exceed the viewport even on a 2x display.
-        fixture.engine.decodedThumbnail = { _, size in Self.board(size, limit: 4096) }
         model.toggleSensorClipping()
         try await fixture.eventually { loupe.judging.marks != nil }
         model.perform(.toggleZoom)
@@ -282,7 +291,7 @@ struct LibraryJudgingTests {
         try await fixture.settle()
         let frame = loupe.photoFrame
         let scale = loupe.window?.backingScaleFactor ?? 2
-        // The photo's own pixels, which the stub's smaller image stands in for.
+        // Use the actual image dimensions, including when the Sony fixture isn't installed.
         let pixels = try loupe.judging.pixelSize?.width ?? CGFloat(#require(loupe.image).width)
         try move(loupe, to: CGPoint(x: frame.midX, y: frame.midY))
         #expect(lens.isShown && close(lens.center, CGPoint(x: frame.midX, y: frame.midY)))

@@ -488,22 +488,22 @@ struct SymbolButtonPixelsTests {
             defer { window.contentView = nil }
             column.layoutSubtreeIfNeeded()
             let headers = views(in: column).filter { String(describing: type(of: $0)) == "PanelHeaderView" }
-            let expected: [(String, Bool)] = [PanelID.basic, .detail].map { (
+            let expected: [(String, Bool, CGFloat)] = [PanelID.basic, .detail].map { (
                 $0.symbol,
-                model.expandedPanels.contains($0),
+                model.expandedPanels.contains($0), 13,
             ) }
                 + [SidebarSection.folders, .baseLooks, .recipes, .snapshots, .history].map {
-                    ($0.symbol, model.expandedSidebarSections.contains($0))
+                    ($0.symbol, model.expandedSidebarSections.contains($0), 11)
                 }
             try #require(headers.count == expected.count, "\(headers.count) panel headers")
-            for (header, (name, open)) in zip(headers, expected) {
+            for (header, (name, open, size)) in zip(headers, expected) {
                 let label = "\(name)'s header at \(Int(scale))x"
                 let drawn = try glyph(of: header)
                 let runs = drawn.inkedColumns
                 try #require(runs.count >= 2, "\(label): a chevron and a symbol, in \(runs)")
-                let chevron = try symbol("chevron.right", pointSize: 9, weight: .bold, turned: open ? 90 : 0)
+                let chevron = try symbol("chevron.right", pointSize: 9, weight: .semibold, turned: open ? 90 : 0)
                 check(drawn.columns(runs[0].lowerBound - 2 ..< runs[0].upperBound + 2), against: chevron, label: label)
-                let own = try symbol(name, pointSize: 11, weight: .regular)
+                let own = try symbol(name, pointSize: size, weight: .regular)
                 check(drawn.columns(runs[1].lowerBound - 2 ..< runs[1].upperBound + 2), against: own, label: label)
             }
             // Detail's eye, on and then, clicked, off.

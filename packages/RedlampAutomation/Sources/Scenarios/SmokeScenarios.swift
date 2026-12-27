@@ -325,7 +325,7 @@
         }
 
         static let panelSliders = Scenario(
-            "smoke.panel-sliders", "Every slider in the Develop panels moves by dragging and resets by double-clicking",
+            "smoke.panel-sliders", "Enabled Develop sliders drag and reset, and unavailable AI Denoise ignores drags",
             tiers: [.smoke, .full],
             claims: PanelID.allCases.map(Claim.panel) + PanelID.allCases.flatMap(\.parameters).map(Claim.parameter),
         ) { app in
@@ -355,12 +355,25 @@
             let before = try app.value(parameter)
             let step = try app.main { "\($0.historyIndex) \($0.history.last?.id.uuidString ?? "")" }
             let frames = try app.frames()
+            let unavailable = try app.main { parameter == .aiDenoise && $0.info?.aiDenoise != .ready }
             let atTop = spec.position(for: before) > 0.8
             try app.drag(
                 .slider(parameter),
                 from: CGPoint(x: atTop ? 0.3 : 0.7, y: 0.5),
                 by: CGVector(dx: atTop ? -20 : 20, dy: 0),
             )
+            if unavailable {
+                // The optional model and a supported RAW are both prerequisites.
+                // Exercise the disabled row too, without installing a model in the test home.
+                try app.settle()
+                let unchanged = try app.main { model in
+                    model.sliderValue(parameter) == before &&
+                        step == "\(model.historyIndex) \(model.history.last?.id.uuidString ?? "")"
+                }
+                try app.expect(unchanged, "Dragging disabled AI Denoise changed the value or edit history")
+                app.covered(.parameter(parameter), via: .mouse)
+                return
+            }
             try app.wait("\(spec.label) to move from \(spec.formatted(before))") { $0.sliderValue(parameter) != before }
             try app
                 .wait("a history step for \(spec.label)") {
