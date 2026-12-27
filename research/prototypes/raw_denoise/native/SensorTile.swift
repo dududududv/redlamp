@@ -27,14 +27,18 @@ struct SensorTile {
     let pixels: [Quad]
     let noise: NoiseModel
 
-    init(_ raw: DecodedImage, left: Int, top: Int) throws {
+    init(_ raw: DecodedImage, left: Int, top: Int, mirrorTail: Bool = false) throws {
         guard ["ILCE-7M5", "ILCE-7CR", "ILCE-6700"].contains(raw.info.model ?? ""),
               case let .mosaic(cfa) = raw.layout, cfa.width == 2, cfa.height == 2, cfa.colors == [0, 1, 1, 2],
               !raw.balancedInCamera, raw.banding == nil, raw.gainMaps.isEmpty, raw.dngColor == nil,
               raw.dngProfile == nil, raw.earlierWhiteLevel == nil,
               raw.info.suggestedNoiseReduction != nil else { throw BayerFailure.unsupported }
-        guard left >= 0, top >= 0, left % 2 == 0, top % 2 == 0,
-              left <= raw.width - 2 * PMRID.width, top <= raw.height - 2 * PMRID.height,
+        // Last grid origin rounds up to a multiple of 32. Reflect each photosite
+        // without swapping the even/odd CFA phases at the sensor boundary.
+        let extra = mirrorTail ? 31 : 0
+        guard raw.width >= 2 * PMRID.width, raw.height >= 2 * PMRID.height,
+              left >= 0, top >= 0, left % 2 == 0, top % 2 == 0,
+              left <= raw.width - 2 * PMRID.width + extra, top <= raw.height - 2 * PMRID.height + extra,
               raw.samples.count == raw.width * raw.height else { throw BayerFailure.wrongCrop }
         self.left = left
         self.top = top
@@ -44,15 +48,18 @@ struct SensorTile {
         let samples = raw.samples
         var values = [Quad]()
         values.reserveCapacity(PMRID.width * PMRID.height)
+        func mirror(_ p: Int, _ n: Int) -> Int {
+            p < n ? p : 2 * n - 2 - p
+        }
         for y in 0 ..< PMRID.height {
+            let upper = mirror(top + 2 * y, raw.height) * raw.width
+            let lower = mirror(top + 2 * y + 1, raw.height) * raw.width
             for x in 0 ..< PMRID.width {
-                let i = (top + 2 * y) * raw.width + left + 2 * x
-                let j = i + raw.width
+                let even = mirror(left + 2 * x, raw.width)
+                let odd = mirror(left + 2 * x + 1, raw.width)
                 values.append(calibration.normalize(Quad(
-                    Float(samples[i]),
-                    Float(samples[i + 1]),
-                    Float(samples[j]),
-                    Float(samples[j + 1]),
+                    Float(samples[upper + even]), Float(samples[upper + odd]),
+                    Float(samples[lower + even]), Float(samples[lower + odd]),
                 )))
             }
         }
@@ -61,12 +68,14 @@ struct SensorTile {
 
     func denoise(with model: PMRID) throws -> [Quad] {
         let estimate = try model.estimate(pixels, noise: noise)
+        try Task.checkCancellation()
         return try PMRID.protect(pixels, estimate: estimate, noise: noise)
     }
 
     /// For the Release comparison only. Keep the full sensor coordinates for lens correction.
     func replacing(_ raw: DecodedImage, with output: [Quad]) throws -> DecodedImage {
-        guard output.count == pixels.count else { throw BayerFailure.invalidPrediction }
+        guard output.count == pixels.count, left <= raw.width - 2 * PMRID.width,
+              top <= raw.height - 2 * PMRID.height else { throw BayerFailure.invalidPrediction }
         var samples = raw.samples
         for i in output.indices {
             let x = left + i % PMRID.width * 2
@@ -77,6 +86,10 @@ struct SensorTile {
                 samples[(y + c / 2) * raw.width + x + c % 2] = UInt16(min(65535, max(0, values[c])))
             }
         }
+        return Self.rebuild(raw, samples: samples, noise: noise)
+    }
+
+    static func rebuild(_ raw: DecodedImage, samples: [UInt16], noise: NoiseModel) -> DecodedImage {
         var result = DecodedImage(
             width: raw.width,
             height: raw.height,
