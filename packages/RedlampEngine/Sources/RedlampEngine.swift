@@ -863,22 +863,54 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
 
     public func autoTone(for recipe: EditRecipe) async -> [ParameterID: Double] {
         guard let current = currentSession() else { return [:] }
-        if current.isRaw {
-            guard let photo = try? revisions.session(for: recipe, base: current) else { return [:] }
-            let edit = recipe.rendered
-            let look = edit.processVersion >= 22 && edit.baseLook.isAdobeProfile
-                ? resolveBaseLook(edit.baseLook, session: photo) : nil
-            return ImageAnalysis.autoTone(session: photo, recipe: edit, baseLook: look)
-        }
-
-        // A JPEG already has a tone curve. Measure the actual crop, look and edits, excluding
-        // decorative borders. Neutralising only Exposure makes repeated Auto clicks idempotent.
+        // Only neutralize the controls Auto owns. Keep the crop, white balance,
+        // profile, local edits and any converted bitmap tones in the meter.
         var meter = recipe.withoutBorder()
         meter[.exposure] = 0
-        var request = StillRequest(recipe: meter, maxLongEdge: 512, colorSpace: .displayP3)
-        request.source = current.info.url
-        guard let preview = try? await renderStill(request), currentSession() === current else { return [:] }
-        return ImageAnalysis.autoTone(preview: preview, recipe: meter)
+        var prior: [ParameterID: Double]?
+        if current.isRaw {
+            guard let photo = try? revisions.session(for: recipe, base: current) else { return [:] }
+            for id: ParameterID in [.highlights, .shadows, .whites, .blacks] {
+                meter[id] = 0
+            }
+            let edit = meter.rendered
+            let look = edit.processVersion >= 22 && edit.baseLook.isAdobeProfile
+                ? resolveBaseLook(edit.baseLook, session: photo) : nil
+            let raw = ImageAnalysis.autoTone(session: photo, recipe: edit, baseLook: look)
+            guard !raw.isEmpty else { return [:] }
+            prior = raw
+        }
+        func preview(_ settings: EditRecipe) async -> CGImage? {
+            guard !Task.isCancelled, currentSession() === current else { return nil }
+            var request = StillRequest(recipe: settings, maxLongEdge: 768, colorSpace: .displayP3, bitsPerComponent: 16)
+            request.source = current.info.url
+            guard let image = try? await renderStill(request), currentSession() === current else { return nil }
+            return image
+        }
+        guard let image = await preview(meter), let baseline = ToneReading(image) else { return [:] }
+        var proposal = baseline.proposal(raw: prior)
+        guard !proposal.isEmpty else { return [:] }
+        // Test the actual developed pixels. Retain highlight recovery when the
+        // subject asks for more exposure than the brightest channel allows.
+        for _ in 0 ..< 5 {
+            var trial = meter
+            for (id, value) in proposal {
+                trial[id] = value
+            }
+            guard let rendered = await preview(trial), let output = ToneReading(rendered) else { return [:] }
+            if output.clipping <= baseline.clipping + 0.0005 {
+                return proposal
+            }
+            let exposure = proposal[.exposure] ?? 0
+            proposal[.exposure] = ParameterID.exposure.spec.quantize(exposure > 0.06 ? exposure * 0.5 : min(
+                0,
+                exposure,
+            ))
+            if let shadows = proposal[.shadows] {
+                proposal[.shadows] = ParameterID.shadows.spec.quantize(shadows * 0.5)
+            }
+        }
+        return [:]
     }
 
     public func detectLines() async -> [DetectedLine] {

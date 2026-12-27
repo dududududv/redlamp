@@ -230,3 +230,94 @@ enum ImageAnalysis {
         ])
     }
 }
+
+/// Work in the displayed crop after the profile and tone curve. A bright sky or
+/// lamp cannot be inferred reliably from the raw average alone.
+struct ToneReading {
+    let mean: Double
+    let clipping: Double
+    let peak: Double
+    let subject: Double?
+    let face: Bool
+
+    init?(_ image: CGImage, attention: CGRect? = nil, face: Bool = false) {
+        guard image.width > 0, image.height > 0, image.bitsPerComponent == 16, image.bitsPerPixel == 64,
+              let data = image.dataProvider?.data as Data?,
+              data.count >= image.bytesPerRow * image.height else { return nil }
+        let box = attention.map { $0.intersection(CGRect(x: 0, y: 0, width: 1, height: 1)) }
+            .flatMap { $0.isEmpty ? nil : $0 }
+        let left = Int((box?.minX ?? 0) * Double(image.width))
+        let right = Int((box?.maxX ?? 0) * Double(image.width))
+        let top = Int((1 - (box?.maxY ?? 0)) * Double(image.height))
+        let bottom = Int((1 - (box?.minY ?? 0)) * Double(image.height))
+        var sum = 0.0, local = 0.0, weight = 0.0
+        var clipped = 0, bins = [Int](repeating: 0, count: 256)
+        data.withUnsafeBytes { raw in
+            let values = raw.bindMemory(to: UInt16.self)
+            for y in 0 ..< image.height {
+                let row = y * (image.bytesPerRow / 2)
+                for x in 0 ..< image.width {
+                    let offset = row + x * 4
+                    let r = values[offset], g = values[offset + 1], b = values[offset + 2]
+                    let maxChannel = max(r, g, b)
+                    bins[Int(maxChannel >> 8)] += 1
+                    if maxChannel >= UInt16(0.998 * 65535) {
+                        clipped += 1
+                    }
+                    let lum = (0.229 * Double(r) + 0.692 * Double(g) + 0.079 * Double(b)) / 65535
+                    sum += lum
+                    if x >= left, x < right, y >= top, y < bottom {
+                        let dx = Double(2 * x + 1 - left - right) / Double(right - left)
+                        let dy = Double(2 * y + 1 - top - bottom) / Double(bottom - top)
+                        let w = max(0, 1 - dx * dx - dy * dy)
+                        local += lum * w
+                        weight += w
+                    }
+                }
+            }
+        }
+        let count = image.width * image.height
+        mean = sum / Double(count)
+        subject = weight > 0 ? local / weight : nil
+        self.face = face && weight > 0
+        clipping = Double(clipped) / Double(count)
+        var rank = count / 500
+        var high = 255
+        while high > 0, rank >= bins[high] {
+            rank -= bins[high]
+            high -= 1
+        }
+        peak = Double(high) / 255
+    }
+
+    /// Don't turn an intentionally dark frame into daylight. For a genuinely
+    /// dim scene without bright detail there is more freedom to lift it.
+    func proposal(raw: [ParameterID: Double]?) -> [ParameterID: Double] {
+        guard peak > 0, mean < 0.999 else { return [:] }
+        let lowKey = mean < 0.27 && peak > 0.75
+        let target = face ? 0.56 : 0.46
+        let emphasis = face ? 0.8 : 0.58
+        let metered = subject.map { mean * (1 - emphasis) + $0 * emphasis } ?? mean
+        let request = log2(target / max(0.025, metered))
+        let ceiling = lowKey ? 0.25 : (peak > 0.94 ? 0.38 : 1.25)
+        var ev = min(ceiling, max(-0.4, request))
+        if mean < 0.4 {
+            ev = max(0, ev)
+        }
+        var result: [ParameterID: Double] = [.exposure: ParameterID.exposure.spec.quantize(ev)]
+        if let raw {
+            let highlight = raw[.highlights] ?? 0
+            let shadows = raw[.shadows] ?? 0
+            let lift = max(0, (target - metered) * 70)
+            let amount = lowKey ? 0.35 : 1.0
+            result[.highlights] = ParameterID.highlights.spec.quantize(max(
+                -65,
+                min(0, highlight * 0.65 - max(0, peak - 0.92) * 140),
+            ))
+            result[.shadows] = ParameterID.shadows.spec.quantize(min(30, max(lift, shadows) * amount))
+            result[.whites] = min(0, raw[.whites] ?? 0)
+            result[.blacks] = min(0, raw[.blacks] ?? 0)
+        }
+        return result
+    }
+}
