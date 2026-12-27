@@ -76,6 +76,9 @@
                     if model.drawingKind != nil {
                         model.perform(.cancel)
                     }
+                    if action == .depthRangeMask, model.pendingModel?.kind == .depthRange {
+                        model.declinePendingModel()
+                    }
                     model.activeTool = .edit
                 }
             })

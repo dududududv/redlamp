@@ -91,14 +91,25 @@ public extension EditorModel {
         _ kind: MaskKind, part: PersonPart = .entirePerson, landscape: LandscapeClass = .vegetation,
         operation: MaskOperation = .add, addingTo target: UUID? = nil,
     ) async {
-        if let model = await engine.modelNeeded(for: kind, part: part) {
+        guard let visit = currentVisit else { return }
+        let needed = await engine.modelNeeded(for: kind, part: part)
+        guard visit == currentVisit else { return }
+        if let model = needed {
+            // A shortcut can start this outside Masking, where the consent prompt isn't visible.
+            if activeTool != .masking {
+                activeTool = .masking
+            }
             pendingModel = (model, kind, part, landscape)
             drawingOperation = operation
             drawingTarget = target
             return
         }
         let offered = await modelsToOffer(for: kind)
+        guard visit == currentVisit else { return }
         if !offered.isEmpty {
+            if activeTool != .masking {
+                activeTool = .masking
+            }
             offeredModels = (offered, kind)
             drawingOperation = operation
             drawingTarget = target

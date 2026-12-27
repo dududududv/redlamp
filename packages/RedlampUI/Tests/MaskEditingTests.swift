@@ -465,6 +465,23 @@ struct MaskEditingTests {
         return (model, { try? FileManager.default.removeItem(at: folder) })
     }
 
+    @Test func `depth shortcut reveals download consent without downloading`() async throws {
+        let (model, cleanup) = try await openEditor()
+        defer { cleanup() }
+        let engine = try #require(model.engine as? StubEngine)
+        engine.kindsNeedingModel = [.depthRange]
+        engine.neededModel = ModelInfo(
+            id: "depth", name: "Depth", purpose: "Depth", downloadBytes: 1024, state: .notDownloaded,
+        )
+        model.activeTool = .edit
+        await model.startAIMask(.depthRange)
+        #expect(model.activeTool == .masking)
+        #expect(model.pendingModel?.kind == .depthRange)
+        model.declinePendingModel()
+        #expect(model.pendingModel == nil)
+        #expect(engine.downloaded.isEmpty)
+    }
+
     @Test func `closing the Masking tool lets go of the AI mask models`() async throws {
         let (model, cleanup) = try await openEditor()
         defer { cleanup() }
