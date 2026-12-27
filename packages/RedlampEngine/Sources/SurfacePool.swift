@@ -45,7 +45,19 @@ final class SurfacePool {
         self.device = device
     }
 
+    /// A 61 MP half-float surface is nearly 0.5 GiB. Full-frame requests
+    /// above this budget own their surface until the consumer lets go of the
+    /// frame. Never inflate the normal interactive ring to that size.
+    static func oversized(_ size: PixelSize) -> Bool {
+        size.width > (192 << 20) / 8 / max(1, size.height)
+    }
+
     func next(size: PixelSize) throws -> Target {
+        if Self.oversized(size) {
+            removeAll()
+            let surface = try makeSurface(size)
+            return try Target(surface: surface, texture: makeTexture(size, on: surface))
+        }
         recent.append(size)
         if recent.count > Self.recentSizes {
             recent.removeFirst()

@@ -180,6 +180,45 @@ private struct BlockGrid {
         var colours = [UInt8](repeating: 0, count: columns * rows)
         let white = image.whiteLevel
         let fraction = HighlightModel.clipFraction
+        // Bayer repeats every 2x2 block. Hoist black/white thresholds and
+        // channel masks without rounding away fractional clipping levels.
+        if pattern.width == 2, pattern.height == 2 {
+            let thresholds = (0 ..< 4).map { i in
+                let level = black(x: i % 2, y: i / 2)
+                return level + fraction * (white - level)
+            }
+            let masks = (0 ..< 4).map { i in UInt8(1) << pattern.color(x: i % 2, y: i / 2) }
+            let width = image.width
+            image.samples.withUnsafeBufferPointer { source in
+                colours.withUnsafeMutableBufferPointer { result in
+                    nonisolated(unsafe) let samples = source
+                    nonisolated(unsafe) let output = result
+                    DispatchQueue.concurrentPerform(iterations: min(rows, 16)) { worker in
+                        for y in stride(from: worker, to: rows, by: 16) {
+                            let row = y * 2 * width
+                            for x in 0 ..< columns {
+                                let i = row + 2 * x
+                                var bits: UInt8 = 0
+                                if Float(samples[i]) >= thresholds[0] {
+                                    bits |= masks[0]
+                                }
+                                if Float(samples[i + 1]) >= thresholds[1] {
+                                    bits |= masks[1]
+                                }
+                                if Float(samples[i + width]) >= thresholds[2] {
+                                    bits |= masks[2]
+                                }
+                                if Float(samples[i + width + 1]) >= thresholds[3] {
+                                    bits |= masks[3]
+                                }
+                                output[y * columns + x] = bits
+                            }
+                        }
+                    }
+                }
+            }
+            return colours
+        }
         image.samples.withUnsafeBufferPointer { samples in
             for y in 0 ..< rows * block {
                 let rowStart = (y / block) * columns

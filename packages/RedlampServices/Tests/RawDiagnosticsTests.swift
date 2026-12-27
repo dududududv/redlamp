@@ -7,6 +7,30 @@ import Testing
 
 /// The decode diagnostics the camera bench judges (CAM-14), on every sample camera.
 struct RawDiagnosticsTests {
+    @Test func `Sony predictor one accepts a complete flat tile and rejects truncation`() {
+        // The fixed code for category zero is 111110. With four components
+        // this is three bytes per quad. Every predictor remains at 8192.
+        var bytes = SonyTiles.header
+        for _ in 0 ..< 65536 {
+            bytes += [0xFB, 0xEF, 0xBE]
+        }
+        bytes += [255, 217]
+        var pixels = [UInt16](repeating: 0, count: 512 * 512)
+        func decode() -> Bool {
+            bytes.withUnsafeBufferPointer { input in
+                pixels.withUnsafeMutableBufferPointer { output in
+                    SonyTiles.decode(input, into: output.baseAddress!, stride: 512)
+                }
+            }
+        }
+        #expect(decode())
+        #expect(pixels.allSatisfy { $0 == 8192 })
+        bytes.removeLast()
+        #expect(!decode())
+        bytes[6] = 12
+        #expect(!decode())
+    }
+
     static let samples = DecodeRegressionTests.fixtures + DecodeRegressionTests.cameras
     /// Newer Canon CR3s embed their preview as HEVC, which isn't a JPEG to compare with.
     static let hevcPreviews: Set = ["Canon_EOS-R5-Mark-II.CR3"]

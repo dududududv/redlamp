@@ -8,7 +8,9 @@ Redlamp uses LibRaw only to parse raw files and unpack their sensor data. Black 
 
 ## 1. Principles
 
-- **LibRaw unpacks; Redlamp develops.** `RawDecoder` (`packages/RedlampServices/Sources/RawDecoder.swift`) calls `libraw_open_*` and `libraw_unpack`, copies out the samples and the calibration, and nothing more. LibRaw's own processing (`dcraw_process`, its demosaics, its colour conversion) is never used. The one exception is Phase One, below.
+For full-size Sony ILCE-7CR and ILCE-7M5 ARW files with the supported 14-bit SOF3 header, Redlamp uses LibRaw identification and unpacks independent 512 × 512 tiles concurrently. The unmodified LibRaw path handles other layouts and any rejected tile. Both paths feed the same black-level, highlight and demosaic stages.
+
+- **LibRaw unpacks; Redlamp develops.** `RawDecoder` (`packages/RedlampServices/Sources/RawDecoder.swift`) normally calls `libraw_open_*` and `libraw_unpack`, copies out the samples and the calibration, and nothing more. LibRaw's own processing (`dcraw_process`, its demosaics, its colour conversion) is never used. The one exception is Phase One, below.
 - **Scene-linear.** Sensor values are normalised to 0 for black and 1 for white, balanced, demosaiced and converted to linear Rec. 2020. Values above 1 survive normalisation, so highlights can be reconstructed and recovered.
 - **No sample, no support claim.** A camera counts as supported only once a sample of it decodes in the decode regression suite (`DecodeRegressionTests`). LibRaw's camera list says what may open, not what opens correctly ([docs/cameras.md](cameras.md)).
 - **Rendering is versioned.** An edit records the process version it was made with, and a change to how an existing edit renders needs a new process version ([sidecar format](recipes/sidecar-format.md#process-versions)). Wrong pixels (NaN, black, out of range) are fixed in every version.

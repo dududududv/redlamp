@@ -452,6 +452,16 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
         }
     }
 
+    // Serialized on renderQueue. A whole-sensor work area and a viewport
+    // cannot share detail ladders. Drop the old set at this boundary only.
+    private var renderingOversizedFrame = false
+    private func prepareDetail(forOversizedFrame large: Bool) {
+        if renderingOversizedFrame != large {
+            detailStage.keepOnly(nil)
+            renderingOversizedFrame = large
+        }
+    }
+
     func renderFrame(_ request: RenderRequest, session: ImageSession) throws -> RenderedFrame {
         let request = request.rendered
         let state = signposts.beginInterval("Render")
@@ -463,6 +473,7 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
         let developed = request.recipe.borderedSize(imageSize: session.orientedSize)
         let size = request.region == nil ? developed.fitted(within: request.targetSize) : request.targetSize
         guard size.width > 0, size.height > 0 else { throw EngineError.renderFailed("empty target") }
+        prepareDetail(forOversizedFrame: SurfacePool.oversized(size))
         let target = try surfaces.next(size: size)
         memset(histogramBuffer.contents(), 0, histogramBuffer.length)
 
@@ -786,6 +797,7 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
         if let limit = request.maxLongEdge, limit < size.longEdge {
             size = size.fitted(within: PixelSize(width: limit, height: limit))
         }
+        prepareDetail(forOversizedFrame: false)
         let sixteenBit = request.bitsPerComponent > 8
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: sixteenBit ? .rgba16Unorm : .rgba8Unorm,

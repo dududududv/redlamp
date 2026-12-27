@@ -1,6 +1,7 @@
 import Foundation
 import LibRaw
 import RedlampEngineAPI
+import Synchronization
 
 /// Decodes camera raw files through LibRaw.
 ///
@@ -70,14 +71,18 @@ enum RawDecoder {
         defer { libraw_close(raw) }
 
         try check(open(raw), url: url)
-        let jpegXL = try unpack(raw, url: url, data: data)
+        // LibRaw still owns identification, geometry and colour metadata. Its serial
+        // lossless decoder handles every layout outside this narrow tiled subset.
+        let sony = SonyTiles.unpack(raw, url: url, data: data)
+        defer { sony?.deallocate() }
+        let jpegXL = try sony == nil ? unpack(raw, url: url, data: data) : nil
 
         let sizes = raw.pointee.sizes
         let width = Int(sizes.width)
         let height = Int(sizes.height)
         let top = Int(sizes.top_margin)
         let left = Int(sizes.left_margin)
-        let pitch = Int(sizes.raw_pitch)
+        let pitch = sony == nil ? Int(sizes.raw_pitch) : Int(sizes.raw_width) * 2
         guard width > 0, height > 0 else { throw EngineError.decodeFailed("empty image") }
 
         let filters = raw.pointee.idata.filters
@@ -96,7 +101,7 @@ enum RawDecoder {
             layout = .linearRGB
             samples = try cropped(jpegXL, to: sizes)
             blackLevels = (0 ..< 3).map { black + Float(rl_cblack(raw, Int32($0))) }
-        } else if let rawImage = raw.pointee.rawdata.raw_image, filters != 0 {
+        } else if let rawImage = sony ?? raw.pointee.rawdata.raw_image, filters != 0 {
             let pattern = try cfaPattern(raw, filters: filters)
             layout = .mosaic(pattern)
             var histogram = [UInt32](repeating: 0, count: 65536)
@@ -587,5 +592,140 @@ enum RawDecoder {
         }
         let name = decoder?.replacingOccurrences(of: "()", with: "") ?? ""
         return smallRawDecoders.contains(name) ? "Small raw" : "Linear RGB"
+    }
+}
+
+/// Sony lossless ARW, 512-square independent strips of 256 × 256 Bayer quads.
+/// Only the exact 14-bit SOF3, predictor 1 and one shared fixed Huffman table
+/// below are supported. Unknown headers or incomplete tiles defer to LibRaw.
+enum SonyTiles {
+    static let header: [UInt8] = [
+        255, 216, 255, 195, 0, 20, 14, 1, 0, 1, 0, 4, 1, 17, 0, 2, 17, 0, 3, 17, 0, 4, 17, 0,
+        255, 196, 0, 34, 0, 0, 1, 4, 2, 3, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0,
+        7, 8, 6, 5, 9, 4, 10, 3, 11, 2, 0, 1, 12, 13, 14,
+        255, 218, 0, 14, 4, 1, 0, 2, 0, 3, 0, 4, 0, 1, 0, 0,
+    ]
+    /// Ten-bit prefixes map to the code length and number of difference bits.
+    private static let table: [UInt16] = {
+        var result = [UInt16](repeating: 0, count: 1024)
+        var start = 0, symbol = 45
+        for length in 1 ... 10 {
+            for _ in 0 ..< Int(header[28 + length]) {
+                let entry = UInt16(length << 8) | UInt16(header[symbol])
+                for _ in 0 ..< (1 << (10 - length)) {
+                    result[start] = entry
+                    start += 1
+                }
+                symbol += 1
+            }
+        }
+        return result
+    }()
+
+    static func unpack(
+        _ raw: UnsafeMutablePointer<libraw_data_t>,
+        url: URL,
+        data: Data?,
+    ) -> UnsafeMutablePointer<UInt16>? {
+        let sizes = raw.pointee.sizes
+        let width = Int(sizes.raw_width), height = Int(sizes.raw_height)
+        guard let model = RawDecoder.string(rl_model(raw)), ["ILCE-7CR", "ILCE-7M5"].contains(model),
+              width.isMultiple(of: 512), height.isMultiple(of: 512),
+              (32_000_000 ... 70_000_000).contains(width * height),
+              Int(sizes.left_margin) + Int(sizes.width) <= width,
+              Int(sizes.top_margin) + Int(sizes.height) <= height,
+              RawDecoder.decoderName(raw) == "sony_ljpeg_load_raw",
+              let file = data ?? (try? Data(contentsOf: url, options: .mappedIfSafe)) else { return nil }
+        return file.withUnsafeBytes { bytes in
+            guard let reader = TIFFReader(bytes: bytes), reader.littleEndian else { return nil }
+            let count = width / 512 * (height / 512)
+            for directory in reader.imageFileDirectories() {
+                func values(_ tag: UInt16, _ n: Int = 1) -> [Int] {
+                    guard let entry = directory.first(where: { $0.tag == tag }), entry.count == n else { return [] }
+                    return reader.integers(entry)
+                }
+                guard values(256) == [width], values(257) == [height], values(259) == [7],
+                      values(258) == [14], values(322) == [512], values(323) == [512] else { continue }
+                let offsets = values(324, count), lengths = values(325, count)
+                guard offsets.count == count, lengths.count == count,
+                      offsets.indices.allSatisfy({ (65536 ... 1_048_576).contains(lengths[$0]) &&
+                              offsets[$0] >= 0 && offsets[$0] <= bytes.count - lengths[$0] }) else { return nil }
+                // Each worker owns exactly one non-overlapping output square. Neither
+                // pointer escapes concurrentPerform or the file's withUnsafeBytes.
+                nonisolated(unsafe) let pixels = UnsafeMutablePointer<UInt16>.allocate(capacity: width * height)
+                nonisolated(unsafe) let fileBytes = bytes.bindMemory(to: UInt8.self)
+                let failed = Mutex(false)
+                DispatchQueue.concurrentPerform(iterations: count) { i in
+                    let tile = UnsafeBufferPointer(rebasing: fileBytes[offsets[i] ..< offsets[i] + lengths[i]])
+                    let origin = i / (width / 512) * 512 * width + (i % (width / 512)) * 512
+                    if !decode(tile, into: pixels + origin, stride: width) {
+                        failed.withLock { $0 = true }
+                    }
+                }
+                if failed.withLock({ $0 }) {
+                    pixels.deallocate()
+                    return nil
+                }
+                return pixels
+            }
+            return nil
+        }
+    }
+
+    static func decode(
+        _ bytes: UnsafeBufferPointer<UInt8>,
+        into output: UnsafeMutablePointer<UInt16>,
+        stride: Int,
+    ) -> Bool {
+        guard bytes.starts(with: header) else { return false }
+        var pos = header.count, bits: UInt64 = 0, available = 0
+        var first = SIMD4<Int>(repeating: 8192)
+        var ended = false
+        for y in 0 ..< 256 {
+            let top = output + y * 2 * stride
+            var previous = first
+            for x in 0 ..< 256 {
+                for c in 0 ..< 4 {
+                    if available < 24, !ended {
+                        while available <= 55 {
+                            guard pos < bytes.count else { return false }
+                            let byte = bytes[pos]
+                            pos += 1
+                            if byte == 255 {
+                                guard pos < bytes.count else { return false }
+                                let marker = bytes[pos]
+                                pos += 1
+                                if marker == 217 {
+                                    ended = true; break
+                                }
+                                if marker != 0 {
+                                    return false
+                                }
+                            }
+                            bits |= UInt64(byte) << (56 - available)
+                            available += 8
+                        }
+                    }
+                    let entry = table[Int(bits >> 54)]
+                    let code = Int(entry >> 8), n = Int(entry & 255)
+                    guard code > 0, code + n <= available else { return false }
+                    let magnitude = Int((bits << code) >> (64 - n))
+                    let delta = magnitude + (magnitude < (1 << n) / 2 ? 1 - (1 << n) : 0)
+                    bits <<= code + n
+                    available -= code + n
+                    let sample = previous[c] + delta
+                    guard (0 ... 16383).contains(sample) else { return false }
+                    previous[c] = sample
+                }
+                if x == 0 {
+                    first = previous
+                }
+                top[2 * x] = UInt16(previous.x)
+                top[2 * x + 1] = UInt16(previous.y)
+                top[stride + 2 * x] = UInt16(previous.z)
+                top[stride + 2 * x + 1] = UInt16(previous.w)
+            }
+        }
+        return ended && available < 8
     }
 }

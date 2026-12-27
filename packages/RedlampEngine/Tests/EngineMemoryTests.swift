@@ -703,6 +703,12 @@ struct EngineMemoryTests {
         #expect(variant == nil, "the variant outlived its photo")
     }
 
+    @Test func `full sensor frames do not inflate the viewport ring`() {
+        #expect(SurfacePool.oversized(PixelSize(width: 9566, height: 6374)))
+        #expect(SurfacePool.oversized(PixelSize(width: 4688, height: 7028)))
+        #expect(!SurfacePool.oversized(PixelSize(width: 2560, height: 1600)))
+    }
+
     @Test(.enabled(if: EngineSmokeTests.canRender && closed != nil))
     func `an idle surface ring can be released and rendered again without reopening`() async throws {
         let engine = try RedlampEngine()
