@@ -5,23 +5,65 @@ import SwiftUI
 // Detail, Lens Corrections, Transform, Effects and Calibration. Their sliders come straight from
 // the parameter schema, so any the engine doesn't render yet show dimmed with their phase.
 
-struct ISONoiseButton: View {
-    @Environment(EditorModel.self) private var model
+enum DetailAction {
+    case balance, noise
 
-    private var canApply: Bool {
-        guard model.currentVisit != nil, let levels = model.info?.suggestedNoiseReduction else { return false }
-        return !model.recipe.isOn(.detail) || model.recipe[.noiseLuminance] != levels.luminance
-            || model.recipe[.noiseColor] != levels.color
+    var title: String {
+        switch self {
+        case .balance: String(localized: "Balance")
+        case .noise: String(localized: "By ISO")
+        }
     }
 
+    var identifier: String {
+        switch self {
+        case .balance: "detail.balanceSharpening"
+        case .noise: "detail.noiseByISO"
+        }
+    }
+
+    var help: String {
+        switch self {
+        case .balance:
+            String(
+                localized: "Set Radius to 1.0, Detail to 20 and Masking to 50 for this RAW. Keep Amount and noise reduction.",
+            )
+        case .noise:
+            String(localized: "Set luminance and color noise reduction for this RAW photo using its ISO.")
+        }
+    }
+
+    @MainActor func canApply(to model: EditorModel) -> Bool {
+        switch self {
+        case .balance: return model.balancedSharpening != nil
+        case .noise:
+            guard model.currentVisit != nil, !model.isReadOnly,
+                  let levels = model.info?.suggestedNoiseReduction else { return false }
+            return !model.recipe.isOn(.detail) || model.recipe[.noiseLuminance] != levels.luminance
+                || model.recipe[.noiseColor] != levels.color
+        }
+    }
+
+    @MainActor func apply(to model: EditorModel) {
+        switch self {
+        case .balance: model.applyBalancedSharpening()
+        case .noise: model.applyISONoiseReduction()
+        }
+    }
+}
+
+private struct DetailActionButton: View {
+    @Environment(EditorModel.self) private var model
+    let action: DetailAction
+
     var body: some View {
-        Button(String(localized: "By ISO")) { model.applyISONoiseReduction() }
+        Button(action.title) { action.apply(to: model) }
             .buttonStyle(.glass)
             .buttonBorderShape(.capsule)
             .controlSize(.small)
-            .disabled(!canApply)
-            .help(String(localized: "Set luminance and color noise reduction for this RAW photo using its ISO."))
-            .accessibilityIdentifier("detail.noiseByISO")
+            .disabled(!action.canApply(to: model))
+            .help(action.help)
+            .accessibilityIdentifier(action.identifier)
     }
 }
 
@@ -33,7 +75,9 @@ struct ISONoiseButton: View {
             SubsectionHeader(
                 title: String(localized: "Sharpening"),
                 parameters: [.sharpenAmount, .sharpenRadius, .sharpenDetail, .sharpenMasking],
-            )
+            ) {
+                DetailActionButton(action: .balance)
+            }
             ParameterSlider(parameter: .sharpenAmount)
             ParameterSlider(parameter: .sharpenRadius)
             ParameterSlider(parameter: .sharpenDetail)
@@ -42,7 +86,7 @@ struct ISONoiseButton: View {
                 title: String(localized: "Noise Reduction"),
                 parameters: [.noiseLuminance, .noiseLuminanceDetail, .noiseLuminanceContrast],
             ) {
-                ISONoiseButton()
+                DetailActionButton(action: .noise)
             }
             ParameterSlider(parameter: .noiseLuminance)
             ParameterSlider(parameter: .noiseLuminanceDetail)

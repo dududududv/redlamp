@@ -222,6 +222,15 @@ public struct EditRecipe: Sendable, Hashable {
         }
     }
 
+    /// B020. Choose the edge response independently of the user's sharpening amount and denoising.
+    public mutating func balanceSharpening() {
+        guard self[.sharpenAmount] > 0 else { return }
+        setPanel(.detail, on: true)
+        self[.sharpenRadius] = 1
+        self[.sharpenDetail] = 20
+        self[.sharpenMasking] = 50
+    }
+
     public func isDefault(_ parameter: ParameterID) -> Bool {
         values[parameter] == nil
     }

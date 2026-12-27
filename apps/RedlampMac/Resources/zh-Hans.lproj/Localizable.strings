@@ -2505,6 +2505,8 @@
 "Shadows split" = "阴影分界";
 "Shape" = "形状";
 "Shared Albums" = "共享相簿";
+"Balanced Sharpening" = "平衡锐化";
+"Set Radius to 1.0, Detail to 20 and Masking to 50 for this RAW. Keep Amount and noise reduction." = "将当前 RAW 的锐化半径设为 1.0、细节设为 20、蒙版设为 50，保留锐化量与降噪设置。";
 "Sharpening" = "锐化";
 "Sharpness" = "锐度";
 "Shift" = "偏移";

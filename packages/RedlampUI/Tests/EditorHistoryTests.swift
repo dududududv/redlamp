@@ -60,6 +60,38 @@ struct EditorHistoryTests {
 
     // MARK: - Steps
 
+    @Test func `balancing sharpening keeps amount and denoising in one undoable step`() async throws {
+        let (editor, cleanup) = try await openEditor()
+        defer { cleanup() }
+        let model = editor.model
+        model.setValue(.sharpenAmount, 0)
+        let disabled = model.recipe
+        model.applyBalancedSharpening()
+        #expect(model.recipe == disabled)
+        model.setValue(.sharpenAmount, 65)
+        model.setValue(.sharpenRadius, 1.4)
+        model.setValue(.sharpenDetail, 80)
+        model.setValue(.noiseColor, 43)
+        model.setValue(.noiseLuminance, 34)
+        model.setPanel(.detail, on: false)
+        let before = model.recipe
+        let count = model.history.count
+        model.applyBalancedSharpening()
+        var expected = before
+        expected.setPanel(.detail, on: true)
+        expected[.sharpenRadius] = 1
+        expected[.sharpenDetail] = 20
+        expected[.sharpenMasking] = 50
+        #expect(model.recipe == expected)
+        #expect(model.balancedSharpening == nil)
+        model.applyBalancedSharpening()
+        #expect(model.history.count == count + 1)
+        model.undo()
+        #expect(model.recipe == before)
+        model.redo()
+        #expect(model.recipe == expected)
+    }
+
     @Test func `ISO noise reduction is one reversible edit local to the open RAW`() async throws {
         let (editor, cleanup) = try await openEditor()
         defer { cleanup() }

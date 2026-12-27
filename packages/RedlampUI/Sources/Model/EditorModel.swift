@@ -2229,8 +2229,20 @@ public final class EditorModel {
             && abs(candidate[.tint] - ParameterID.tint.spec.quantize(wb.tint)) < 0.5
     }
 
+    var balancedSharpening: EditRecipe? {
+        guard currentVisit != nil, !isReadOnly, info?.isRaw == true else { return nil }
+        var next = recipe
+        next.balanceSharpening()
+        return next == recipe ? nil : next
+    }
+
+    func applyBalancedSharpening() {
+        guard let next = balancedSharpening else { return }
+        commit(next, .adjustment(.sharpenDetail), String(localized: "Balanced Sharpening"), autoSyncs: false)
+    }
+
     @_spi(Harness) public func applyISONoiseReduction() {
-        guard currentVisit != nil, let levels = info?.suggestedNoiseReduction else { return }
+        guard currentVisit != nil, !isReadOnly, let levels = info?.suggestedNoiseReduction else { return }
         var next = recipe
         next.setPanel(.detail, on: true)
         next[.noiseLuminance] = levels.luminance

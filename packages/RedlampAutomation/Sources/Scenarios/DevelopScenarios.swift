@@ -456,16 +456,34 @@
             try app.openWorking()
             try app.press(.toggleZoom)
             try app.wait("1:1") { $0.canvas.zoom != .fit }
+            let previousPanels = try app.main { $0.expandedPanels }
+            defer { try? app.main { $0.expandedPanels = previousPanels } }
+            try app.main { $0.expandedPanels = [.detail] }
             try app.set(.noiseLuminance, 50)
             try app.set(.noiseColor, 10)
             let suggestion = try app.main { $0.info?.suggestedNoiseReduction }
             guard let suggestion else { throw ScenarioFailure("The working RAW needs ISO metadata") }
             try app.expectRenders("noise reduction by ISO") {
-                try app.main { $0.applyISONoiseReduction() }
+                try app.clickControl("detail.noiseByISO")
             }
             try app.wait("the RAW's ISO settings") {
                 $0.recipe[.noiseLuminance] == suggestion.luminance && $0.recipe[.noiseColor] == suggestion.color
             }
+            try app.set(.sharpenDetail, 75)
+            let beforeBalance = try app.main { $0.recipe }
+            var balanced = beforeBalance
+            balanced.balanceSharpening()
+            let expected = balanced
+            try app.expectRenders("balanced sharpening") {
+                try app.clickControl("detail.balanceSharpening")
+            }
+            try app.wait("the balanced RAW with the same amount and noise reduction") { $0.recipe == expected }
+            try app.press(.undo)
+            try app.wait("one undo restores all sharpening parameters") { $0.recipe == beforeBalance }
+            // SwiftUI drops Shift from synthetic ⇧⌘Z. Check its binding and use the menu.
+            try app.expectKeyBinding(.redo)
+            try app.choose(.redo)
+            try app.wait("redo restores balanced sharpening") { $0.recipe == expected }
             try app.set(.sharpenAmount, 80)
             try app.press(.toggleZoom)
             try app.choose(.resetAll)

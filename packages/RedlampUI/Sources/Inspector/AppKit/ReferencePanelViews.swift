@@ -11,14 +11,21 @@ import SwiftUI
         let rows = PanelRows(model: model)
         let sharpening: [ParameterID] = [.sharpenAmount, .sharpenRadius, .sharpenDetail, .sharpenMasking]
         let luminance: [ParameterID] = [.noiseLuminance, .noiseLuminanceDetail, .noiseLuminanceContrast]
+        func header(_ title: String, _ parameters: [ParameterID], _ action: DetailAction) -> SubsectionHeaderView {
+            let button = ActionButton(title: action.title) { action.apply(to: model) }
+            button.controlSize = .small
+            button.bezelStyle = .push
+            button.toolTip = action.help
+            button.setAccessibilityIdentifier(action.identifier)
+            return SubsectionHeaderView(title: title, parameters: parameters, editor: model, accessory: button) {
+                button.isEnabled = action.canApply(to: model)
+            }
+        }
         return rows.panel(
             .detail,
-            rows: [rows.header(String(localized: "Sharpening"), sharpening)]
+            rows: [header(String(localized: "Sharpening"), sharpening, .balance)]
                 + rows.sliders(sharpening)
-                + [rows.header(
-                    String(localized: "Noise Reduction"), luminance,
-                    accessory: HostedControl(model: model, ISONoiseButton()),
-                )]
+                + [header(String(localized: "Noise Reduction"), luminance, .noise)]
                 + rows.sliders(luminance)
                 + [rows.gap()]
                 + rows.sliders([.noiseColor, .noiseColorDetail, .noiseColorSmoothness]),
