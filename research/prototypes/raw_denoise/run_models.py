@@ -251,13 +251,15 @@ class Buades:
 class PMRID:
     V = 959.0
 
-    def __init__(self):
+    def __init__(self, device="cpu", folder=None):
         import torch as th
-        sys.path.insert(0, str(ROOT / "build/oss/PMRID"))
+        sys.path.insert(0, str(folder or ROOT / "build/oss/PMRID"))
         from models.net_torch import Network
         self.th = th
         self.net = Network()
-        self.net.load_state_dict(th.load(MODELS / "PMRID/torch_pretrained.ckp", map_location="cpu", weights_only=True))
+        weights = (folder / "models" if folder else MODELS / "PMRID") / "torch_pretrained.ckp"
+        self.net.load_state_dict(th.load(weights, map_location="cpu", weights_only=True))
+        self.net.to(device)
         self.net.eval()
         self.k_poly = np.poly1d([0.0005995267, 0.00868861])
         self.s_poly = np.poly1d([7.11772e-7, 6.514934e-4, 0.11492713])
@@ -275,7 +277,8 @@ class PMRID:
         packed = np.stack([m[0::2, 0::2], m[0::2, 1::2], m[1::2, 0::2], m[1::2, 1::2]])
         x = (packed * self.V * ck + cb) / self.V * 256.0
         with self.th.no_grad():
-            y = self.net(self.th.from_numpy(x[None].astype(np.float32)))[0].numpy()
+            tensor = self.th.from_numpy(x[None].astype(np.float32)).to(next(self.net.parameters()))
+            y = self.net(tensor)[0].float().cpu().numpy()
         y = ((y / 256.0) * self.V - cb) / ck / self.V
         out = np.zeros((h, w), np.float32)
         out[0::2, 0::2], out[0::2, 1::2], out[1::2, 0::2], out[1::2, 1::2] = y
