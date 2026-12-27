@@ -247,4 +247,29 @@ struct WorkingSetTests {
         #expect(model.selection == second)
         #expect(model.library.roots.map(\.name) == ["A", "B"])
     }
+
+    @Test func `restoring a relocated root follows the open subfolder and remembered photo`() async throws {
+        defer { cleanUp() }
+        try photos(["A/Day/1.ARW"])
+        let first = root.appending(path: "A")
+        let second = root.appending(path: "A 1")
+        let saved = WorkingFolder.make(for: first)
+        let library = FolderLibrary(defaults: defaults)
+        library.roots = [saved]
+        library.openFolder = first.appending(path: "Day")
+        library.setExpanded(first, true)
+        library.remember(first.appending(path: "Day/1.ARW"))
+        try FileManager.default.moveItem(at: first, to: second)
+        let restored = FolderLibrary(defaults: defaults)
+        await withCheckedContinuation { continuation in
+            restored.restore { folder, photo in
+                #expect(folder?.path == second.appending(path: "Day").path)
+                #expect(photo?.path == second.appending(path: "Day/1.ARW").path)
+                continuation.resume()
+            }
+        }
+        #expect(restored.isExpanded(second))
+        let next = FolderLibrary(defaults: defaults)
+        #expect(next.openFolder?.path == second.appending(path: "Day").path)
+    }
 }

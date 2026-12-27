@@ -110,15 +110,39 @@ public extension FolderLibrary {
 
     internal func replaceRoot(_ root: WorkingFolder) {
         guard let index = roots.firstIndex(where: { $0.id == root.id }) else { return }
+        let previous = roots[index]
+        if previous.path != root.path {
+            followMove(from: previous, to: root)
+        }
         roots[index] = root
         saveSettings()
+    }
+
+    /// A returning disk can have a new mount point. Keep the relative
+    /// selection and disclosure state, without moving similarly named siblings.
+    private func followMove(from old: WorkingFolder, to new: WorkingFolder) {
+        func moved(_ path: String) -> String {
+            guard path == old.path || path.hasPrefix(old.path + "/") else { return path }
+            return new.path + path.dropFirst(old.path.count)
+        }
+        if let openFolder, old.contains(openFolder) {
+            self.openFolder = URL(fileURLWithPath: moved(openFolder.path), isDirectory: true)
+        }
+        expandedFolders = Set(expandedFolders.map(moved))
+        let previous = lastPhotos
+        lastPhotos.removeAll()
+        lastPhotoOrder = lastPhotoOrder.compactMap { path in
+            guard let photo = previous[path] else { return nil }
+            let folder = moved(path)
+            guard lastPhotos.updateValue(moved(photo), forKey: folder) == nil else { return nil }
+            return folder
+        }
     }
 
     /// Finds every root again (bookmarks resolved off the main thread), marks the ones that are
     /// missing, and calls `restored` with the folder that was open and the photo shown in it.
     func restore(_ restored: @escaping @MainActor (_ folder: URL?, _ photo: URL?) -> Void) {
         let saved = roots
-        let open = openFolder
         scheduler.submit(.onScreen) { [weak self] in
             let found = saved.map { ($0, $0.resolve()) }
             Task { @MainActor [weak self] in
@@ -132,11 +156,12 @@ public extension FolderLibrary {
                         startAccess(root.id, at: url)
                     } else {
                         missing.insert(root.id)
+                        stopAccess(root.id)
                     }
                 }
                 takeInNestedRoots()
                 watchRoots()
-                let folder = open.flatMap { open in
+                let folder = openFolder.flatMap { open in
                     root(containing: open).flatMap { missing.contains($0.id) ? nil : open }
                 }
                 restored(folder, folder.flatMap(lastPhoto(in:)))
@@ -154,9 +179,9 @@ public extension FolderLibrary {
                 var appeared: [WorkingFolder] = []
                 // `missing` changes only when a root is found or lost: any change to it shows the roots
                 // again, and a change in a root's own folder comes here.
-                for (root, resolved) in found where roots.contains(where: { $0.id == root.id }) {
+                for (root, resolved) in found where roots.contains(root) {
                     if let (folder, url) = resolved {
-                        if missing.contains(root.id) {
+                        if missing.contains(root.id) || folder.path != root.path {
                             missing.remove(root.id)
                             appeared.append(folder)
                             startAccess(root.id, at: url)
@@ -166,6 +191,7 @@ public extension FolderLibrary {
                         }
                     } else if !missing.contains(root.id) {
                         missing.insert(root.id)
+                        stopAccess(root.id)
                     }
                 }
                 changed(appeared)
