@@ -130,6 +130,12 @@
                       let view = window.contentView?.superview?.hitTest(location) else {
                     throw ScenarioFailure("Nothing to click at \(identifier)")
                 }
+                // AppKit may discard a tracking press in an inactive window. Keep the hit test
+                // and use the button's keyboard activation, as for other background controls.
+                if !window.isKeyWindow || !NSApp.isActive, let button = view as? NSButton {
+                    button.performClick(nil)
+                    return
+                }
                 let events = [NSEvent.EventType.leftMouseDown, .leftMouseUp].compactMap { type in
                     NSEvent.mouseEvent(
                         with: type, location: location, modifierFlags: [],

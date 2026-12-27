@@ -149,8 +149,9 @@
                 canvas.addSubview(stand)
                 return stand
             }
+            // The sidebar pass below also needs the Navigator's Metal frame.
+            defer { stands.forEach { $0.removeFromSuperview() } }
             root.cacheDisplay(in: root.bounds, to: rep)
-            stands.forEach { $0.removeFromSuperview() }
             // A view's drawing fills the panels' glass in solid, over them: each panel is drawn again on it.
             if let context = NSGraphicsContext(bitmapImageRep: rep) {
                 NSGraphicsContext.saveGraphicsState()

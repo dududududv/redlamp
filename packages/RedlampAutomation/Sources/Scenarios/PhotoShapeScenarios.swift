@@ -10,7 +10,7 @@
     /// header, as for a folder the library hasn't indexed yet; then one turned a quarter and one cropped square in
     /// Develop, shown from the library's renders of their edits.
     enum PhotoShapeScenarios {
-        static let all: [Scenario] = [shapes]
+        static let all: [Scenario] = [shapes, canvasWalk]
 
         /// The photos in the order they were taken, each with the EXIF orientation it's written with.
         private static let photos = [("Portrait.jpg", 6), ("Turned.jpg", 1), ("Square.jpg", 1)]
@@ -63,7 +63,7 @@
             try app.settle()
             try app.choose(.rotateLeft)
             try app.wait("Turned.jpg turned a quarter") { model in
-                model.recipe.orientation != .identity && model.history.last?.title == "Rotate Left"
+                model.recipe.orientation != .identity && model.history.last?.title == String(localized: "Rotate Left")
             }
             try app.open("Square.jpg")
             try app.press(.cropTool)
@@ -228,6 +228,297 @@
             CGImageDestinationAddImage(destination, image, properties as CFDictionary)
             guard CGImageDestinationFinalize(destination) else { throw ScenarioFailure("The JPEG wasn't written") }
             return data as Data
+        }
+    }
+
+    private extension PhotoShapeScenarios {
+        static let canvasWalk = Scenario(
+            "diagnostics.canvas-walk", "Walk 101 photos on two displays in a narrow window, with trackpad gestures",
+            tiers: [], claims: [],
+        ) { app in
+            guard let root = ProcessInfo.processInfo.environment["REDLAMP_CANVAS_FIXTURES"] else {
+                throw ScenarioSkip("Set REDLAMP_CANVAS_FIXTURES to a folder of 101 JPEG/ARW files")
+            }
+            let files = try FileManager.default.contentsOfDirectory(
+                at: URL(fileURLWithPath: root), includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
+                options: [.skipsHiddenFiles],
+            ).filter { file in
+                let attrs = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                return attrs.isRegularFile == true && attrs.isSymbolicLink == false &&
+                    ["jpg", "jpeg", "arw"].contains(file.pathExtension.lowercased())
+            }
+            try app.expect(files.count == 101, "Expected 101 photos, got \(files.count)")
+            let scratch = try SourcesScratch(app, photos: [])
+            defer { app.removeScratch(scratch) }
+            for file in files {
+                try FileManager.default.copyItem(at: file, to: scratch.photo(file.lastPathComponent))
+            }
+            let initial = try app.main { _ in Views.editorWindow?.frame }
+            defer {
+                if let initial {
+                    try? app.main { _ in Views.editorWindow?.setFrame(initial, display: true) }
+                }
+            }
+            try moveWindow(app, to: 0)
+            let references = try files.map { try reference(scratch.photo($0.lastPathComponent)) }
+            try scratch.index(app)
+            try app.wait("101 indexed photos", timeout: 60) { $0.items.count == 101 }
+            let order = try app.main { $0.items.map(\.url.lastPathComponent) }
+            try app.expect(Set(order) == Set(files.map(\.lastPathComponent)), "Grid lost or grouped photos")
+            try selectAlone(app, order[0])
+            try shot(app, "grid")
+            try inspectViews(
+                app,
+                Array(order.prefix(3)),
+                rawCount: files.filter { $0.pathExtension.lowercased() == "arw" }.count,
+            )
+            try selectAlone(app, order[0])
+            try app.press(.loupeView)
+            try app.wait("loupe") { $0.libraryView == .loupe }
+            for (index, name) in order.enumerated() {
+                if index > 0 {
+                    try app.press(.nextPhoto)
+                }
+                try waitForPhoto(app, name)
+                try verifyContents(app, name, references)
+                if index.isMultiple(of: 10) {
+                    try exerciseLoupe(app, name, index)
+                    if index.isMultiple(of: 20) {
+                        try exerciseEditor(app, name, index)
+                    }
+                    app.step("Checked \(index) transitions, \(name)")
+                }
+            }
+            // Change selection again before the outstanding decode finishes.
+            for _ in 0 ..< 10 {
+                try app.press(.previousPhoto)
+            }
+            try waitForPhoto(app, order[90])
+            try verifyContents(app, order[90], references)
+            for _ in 0 ..< 10 {
+                try app.press(.nextPhoto)
+            }
+            try waitForPhoto(app, order[100])
+            try verifyContents(app, order[100], references)
+        }
+
+        /// Read the input independently of the Library cache. Compare small luminance maps rather
+        /// than file names alone: a stale texture can arrive after the caption has already changed.
+        private struct Reference {
+            let name: String
+            let pixels: [UInt8]
+        }
+
+        private static func sample(_ image: CGImage?) throws -> [UInt8] {
+            let side = 24
+            guard let image, let context = CGContext(
+                data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side,
+                space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue,
+            ), let data = context.data else { throw ScenarioFailure("Cannot sample the image") }
+            context.interpolationQuality = .high
+            context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return Array(UnsafeBufferPointer(start: data.assumingMemoryBound(to: UInt8.self), count: side * side))
+        }
+
+        private static func reference(_ url: URL) throws -> Reference {
+            // A JPEG's EXIF thumbnail may predate a crop or other edits baked into the file.
+            let sourceKey = url.pathExtension.lowercased() == "arw"
+                ? kCGImageSourceCreateThumbnailFromImageIfAbsent : kCGImageSourceCreateThumbnailFromImageAlways
+            let options: [CFString: Any] = [
+                sourceKey: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 512,
+            ]
+            guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
+                throw ScenarioFailure("Cannot read \(url.lastPathComponent)")
+            }
+            let pixels = try sample(CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary))
+            return Reference(name: url.lastPathComponent, pixels: pixels)
+        }
+
+        private static func verifyContents(_ app: RunningApp, _ name: String, _ references: [Reference]) throws {
+            let image = try app.main { _ in shown("library.loupe")?.contents }
+            let pixels = try sample(image)
+            var closest = ""
+            var best = Int.max
+            for reference in references {
+                var difference = 0
+                for i in pixels.indices {
+                    difference += abs(Int(pixels[i]) - Int(reference.pixels[i]))
+                }
+                if difference < best {
+                    best = difference
+                    closest = reference.name
+                }
+            }
+            if name != closest {
+                try shot(app, "unexpected-preview")
+            }
+            try app.expect(name == closest, "The loupe for \(name) most resembles \(closest)")
+        }
+
+        static func inspectViews(_ app: RunningApp, _ names: [String], rawCount: Int) throws {
+            try app.clickButton("library.filter.attribute")
+            try app.wait("attribute filters open") { $0.libraryFilters?.filter.sections.contains(.attribute) == true }
+            try shot(app, "filters")
+            try app.clickButton("library.filter.kind.raw")
+            try app.wait("RAW filter narrows the grid", timeout: 20) { $0.items.count == rawCount }
+            try app.clickButton("library.filter.kind.raw")
+            try app.wait("all photos after clearing RAW filter") { $0.items.count == 101 }
+            try app.press(.toggleFilterBar)
+            // Clearing the filter keeps the active RAW in view, potentially far down the grid.
+            try app.press(.firstPhoto)
+            try selectAlone(app, names[0])
+            try app.press(.compareView)
+            for name in names.dropFirst() {
+                if name != names[1] {
+                    try app.press(.nextPhoto)
+                }
+                try app.wait("Compare \(names[0]) and \(name)") { _ in
+                    let a = shown("library.compare.select")
+                    let b = shown("library.compare.candidate")
+                    return a?.filename == names[0] && a?.ready == true && b?.filename == name && b?.ready == true
+                }
+            }
+            try shot(app, "compare")
+            try zoomTile(app, "library.compare.candidate")
+            try app.press(.gridView)
+            try selectAlone(app, names[0])
+            for _ in names.dropFirst() {
+                try app.press(KeyCombo(.right, shift: true))
+            }
+            try app.press(.surveyView)
+            try app.wait("Survey of three previews") { _ in
+                names.allSatisfy { name in
+                    let photo = shown("survey.\(name)")
+                    return photo?.filename == name && photo?.ready == true
+                }
+            }
+            try shot(app, "survey")
+            try zoomTile(app, "survey.\(names[2])")
+            try app.press(KeyCombo(.escape))
+            try app.wait("back in grid") { $0.libraryView == .grid }
+        }
+
+        static func zoomTile(_ app: RunningApp, _ id: String) throws {
+            let target = Target.identifier(id)
+            let fit = try app.main { _ in shown(id)?.frame }
+            try app.pinch(target, by: [0.35, 0.35, 0.35])
+            try app.wait("full size in \(id)", timeout: 30) { _ in shown(id)?.showsFullPhoto == true }
+            let before = try app.main { _ in shown(id)?.frame.origin }
+            try pan(app, target)
+            try app.wait("pan in \(id)") { _ in shown(id)?.frame.origin != before }
+            try app.click(.identifier("library.toolbar.fit"))
+            try app.wait("reset \(id)") { _ in shown(id)?.frame == fit }
+        }
+
+        static func waitForPhoto(_ app: RunningApp, _ name: String) throws {
+            try app.wait("preview of \(name)", timeout: 30) { model in
+                guard model.module == .library, model.libraryView == .loupe, model.selection?.lastPathComponent == name,
+                      let frame = shown("library.loupe") else { return false }
+                return frame.filename == name && frame.ready && frame.image != nil && !frame.frame.isEmpty
+            }
+            try app.main { _ in
+                guard !NSApp.isActive, let responder = Views.editorWindow?.firstResponder,
+                      ["LibraryModuleView", "LibraryLoupeView"].contains(String(describing: type(of: responder)))
+                else {
+                    throw ScenarioFailure(
+                        "Loupe focus on \(name): \(String(describing: Views.editorWindow?.firstResponder)) active \(NSApp.isActive)",
+                    )
+                }
+            }
+        }
+
+        static func moveWindow(_ app: RunningApp, to index: Int) throws {
+            let screen = try app.main { _ -> String in
+                guard let window = Views.editorWindow, NSScreen.screens.indices.contains(index) else {
+                    throw ScenarioFailure("Need a window and two displays")
+                }
+                let screen = NSScreen.screens[index]
+                let area = screen.visibleFrame
+                window.setFrame(CGRect(x: area.midX - 512, y: area.midY - 360, width: 1024, height: 720), display: true)
+                return "Display \(index) \(screen.frame), \(window.frame.size), \(window.backingScaleFactor)x"
+            }
+            try app.wait("window on \(screen)") { _ in
+                NSScreen.screens.indices.contains(index) && Views.editorWindow?.screen == NSScreen.screens[index]
+            }
+            app.step(screen)
+        }
+
+        static func shot(_ app: RunningApp, _ name: String) throws {
+            app.pause(0.3)
+            let url = app.runDirectory.appending(path: "\(name).png")
+            let written = try app.main { _ in Views.editorWindow.map { Snapshot.capture($0, to: url) } ?? false }
+            try app.expect(written, "Failed to capture \(name)")
+        }
+
+        static func pan(_ app: RunningApp, _ target: Target) throws {
+            let frame = try app.frame(of: target)
+            let point = CGPoint(x: frame.midX, y: frame.midY)
+            try app.main { _ in
+                guard let view = Views.editorWindow?.contentView?.superview?.hitTest(point),
+                      let cg = CGEvent(
+                          scrollWheelEvent2Source: nil,
+                          units: .pixel,
+                          wheelCount: 2,
+                          wheel1: -55,
+                          wheel2: 36,
+                          wheel3: 0,
+                      ),
+                      let event = NSEvent(cgEvent: cg), event.hasPreciseScrollingDeltas else {
+                    throw ScenarioFailure("No precise scrolling over \(target)")
+                }
+                view.scrollWheel(with: event)
+            }
+        }
+
+        static func exerciseLoupe(_ app: RunningApp, _ name: String, _ index: Int) throws {
+            let target = Target.identifier("library.loupe")
+            if index == 0 {
+                try shot(app, "loupe")
+            }
+            try app.pinch(target, by: [0.35, 0.35, 0.35])
+            try app.wait("full photo after pinch \(name)", timeout: 30) { model in
+                model.libraryViews.loupeZoom != .fit && shown("library.loupe")?.showsFullPhoto == true
+            }
+            if index % 20 == 10 {
+                try moveWindow(app, to: 1)
+            }
+            let before = try app.main { _ in shown("library.loupe")?.frame.origin }
+            try pan(app, target)
+            try app.wait("loupe pan") { _ in shown("library.loupe")?.frame.origin != before }
+            try app.press(.toggleZoom)
+            try app.wait("fit after loupe pan") { $0.libraryViews.loupeZoom == .fit }
+            try waitForPhoto(app, name)
+        }
+
+        static func exerciseEditor(_ app: RunningApp, _ name: String, _ index: Int) throws {
+            try app.press(.editTool)
+            try app.wait("Develop \(name)", timeout: 45) { model in
+                model.module == .develop && model.info?.url.lastPathComponent == name && model.hasFrame
+            }
+            try app.settle()
+            try app.waitForCanvas()
+            if index == 0 || index == 60 {
+                try shot(app, "develop\(index)")
+            }
+            let focus = try app.main { _ in Views.editorWindow?.firstResponder.map { ObjectIdentifier($0) } }
+            try app.pinch(.canvas, by: [0.35, 0.35, 0.35])
+            try app.wait("canvas pinch") { $0.canvas.zoom != .fit }
+            try moveWindow(app, to: 0)
+            try app.main { _ in
+                guard !NSApp.isActive, let responder = Views.editorWindow?.firstResponder,
+                      !(responder is NSTextView), ObjectIdentifier(responder) == focus else {
+                    throw ScenarioFailure("Develop lost focus while zooming or moving the window")
+                }
+            }
+            let before = try app.main { "\($0.canvas.center)" }
+            try pan(app, .canvas)
+            try app.wait("canvas pan") { before != "\($0.canvas.center)" }
+            try app.press(.toggleZoom)
+            try app.wait("fit after canvas pan") { $0.canvas.zoom == .fit && $0.hasFrame }
+            try app.press(.loupeView)
+            try waitForPhoto(app, name)
         }
     }
 #endif
