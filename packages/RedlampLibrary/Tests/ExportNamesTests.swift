@@ -138,4 +138,38 @@ struct ExportNamesTests {
             try ExportNames([Self.photo("A.ARW")], settings: settings, reading: ImageIOFiles())
         }
     }
+
+    @Test(arguments: ExistingFilePolicy.allCases)
+    func `an export selected as another input in this batch is protected`(_ policy: ExistingFilePolicy) throws {
+        let folder = try TemporaryFolder()
+        try Self.earlierExport("A-redlamp.jpg", in: folder.url)
+        let photos = ["A.ARW", "A-redlamp.jpg"].map { Self.photo($0, in: folder.url.path) }
+        var settings = ExportSettings()
+        settings.existingFiles = policy
+        let names = try ExportNames(photos, settings: settings, reading: ImageIOFiles())
+        #expect(names.targets[0].url.lastPathComponent == "A-redlamp-2.jpg")
+        #expect(names.targets[0].existing == .none)
+    }
+
+    @Test(arguments: [false, true])
+    func `a new export arriving after naming is never the one approved`(_ replacing: Bool) throws {
+        let folder = try TemporaryFolder()
+        let name = "A-redlamp.jpg"
+        if replacing {
+            try Self.earlierExport(name, in: folder.url)
+        }
+        let photos = [Self.photo("A.ARW", in: folder.url.path)]
+        let names = try ExportNames(photos, settings: ExportSettings(), reading: ImageIOFiles())
+        let target = names.answering(.overwrite)[0]
+        #expect(names.answering(.addNumber)[0].expected == .absent)
+        #expect(target.expected == ExportFileState(at: target.url))
+        try Self.earlierExport(name, in: folder.url)
+        let incoming = ExportFileState(at: target.url)
+        #expect(throws: ExportError.wouldReplacePhoto(target.url)) {
+            try ImageExporter.place(at: target.url, expected: target.expected, reading: ImageIOFiles()) { _ in
+                Issue.record("The target changed before encoding")
+            }
+        }
+        #expect(ExportFileState(at: target.url) == incoming)
+    }
 }

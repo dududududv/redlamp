@@ -33,6 +33,7 @@ public struct ExportNames: Sendable {
         public var photo: URL
         public var url: URL
         public var existing: Existing
+        public var expected: ExportFileState = .absent
     }
 
     /// What's at a target's file before the export.
@@ -82,22 +83,40 @@ public struct ExportNames: Sendable {
             ExportDestination.named(result.base, for: photo.url, settings: settings)
         }
         var claimed = Set(named.map(Self.key))
+        // Resolve aliases only when this batch actually meets a collision.
+        lazy var inputs = Set(photos.map { Self.key($0.url.resolvingSymlinksInPath()) })
+        var expected = [ExportFileState](repeating: .absent, count: named.count)
         var existing = [Existing](repeating: .none, count: named.count)
-        for index in named.indices where fileManager.fileExists(atPath: named[index].path) {
+        for index in named.indices where ExportDestination.occupied(named[index], fileManager: fileManager) {
             let url = named[index]
-            let policy = ExportDestination.isPhoto(url, source: photos[index].url, reading: files)
+            let state = ExportFileState(at: url)
+            let policy = inputs.contains(Self.key(url.resolvingSymlinksInPath()))
+                || ExportDestination.isPhoto(url, source: photos[index].url, reading: files, fileManager: fileManager)
                 ? .addNumber : settings.existingFiles
             switch policy {
             case .addNumber:
-                let free = ExportDestination.firstFree(url, taken: { claimed.contains(Self.key($0)) })
+                let free = ExportDestination.firstFree(
+                    url,
+                    taken: { claimed.contains(Self.key($0)) },
+                    fileManager: fileManager,
+                )
                 claimed.insert(Self.key(free))
                 named[index] = free
-            case .overwrite: existing[index] = .replaced
+            case .overwrite:
+                expected[index] = state
+                existing[index] = .replaced
             case .skip: existing[index] = .skipped
-            case .ask: existing[index] = .asked
+            case .ask:
+                expected[index] = state
+                existing[index] = .asked
             }
         }
-        targets = photos.indices.map { Target(photo: photos[$0].url, url: named[$0], existing: existing[$0]) }
+        targets = photos.indices.map { Target(
+            photo: photos[$0].url,
+            url: named[$0],
+            existing: existing[$0],
+            expected: expected[$0],
+        ) }
         self.counters = batch.counters
     }
 
@@ -116,6 +135,7 @@ public struct ExportNames: Sendable {
                     target.url, taken: { claimed.contains(Self.key($0)) }, fileManager: fileManager,
                 )
                 answered.existing = .none
+                answered.expected = .absent
                 claimed.insert(Self.key(answered.url))
             }
             return answered

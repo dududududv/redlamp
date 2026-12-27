@@ -382,6 +382,7 @@ public final class BatchExport {
                 settings: settings,
                 metadata: metadata,
                 source: url,
+                expected: target.expected,
                 reading: files,
             )
         }.value

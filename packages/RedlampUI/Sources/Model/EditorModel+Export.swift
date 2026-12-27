@@ -16,7 +16,7 @@ extension EditorModel {
     /// suspension, and the render fails rather than export another photo opened in the meantime.
     /// The library's fields for the photo go with it under `settings.metadata`, when the library has it, and a
     /// version's own in their place when a version is open.
-    public func export(_ settings: ExportSettings, to url: URL) async throws {
+    public func export(_ settings: ExportSettings, to url: URL, expected: ExportFileState? = nil) async throws {
         guard let info else { throw EngineError.noImageOpen }
         let source = info.url
         let request = settings.stillRequest(recipe: unobservedRecipe, source: source, size: info.pixelSize)
@@ -36,7 +36,8 @@ extension EditorModel {
                     fields: fields,
                 )
                 try ImageExporter.write(
-                    image, to: url, settings: settings, metadata: metadata, source: source, reading: files,
+                    image, to: url, settings: settings, metadata: metadata, source: source, expected: expected,
+                    reading: files,
                 )
             }.value
         } catch {

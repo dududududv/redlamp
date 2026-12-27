@@ -1,4 +1,5 @@
 import CoreGraphics
+import Darwin
 import Foundation
 import ImageIO
 import RedlampEngineAPI
@@ -6,16 +7,16 @@ import RedlampEngineAPI
 /// Encodes rendered stills and writes them to disk.
 public enum ImageExporter {
     /// Writes `image` to `url` as `settings` describe, tagged as Redlamp's, replacing any file
-    /// there unless it is a photo (see `place(at:source:reading:writing:)`).
+    /// there unless it is a photo (see `place(at:source:expected:reading:writing:)`).
     public static func write(
         _ image: CGImage,
         to url: URL,
         settings: ExportSettings,
         metadata: [CFString: Any] = [:],
-        source: URL? = nil,
+        source: URL? = nil, expected: ExportFileState? = nil,
         reading files: any FileInspecting,
     ) throws {
-        try place(at: url, source: source, reading: files) { temporary in
+        try place(at: url, source: source, expected: expected, reading: files) { temporary in
             if settings.appliesFileSizeLimit || settings.format.isJPEGXL {
                 let data = try encode(image, settings: settings, metadata: metadata)
                 do {
@@ -40,7 +41,8 @@ public enum ImageExporter {
     /// `ExportError.wouldReplacePhoto`, before writing anything, if `url` is a photo rather
     /// than an earlier export (see `ExportDestination.isPhoto`), whose tags `files` read.
     public static func place(
-        at url: URL, source: URL? = nil, reading files: any FileInspecting, writing: (URL) throws -> Void,
+        at url: URL, source: URL? = nil, expected: ExportFileState? = nil, reading files: any FileInspecting,
+        writing: (URL) throws -> Void,
     ) throws {
         let fileManager = FileManager.default
         let folder = url.deletingLastPathComponent()
@@ -48,8 +50,9 @@ public enum ImageExporter {
         guard fileManager.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue else {
             throw ExportError.folderMissing(folder)
         }
-        let replacing = fileManager.fileExists(atPath: url.path)
-        guard !ExportDestination.isPhoto(url, source: source, reading: files, fileManager: fileManager) else {
+        let initial = ExportFileState(at: url)
+        guard initial != .unavailable, expected == nil || expected == initial,
+              !ExportDestination.isPhoto(url, source: source, reading: files, fileManager: fileManager) else {
             throw ExportError.wouldReplacePhoto(url)
         }
         let staging: URL
@@ -70,21 +73,25 @@ public enum ImageExporter {
 
         // Encoding can take seconds, especially on a share. A new file, a
         // camera original or a new sidecar may have arrived since preflight.
-        let exists = fileManager.fileExists(atPath: url.path)
-        if exists, !replacing || ExportDestination.isPhoto(
-            url,
-            source: source,
-            reading: files,
-            fileManager: fileManager,
-        ) {
+        if initial == .absent {
+            guard !fileManager.fileExists(atPath: SidecarLocator.besidePhoto(url).path) else {
+                throw ExportError.wouldReplacePhoto(url)
+            }
+            // The kernel must check for a collision in the rename itself.
+            guard renamex_np(temporary.path, url.path, UInt32(RENAME_EXCL)) == 0 else {
+                if errno == EEXIST {
+                    throw ExportError.wouldReplacePhoto(url)
+                }
+                throw ExportError.writeFailed(url)
+            }
+            return
+        }
+        guard !ExportDestination.isPhoto(url, source: source, reading: files),
+              ExportFileState(at: url) == initial else {
             throw ExportError.wouldReplacePhoto(url)
         }
         do {
-            if exists {
-                _ = try fileManager.replaceItemAt(url, withItemAt: temporary)
-            } else {
-                try fileManager.moveItem(at: temporary, to: url)
-            }
+            _ = try fileManager.replaceItemAt(url, withItemAt: temporary)
         } catch {
             throw ExportError.writeFailed(url)
         }

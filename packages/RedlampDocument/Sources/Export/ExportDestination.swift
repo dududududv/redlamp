@@ -1,5 +1,31 @@
+import Darwin
 import Foundation
 import RedlampEngineAPI
+
+/// What occupied an export name when it was chosen. The software tag alone
+/// cannot tell the approved export apart from one that arrived later.
+public enum ExportFileState: Sendable, Hashable {
+    case absent
+    case file(device: dev_t, inode: ino_t, size: off_t, seconds: Int, nanoseconds: Int)
+    case unavailable
+
+    public init(at url: URL) {
+        var info = stat()
+        guard lstat(url.path, &info) == 0 else {
+            self = errno == ENOENT ? .absent : .unavailable
+            return
+        }
+        // Never follow a link or approve a file shared by multiple names.
+        guard info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1 else {
+            self = .unavailable
+            return
+        }
+        self = .file(
+            device: info.st_dev, inode: info.st_ino, size: info.st_size,
+            seconds: info.st_ctimespec.tv_sec, nanoseconds: info.st_ctimespec.tv_nsec,
+        )
+    }
+}
 
 /// Where an export of one photo goes, once its name is made (`ExportNames`, in RedlampLibrary,
 /// makes names from the settings' template).
@@ -26,18 +52,28 @@ public enum ExportDestination {
         return isPhoto(named, source: source, reading: files) ? firstFree(named) : named
     }
 
+    /// A sidecar reserves a name even while its photo is missing. Otherwise
+    /// opening the new export would silently attach an unrelated edit.
+    public static func occupied(_ url: URL, fileManager: FileManager = .default) -> Bool {
+        fileManager.fileExists(atPath: url.path)
+            || fileManager.fileExists(atPath: SidecarLocator.besidePhoto(url).path)
+    }
+
     /// Whether the file at `url` is a photo an export must never replace: anything there but an
     /// earlier export (see `ExportMetadata.isExport`), and always `source` itself (whatever the
     /// letter case of the name), a raw file, or a file with Redlamp edits. `files` reads its tags.
     public static func isPhoto(
         _ url: URL, source: URL?, reading files: any FileInspecting, fileManager: FileManager = .default,
     ) -> Bool {
+        if fileManager.fileExists(atPath: SidecarLocator.besidePhoto(url).path) {
+            return true
+        }
         guard fileManager.fileExists(atPath: url.path) else { return false }
+        guard case .file = ExportFileState(at: url) else { return true }
         if let source, isSameFile(url, source) {
             return true
         }
         return SupportedFormats.isRaw(url)
-            || fileManager.fileExists(atPath: SidecarStore().url(for: url).path)
             || !ExportMetadata.isExport(url, reading: files)
     }
 
@@ -59,7 +95,7 @@ public enum ExportDestination {
     public static func firstFree(
         _ url: URL, taken: (URL) -> Bool = { _ in false }, fileManager: FileManager = .default,
     ) -> URL {
-        guard fileManager.fileExists(atPath: url.path) || taken(url) else { return url }
+        guard occupied(url, fileManager: fileManager) || taken(url) else { return url }
         let folder = url.deletingLastPathComponent()
         let name = url.deletingPathExtension().lastPathComponent
         let ext = url.pathExtension
@@ -67,7 +103,7 @@ public enum ExportDestination {
         while true {
             let candidate = folder.appending(path: "\(name)-\(number)", directoryHint: .notDirectory)
                 .appendingPathExtension(ext)
-            if !fileManager.fileExists(atPath: candidate.path), !taken(candidate) {
+            if !occupied(candidate, fileManager: fileManager), !taken(candidate) {
                 return candidate
             }
             number += 1

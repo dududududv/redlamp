@@ -217,4 +217,48 @@ struct ExportPhotoProtectionTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["out.jpg"])
         #expect(try Data(contentsOf: url) == old)
     }
+
+    @Test func `a different export arriving under an approved name is kept`() throws {
+        let (folder, cleanup) = try ExportWriterTests.temporaryFolder()
+        defer { cleanup() }
+        let target = folder.appending(path: "out.jpg")
+        let files = ImageIOFiles()
+        try ImageExporter.write(ExportWriterTests.image(), to: target, settings: ExportSettings(), reading: files)
+        let incoming = try ImageExporter.encode(
+            ExportWriterTests.image(width: 16, height: 16),
+            settings: ExportSettings(),
+        )
+        #expect(throws: ExportError.wouldReplacePhoto(target)) {
+            try ImageExporter.place(at: target, reading: files) { staging in
+                try Data("unfinished".utf8).write(to: staging)
+                try incoming.write(to: target, options: .atomic)
+            }
+        }
+        #expect(try Data(contentsOf: target) == incoming)
+    }
+
+    @Test(arguments: [false, true])
+    func `a sidecar arriving during encoding reserves the name`(_ replacing: Bool) throws {
+        let (folder, cleanup) = try ExportWriterTests.temporaryFolder()
+        defer { cleanup() }
+        let target = folder.appending(path: "out.jpg")
+        let files = ImageIOFiles()
+        if replacing {
+            try ImageExporter.write(ExportWriterTests.image(), to: target, settings: ExportSettings(), reading: files)
+        }
+        let old = try replacing ? Data(contentsOf: target) : nil
+        #expect(throws: ExportError.wouldReplacePhoto(target)) {
+            try ImageExporter.place(at: target, reading: files) { staging in
+                try Data("new".utf8).write(to: staging)
+                try SidecarStore().save(Sidecar(recipe: EditRecipe(), metadata: PhotoMetadata(rating: 2)), for: target)
+            }
+        }
+        if let old {
+            #expect(try Data(contentsOf: target) == old)
+        } else {
+            #expect(!FileManager.default.fileExists(atPath: target.path))
+        }
+        #expect(ExportDestination.firstFree(target).lastPathComponent == "out-2.jpg")
+        #expect(FileManager.default.fileExists(atPath: SidecarStore().url(for: target).path))
+    }
 }

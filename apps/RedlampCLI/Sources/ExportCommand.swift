@@ -385,7 +385,8 @@ enum ExportCommand {
             from: url, reading: engine.files, policy: settings.metadata, recipe: request.recipe,
         )
         try ImageExporter.write(
-            image, to: target.url, settings: settings, metadata: metadata, source: url, reading: engine.files,
+            image, to: target.url, settings: settings, metadata: metadata, source: url, expected: target.expected,
+            reading: engine.files,
         )
     }
 
@@ -398,9 +399,11 @@ enum ExportCommand {
         }
         return recipe
     }
+}
 
-    // MARK: - Printing
+// MARK: - Printing
 
+extension ExportCommand {
     /// A line on standard output, shown as soon as it's printed, wherever the output goes.
     private static func say(_ line: String) {
         print(line)

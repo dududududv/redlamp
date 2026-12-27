@@ -205,7 +205,7 @@ public enum ExportActions {
         }
         Task {
             do {
-                try await model.export(settings, to: target.url)
+                try await model.export(settings, to: target.url, expected: target.expected)
                 if settings.revealInFinder {
                     NSWorkspace.shared.activateFileViewerSelecting([target.url])
                 }
