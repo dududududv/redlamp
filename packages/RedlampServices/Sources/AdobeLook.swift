@@ -45,6 +45,8 @@ public struct AdobeLook: Sendable, Hashable {
     public private(set) var channelCurves: [Int: [SIMD2<Float>]] = [:]
     /// The settings it carries that Redlamp leaves out, each as `Shadows +10`.
     public var leftOut: [String]
+    /// Property keys only, for a local compatibility inventory. Never include table payloads or settings values.
+    @_spi(Harness) public private(set) var omittedFields: [String] = []
     public var copyright: String?
 
     public enum ReadError: Error, Equatable, CustomStringConvertible {
@@ -136,7 +138,7 @@ public struct AdobeLook: Sendable, Hashable {
             }
             rgbTableAmount = amount
         }
-        var leftOut: [String] = []
+        var omitted: [(key: String, description: String)] = []
         toneCurve = nil
         for property in look.properties where property.namespace == Self.crs {
             let name = property.name
@@ -152,20 +154,21 @@ public struct AdobeLook: Sendable, Hashable {
                     if let channel = ["Red", "Green", "Blue"].firstIndex(of: suffix) {
                         channelCurves[channel] = points
                     } else {
-                        leftOut.append(Self.words(suffix) + " curve")
+                        omitted.append((name, Self.words(suffix) + " curve"))
                     }
                 }
                 continue
             }
             if case let .literal(value) = property.value {
                 if !Self.isDefault(value) {
-                    leftOut.append("\(Self.words(name)) \(value.trimmingCharacters(in: .whitespaces))")
+                    omitted.append((name, "\(Self.words(name)) \(value.trimmingCharacters(in: .whitespaces))"))
                 }
             } else {
-                leftOut.append(Self.words(name))
+                omitted.append((name, Self.words(name)))
             }
         }
-        self.leftOut = leftOut
+        leftOut = omitted.map(\.description)
+        omittedFields = omitted.map(\.key)
         guard lookTable != nil || rgbTable != nil || toneCurve != nil || !channelCurves.isEmpty
         else { throw .nothingToRender }
         var identity = ProfileIdentity("look")
