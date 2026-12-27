@@ -457,6 +457,15 @@
             try app.press(.toggleZoom)
             try app.wait("1:1") { $0.canvas.zoom != .fit }
             try app.set(.noiseLuminance, 50)
+            try app.set(.noiseColor, 10)
+            let suggestion = try app.main { $0.info?.suggestedNoiseReduction }
+            guard let suggestion else { throw ScenarioFailure("The working RAW needs ISO metadata") }
+            try app.expectRenders("noise reduction by ISO") {
+                try app.main { $0.applyISONoiseReduction() }
+            }
+            try app.wait("the RAW's ISO settings") {
+                $0.recipe[.noiseLuminance] == suggestion.luminance && $0.recipe[.noiseColor] == suggestion.color
+            }
             try app.set(.sharpenAmount, 80)
             try app.press(.toggleZoom)
             try app.choose(.resetAll)

@@ -2229,6 +2229,18 @@ public final class EditorModel {
             && abs(candidate[.tint] - ParameterID.tint.spec.quantize(wb.tint)) < 0.5
     }
 
+    @_spi(Harness) public func applyISONoiseReduction() {
+        guard currentVisit != nil, let levels = info?.suggestedNoiseReduction else { return }
+        var next = recipe
+        next.setPanel(.detail, on: true)
+        next[.noiseLuminance] = levels.luminance
+        next[.noiseColor] = levels.color
+        // A selection may include different ISOs. Keep this suggestion with its source photo.
+        commit(next, .adjustment(.noiseLuminance), String(localized: "ISO Noise Reduction"), value: {
+            "\(Int($0[.noiseLuminance])) / \(Int($0[.noiseColor]))"
+        }, autoSyncs: false)
+    }
+
     public func autoTone() {
         guard let visit = currentVisit else { return }
         let input = recipe

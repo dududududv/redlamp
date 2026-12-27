@@ -126,6 +126,24 @@ public struct ImageInfo: Codable, Sendable, Hashable {
         asShotWhiteBalance != nil
     }
 
+    /// A starting point for the two RAW noise sliders, applied only on request.
+    /// Interpolate in stops between the measured settings in docs/roadmap/B019.md.
+    public var suggestedNoiseReduction: (luminance: Double, color: Double)? {
+        guard isRaw, let iso, iso.isFinite, iso > 0 else { return nil }
+        if iso <= 100 {
+            return (0, 25)
+        }
+        if iso >= 8000 {
+            return (35, 45)
+        }
+        if iso <= 800 {
+            let t = log2(iso / 100) / 3
+            return ((30 * t).rounded(), (25 + 10 * t).rounded())
+        }
+        let t = log2(iso / 800) / log2(10.0)
+        return ((30 + 5 * t).rounded(), (35 + 10 * t).rounded())
+    }
+
     public var cameraName: String? {
         Self.cameraName(make: make, model: model)
     }

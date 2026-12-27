@@ -15,7 +15,10 @@ import SwiftUI
             .detail,
             rows: [rows.header(String(localized: "Sharpening"), sharpening)]
                 + rows.sliders(sharpening)
-                + [rows.header(String(localized: "Noise Reduction"), luminance)]
+                + [rows.header(
+                    String(localized: "Noise Reduction"), luminance,
+                    accessory: HostedControl(model: model, ISONoiseButton()),
+                )]
                 + rows.sliders(luminance)
                 + [rows.gap()]
                 + rows.sliders([.noiseColor, .noiseColorDetail, .noiseColorSmoothness]),

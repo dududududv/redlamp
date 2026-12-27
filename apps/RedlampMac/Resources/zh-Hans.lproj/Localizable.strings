@@ -1887,6 +1887,9 @@
 "No subscription and no cloud, and the code is open for anyone to read and improve." = "无需订阅，不依赖云端。任何人都能查看和改进源代码。";
 "No tone curve: every tone renders as measured, for copying artwork from a target. Anything brighter than white turns white." = "无色调曲线，按测量值还原影调，适合使用色卡翻拍艺术品。超过白点的部分显示为纯白。";
 "Noise" = "噪点";
+"By ISO" = "按 ISO";
+"ISO Noise Reduction" = "按 ISO 降噪";
+"Set luminance and color noise reduction for this RAW photo using its ISO." = "按当前 RAW 照片的 ISO 设置亮度和彩色降噪，仅应用到这张照片。";
 "Noise Reduction" = "降噪";
 "None" = "无";
 "None in Photos" = "「照片」中没有";

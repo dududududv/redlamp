@@ -3,6 +3,29 @@ import RedlampEngineAPI
 import Testing
 
 struct EditRecipeTests {
+    @Test func `ISO noise suggestions interpolate per stop and require valid RAW metadata`() throws {
+        var info = ImageInfo(
+            url: URL(fileURLWithPath: "/noise.ARW"), pixelSize: PixelSize(width: 600, height: 400),
+            isRaw: true, sensorDescription: "synthetic",
+        )
+        #expect(info.suggestedNoiseReduction == nil)
+        for iso: Double in [-1, 0, .nan, .infinity] {
+            info.iso = iso
+            #expect(info.suggestedNoiseReduction == nil)
+        }
+        let cases: [(Double, Double, Double)] = [
+            (50, 0, 25), (100, 0, 25), (200, 10, 28), (400, 20, 32), (800, 30, 35),
+            (1600, 32, 38), (5000, 34, 43), (8000, 35, 45), (51200, 35, 45),
+        ]
+        for (iso, luma, color) in cases {
+            info.iso = iso
+            let suggestion = try #require(info.suggestedNoiseReduction)
+            #expect(suggestion.luminance == luma && suggestion.color == color)
+        }
+        info.isRaw = false
+        #expect(info.suggestedNoiseReduction == nil)
+    }
+
     @Test func `stores only non default values`() {
         var recipe = EditRecipe()
         recipe[.exposure] = 0.5

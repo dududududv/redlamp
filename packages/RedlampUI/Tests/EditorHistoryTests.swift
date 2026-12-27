@@ -3,7 +3,7 @@ import Foundation
 import RedlampDocument
 import RedlampEngineAPI
 import Testing
-@testable import RedlampUI
+@_spi(Harness) @testable import RedlampUI
 
 /// History steps, sessions saved with the photo, and the sidebar list that shows them.
 @MainActor
@@ -59,6 +59,36 @@ struct EditorHistoryTests {
     }
 
     // MARK: - Steps
+
+    @Test func `ISO noise reduction is one reversible edit local to the open RAW`() async throws {
+        let (editor, cleanup) = try await openEditor()
+        defer { cleanup() }
+        let model = editor.model
+        let engine = try #require(model.engine as? StubEngine)
+        let count = model.history.count
+        model.applyISONoiseReduction()
+        #expect(model.history.count == count)
+        engine.exposure = (8000, 70, 7.1, 1.0 / 1000)
+        try await open(editor.other, in: model)
+        model.setValue(.sharpenAmount, 65)
+        model.setValue(.noiseColorDetail, 27)
+        model.setValue(.noiseLuminanceContrast, 14)
+        model.setPanel(.detail, on: false)
+        let before = model.recipe
+        let steps = model.history.count
+        model.applyISONoiseReduction()
+        var expected = before
+        expected.setPanel(.detail, on: true)
+        expected[.noiseLuminance] = 35
+        expected[.noiseColor] = 45
+        #expect(model.recipe == expected)
+        model.applyISONoiseReduction()
+        #expect(model.history.count == steps + 1)
+        model.undo()
+        #expect(model.recipe == before)
+        model.redo()
+        #expect(model.recipe == expected)
+    }
 
     @Test func `a slider step shows its value before and after`() async throws {
         let (editor, cleanup) = try await openEditor()

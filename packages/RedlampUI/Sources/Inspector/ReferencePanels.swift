@@ -5,6 +5,26 @@ import SwiftUI
 // Detail, Lens Corrections, Transform, Effects and Calibration. Their sliders come straight from
 // the parameter schema, so any the engine doesn't render yet show dimmed with their phase.
 
+struct ISONoiseButton: View {
+    @Environment(EditorModel.self) private var model
+
+    private var canApply: Bool {
+        guard model.currentVisit != nil, let levels = model.info?.suggestedNoiseReduction else { return false }
+        return !model.recipe.isOn(.detail) || model.recipe[.noiseLuminance] != levels.luminance
+            || model.recipe[.noiseColor] != levels.color
+    }
+
+    var body: some View {
+        Button(String(localized: "By ISO")) { model.applyISONoiseReduction() }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.capsule)
+            .controlSize(.small)
+            .disabled(!canApply)
+            .help(String(localized: "Set luminance and color noise reduction for this RAW photo using its ISO."))
+            .accessibilityIdentifier("detail.noiseByISO")
+    }
+}
+
 @_spi(Harness) public struct DetailPanel: View {
     public init() {}
 
@@ -21,7 +41,9 @@ import SwiftUI
             SubsectionHeader(
                 title: String(localized: "Noise Reduction"),
                 parameters: [.noiseLuminance, .noiseLuminanceDetail, .noiseLuminanceContrast],
-            )
+            ) {
+                ISONoiseButton()
+            }
             ParameterSlider(parameter: .noiseLuminance)
             ParameterSlider(parameter: .noiseLuminanceDetail)
             ParameterSlider(parameter: .noiseLuminanceContrast)
