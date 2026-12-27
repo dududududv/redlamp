@@ -50,7 +50,7 @@ public struct AdobeLook: Sendable, Hashable {
     private static let fields: [String: ParameterID] = [
         "Exposure2012": .exposure, "Contrast2012": .contrast,
         "Highlights2012": .highlights, "Shadows2012": .shadows,
-        "Whites2012": .whites, "Blacks2012": .blacks,
+        "Whites2012": .whites, "Blacks2012": .blacks, "Clarity2012": .clarity,
     ]
 
     /// The settings it carries that Redlamp leaves out, each as `Shadows +10`.

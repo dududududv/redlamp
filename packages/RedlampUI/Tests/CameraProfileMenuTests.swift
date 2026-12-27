@@ -70,11 +70,19 @@ struct CameraProfileMenuTests {
         let engine = StubEngine()
         engine.cameraProfiles = Self.looks
         let editor = try await open(engine)
+        editor.setValue(.clarity, 17)
         editor.setBaseLook(Self.looks[0].reference)
         #expect(editor.baseLook.isSameLook(as: Self.looks[0].reference) && editor.treatment == .color)
         #expect(!editor.isBaseLookMissing && editor.cameraProfileStandIn == nil)
         editor.setBaseLook(Self.looks[1].reference)
         #expect(editor.treatment == .blackAndWhite)
+        #expect(editor.recipe[.clarity] == 17)
+        editor.undo()
+        #expect(editor.baseLook.isSameLook(as: Self.looks[0].reference) && editor.treatment == .color)
+        editor.undo()
+        #expect(editor.recipe[.clarity] == 17)
+        editor.undo()
+        #expect(editor.recipe[.clarity] == 0)
     }
 
     @Test func `a look chosen over another camera's profile isn't missing on this camera`() async throws {

@@ -327,7 +327,11 @@ struct AdobeProfileLookTests {
         )
         let fields: [(String, ParameterID, Double)] = [
             ("Exposure2012", .exposure, 0.5), ("Contrast2012", .contrast, 25), ("Highlights2012", .highlights, -36),
-            ("Shadows2012", .shadows, 31), ("Whites2012", .whites, -15), ("Blacks2012", .blacks, 15),
+            ("Shadows2012", .shadows, 31), ("Clarity2012", .clarity, 32), ("Whites2012", .whites, -15), (
+                "Blacks2012",
+                .blacks,
+                15,
+            ),
         ]
         var files = ["CameraProfiles/Standard.dcp": dcp]
         for (name, _, value) in fields {
@@ -352,7 +356,7 @@ struct AdobeProfileLookTests {
             #expect(adjusted.allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.z.isFinite })
             #expect(HueSatMapTests.worst(adjusted, baseline) > 0.0001, "\(name)")
             let delta = zip(adjusted, baseline).map { $0.y - $1.y }
-            if parameter == .contrast {
+            if parameter == .contrast || parameter == .clarity {
                 #expect(try #require(delta.min()) < 0 && delta.max()! > 0)
             } else {
                 #expect(value > 0 ? delta.max()! > 0 : delta.min()! < 0, "\(name)")
@@ -547,9 +551,8 @@ struct AdobeProfileLookTests {
         #expect(color.look.reference.contentHash == nil && color.look.reference.staysOnThisMac)
         let monochrome = try #require(entries.first { $0.descriptor.reference.name == "Adobe Monochrome" })
         #expect(monochrome.descriptor.isMonochrome && monochrome.look.parameters.isMonochrome)
-        #expect(monochrome.descriptor.summary.contains("Clarity +8") && monochrome.descriptor.leftOut == ["Clarity +8"])
-        #expect(entries.filter { !$0.descriptor.leftOut.isEmpty }
-            .map(\.descriptor.reference.name) == ["Adobe Monochrome"])
+        #expect(monochrome.look.bake.look?.adjustments[.clarity] == 8)
+        #expect(entries.flatMap(\.descriptor.leftOut).isEmpty)
         #expect(looks.looks(make: "Canon", model: "EOS R6", refresh: true).found.isEmpty)
 
         // Files chosen through the library, by any engine sharing it, are found without a refresh.

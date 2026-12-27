@@ -1023,7 +1023,10 @@ extension RedlampEngine {
         maskOverlayStyle: MaskOverlayStyle = .colorOverlay,
         cacheDetail: Bool,
     ) throws {
-        if DetailStage.isActive(recipe) {
+        // A profile can enable clarity even when the user's detail sliders are neutral.
+        let spatialRecipe = recipe.baseLook.isAdobeProfile && recipe.baseLook.version == 2
+            ? resolveBaseLook(recipe.baseLook, session: session).applyingProfile(to: recipe) : recipe
+        if DetailStage.isActive(spatialRecipe) {
             try renderTiles(
                 recipe, session: session, into: texture, size: size, encoding: encoding,
                 maskOverlay: maskOverlay, maskOverlayStyle: maskOverlayStyle,
