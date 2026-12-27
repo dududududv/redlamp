@@ -3810,3 +3810,5 @@
 "Shared grid detail · %lld frames compared" = "按共同区域细节比较了 %lld 帧";
 "Select a measured burst in Bursts Only" = "切换到“仅连拍”并选中已评分的连拍组";
 "Not measured" = "未测量";
+
+"Auto white balance unavailable. Photos left unchanged: %lld." = "自动白平衡不可用，已保留 %lld 张照片的原有设置。";

@@ -143,7 +143,7 @@ public final class SettingsSync {
     /// The batch started last, which Undo takes back while it `canUndo` (`run` returns each batch's).
     @ObservationIgnored private(set) var lastBatch: UUID?
 
-    /// An engine for photos that aren't open; nil leaves AI masks and Auto white balance as pasted.
+    /// An engine for photos that aren't open; nil prevents pasting edits needing per-photo analysis.
     @ObservationIgnored var makeEngine: () -> (any EditingEngine)?
     /// The exposure anchor a photo's edit gets under Redlamp Reproduction (nil when it isn't raw),
     /// set by the editor; without it, the typical anchor.
@@ -260,6 +260,7 @@ public final class SettingsSync {
         var skipped = 0
         var editedSince = 0
         var changedMeanwhile = 0
+        var failedBalance = 0
         var failedMasks = 0
         var presetsNotMade = 0
         var presetsFull = 0
@@ -270,6 +271,7 @@ public final class SettingsSync {
     /// recomputed couldn't be, and why a preset's mask wasn't added, when it wasn't.
     private struct Applied {
         var recipe: EditRecipe
+        var failedBalance = 0
         var failedMasks = 0
         var missedPreset: MissedPreset?
     }
@@ -610,7 +612,8 @@ public final class SettingsSync {
         }
         report = Self.report(
             skipped: tally.skipped, editedSince: tally.editedSince, changedMeanwhile: tally.changedMeanwhile,
-            failedMasks: tally.failedMasks, preset: preset, cancelled: Task.isCancelled,
+            failedMasks: tally.failedMasks, failedBalance: tally.failedBalance, preset: preset,
+            cancelled: Task.isCancelled,
         )
         if tally.editedInRedlamp > 0 {
             let photos =
@@ -781,6 +784,8 @@ public final class SettingsSync {
         }
         let next = applied.recipe
         tally.failedMasks += applied.failedMasks
+        tally.failedBalance += applied.failedBalance
+        guard applied.failedMasks == 0, applied.failedBalance == 0 else { return nil }
         switch applied.missedPreset {
         case .notMade: tally.presetsNotMade += 1
         case .full: tally.presetsFull += 1
@@ -929,7 +934,7 @@ public final class SettingsSync {
         case let .paste(source, selection):
             let pasted = start.pasting(source, selection)
                 .reusingAIMasks(from: current, in: EditRecipe.pastedMasks(from: source, selection))
-            next = await anchored(pasted.recipe, url)
+            next = pasted.recipe
             masks = pasted.recompute
             if selection.items.contains("whiteBalance") {
                 // As Shot is the photo's own, read when it opens; Auto is measured for it.
@@ -937,6 +942,10 @@ public final class SettingsSync {
                     next.reset([.temperature, .tint])
                 }
                 autoWhiteBalance = next.whiteBalanceMode == .auto
+            }
+            // Repeating a selective paste must not create an anchor-only history step.
+            if next != current {
+                next = await anchored(next, url)
             }
         case .updateAIMasks:
             masks = nil
@@ -983,16 +992,26 @@ public final class SettingsSync {
         var failedMasks = 0
         if needsMasks || autoWhiteBalance {
             engine = engine ?? makeEngine()
-            if let engine, await (try? engine.open(url)) != nil {
-                if autoWhiteBalance, let wb = await engine.autoWhiteBalance() {
-                    next[.temperature] = wb.temperature
-                    next[.tint] = wb.tint
+            // A source bitmap or source Auto reading belongs to a different photo.
+            // On failure leave the entire target edit intact, including its history.
+            guard let engine, await (try? engine.open(url)) != nil else {
+                return Applied(
+                    recipe: current,
+                    failedBalance: autoWhiteBalance ? 1 : 0,
+                    failedMasks: needsMasks ? 1 : 0,
+                )
+            }
+            if autoWhiteBalance {
+                guard let wb = await engine.autoWhiteBalance() else {
+                    return Applied(recipe: current, failedBalance: 1)
                 }
-                if needsMasks {
-                    let (recomputed, failed) = await EditorModel.recomputingAIMasks(next, in: masks, engine: engine)
-                    next = recomputed
-                    failedMasks = failed
-                }
+                next[.temperature] = wb.temperature
+                next[.tint] = wb.tint
+            }
+            if needsMasks {
+                let (recomputed, failed) = await EditorModel.recomputingAIMasks(next, in: masks, engine: engine)
+                next = recomputed
+                failedMasks = failed
             }
         }
         return Applied(recipe: next, failedMasks: failedMasks)
@@ -1023,7 +1042,7 @@ public final class SettingsSync {
     }
 
     private static func report(
-        skipped: Int, editedSince: Int, changedMeanwhile: Int, failedMasks: Int,
+        skipped: Int, editedSince: Int, changedMeanwhile: Int, failedMasks: Int, failedBalance: Int,
         preset: (name: String, notMade: Int, full: Int)? = nil, cancelled: Bool,
     ) -> String? {
         var parts: [String] = []
@@ -1058,6 +1077,9 @@ public final class SettingsSync {
                     localized: "\(String(describing: changedMeanwhile)) photo\(String(describing: changedMeanwhile == 1 ? String(localized: " was") : String(localized: "s were")))",
                 )
             parts.append(String(localized: "\(String(describing: photos)) left alone: edited while the batch ran."))
+        }
+        if failedBalance > 0 {
+            parts.append(String(localized: "Auto white balance unavailable. Photos left unchanged: \(failedBalance)."))
         }
         if failedMasks > 0 {
             parts

@@ -21,6 +21,49 @@ struct SettingsSyncTests {
         try await eventually { model.info?.url == url }
     }
 
+    @Test func `an unchanged selection or failed target analysis never writes another photo's values`() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let target = PhotoAddress(url: folder.appending(path: "target.ARW"))
+        let store = SidecarStore()
+        let sync = SettingsSync { nil }
+        var source = EditRecipe()
+        source[.contrast] = 55
+        sync.run(
+            .paste(source, SettingsSelection(items: ["basic.exposure"], masks: false)),
+            on: [target],
+            title: "No change",
+        ) { _, _ in Issue.record("Unexpected change") }
+        await sync.idle()
+        #expect(store.load(for: target.url) == nil)
+        source.whiteBalanceMode = .auto
+        source[.temperature] = 7200
+        sync.run(
+            .paste(source, SettingsSelection(items: ["whiteBalance", "basic.contrast"], masks: false)),
+            on: [target],
+            title: "Auto",
+        ) { _, _ in Issue.record("Copied foreign WB") }
+        await sync.idle()
+        #expect(store.load(for: target.url) == nil)
+        #expect(sync.report != nil)
+        source.whiteBalanceMode = .asShot
+        let mask = AIMask(
+            kind: .subject,
+            provider: "stub",
+            revision: 1,
+            analysisHash: "foreign",
+            center: ImagePoint(x: 0.5, y: 0.5),
+            bitmap: MaskBitmap(sha256: "s", width: 4, height: 4),
+        )
+        source.masks = [MaskLayer(name: "foreign", components: [MaskComponent(shape: .ai(mask))])]
+        sync.makeEngine = { StubEngine() }
+        sync.run(.paste(source, .default), on: [target], title: "AI") { _, _ in Issue.record("Copied foreign mask") }
+        await sync.idle()
+        #expect(store.load(for: target.url) == nil)
+        #expect(sync.report != nil)
+    }
+
     @Test func `sync writes the other photos, with history, and undo puts them back`() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
