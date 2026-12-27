@@ -1,14 +1,15 @@
 import Darwin
 import Foundation
+import RedlampEngineAPI
 import Synchronization
 
 /// One admission queue across Develop, export and Library. Reservations cover decode and
 /// upload only. In particular a worker must never hold a permit while waiting for Develop.
 actor SessionBudget {
-    // Keep the next 33 MP sensor image usable during sequential navigation.
+    // Fit two 33 MP sessions and one 60 MP neighbour during navigation.
     // On smaller machines retain the tighter queue and single-photo budget.
     static let roomy = ProcessInfo.processInfo.physicalMemory >= 32 << 30
-    static let interactiveBytes = (roomy ? 1024 : 768) << 20
+    static let interactiveBytes = (roomy ? 1792 : 768) << 20
     static let shared = SessionBudget(capacity: (roomy ? 3 : 2) << 30)
 
     private struct Request {
@@ -50,11 +51,11 @@ actor SessionBudget {
             // The previous speculative decode can now be the current photo.
             // Its original priority must not block reading the next neighbour.
             if background, let other = running.values.first, !other.cache.isForeground(other.url) {
-                // Only small neighbours in the same interactive cache may overlap.
+                // Two neighbours may overlap within one interactive cache.
                 // Export and preview workers still share one background slot.
-                guard other.cache === request.cache, request.cache.canPrefetchRapidly else { return }
+                guard other.cache === request.cache, request.cache.allowsParallelReadAhead else { return }
             }
-            let bytes = request.cache.reservation
+            let bytes = request.cache.reservation(for: request.url)
             if !running.isEmpty, running.values.reduce(bytes, { $0 + $1.bytes }) > capacity {
                 return
             }
@@ -125,8 +126,18 @@ final class SessionCache: Sendable {
         var bytes = 0
         /// What the latest decoded session held: the guess for one not decoded yet.
         var typical = 0
+        // Mixed shoots often alternate large camera JPEGs and a different
+        // sensor's RAW files. Keep two scalar estimates, never a per-file map.
+        var rawBytes = 0
+        var otherBytes = 0
+
         var idle: Task<Void, Never>?
         var generation: UInt64 = 0
+
+        func estimate(_ url: URL) -> Int {
+            let size = SupportedFormats.isRaw(url) ? rawBytes : otherBytes
+            return size > 0 ? size : typical
+        }
 
         mutating func trim() {
             wanted = Array(wanted.prefix(1))
@@ -152,6 +163,11 @@ final class SessionCache: Sendable {
             ready[url] = Entry(session: session, bytes: size, lastUse: clock)
             bytes += size
             typical = size
+            if SupportedFormats.isRaw(url) {
+                rawBytes = size
+            } else {
+                otherBytes = size
+            }
             while bytes > budget,
                   let oldest = ready.filter({ !wanted.contains($0.key) })
                   .min(by: { $0.value.lastUse < $1.value.lastUse }) {
@@ -189,7 +205,7 @@ final class SessionCache: Sendable {
             }
             var planned = 0
             for (index, url) in wanted.enumerated() where !failed.contains(url) {
-                planned += ready[url]?.bytes ?? typical
+                planned += ready[url]?.bytes ?? estimate(url)
                 // Past the one being opened, only what fits: on a small budget the least wanted
                 // aren't decoded at all.
                 if index > 0, waiters[url] == nil, planned > budget || typical == 0 {
@@ -228,9 +244,35 @@ final class SessionCache: Sendable {
         !worker && state.withLock { $0.typical > 0 && $0.typical < (48 << 20) }
     }
 
-    fileprivate var reservation: Int {
+    var currentReady: Bool {
+        state.withLock { state in
+            guard let url = state.wanted.first else { return false }
+            return state.ready[url] != nil
+        }
+    }
+
+    fileprivate var allowsParallelReadAhead: Bool {
+        canPrefetchRapidly || (!worker && SessionBudget.roomy && budget >= SessionBudget.interactiveBytes)
+    }
+
+    fileprivate func reservation(for url: URL) -> Int {
         // Account for expanded samples, their IPC copy and the GPU upload.
-        state.withLock { $0.typical == 0 ? 768 << 20 : max(64 << 20, 3 * $0.typical) }
+        state.withLock { state in
+            let estimated = state.estimate(url)
+            guard estimated > 0 else { return 768 << 20 }
+            guard SessionBudget.roomy, !worker else { return max(64 << 20, 3 * estimated) }
+            // Count the session plus staging. Mosaic replies usually carry
+            // one UInt16 per pixel, bitmaps carry four. Keep extra headroom
+            // for the latter and the full fallback for unknown formats.
+            let bytes = if SupportedFormats.isRaw(url) {
+                2 * estimated
+            } else if SupportedFormats.bitmapExtensions.contains(url.pathExtension.lowercased()) {
+                5 * estimated / 2
+            } else {
+                3 * estimated
+            }
+            return max(64 << 20, bytes)
+        }
     }
 
     fileprivate func isForeground(_ url: URL) -> Bool {

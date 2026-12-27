@@ -886,6 +886,7 @@ struct EngineMemoryTests {
         let (_, before) = Self.retouchAndMaskBytes(engine, open: open)
         weak var photo: ImageSession?
         var during = (retouch: 0, masks: 0)
+        let purgedBefore = engine.renderQueue.sync { engine.masks.rastersPurged }
         var slices = 0
         do {
             let session = try await engine.sessions.session(for: other)
@@ -917,7 +918,9 @@ struct EngineMemoryTests {
         #expect(retouchesAfter == retouches, "the open photo's retouches were made again")
         #expect(photo == nil, "\(photoBytes) bytes of the exported photo kept")
         #expect(during.masks <= before, "\(during.masks - before) bytes of mask textures kept for it")
-        #expect(engine.renderQueue.sync { engine.masks.slicesDrawn } == slices)
+        let (drawn, purged) = engine.renderQueue.sync { (engine.masks.slicesDrawn, engine.masks.rastersPurged) }
+        print("mask redraws: \(drawn - slices), purged rasters: \(purged - purgedBefore)")
+        #expect(drawn == slices)
     }
 
     /// An export queued when the editor window closed, which renders after the engine let go of

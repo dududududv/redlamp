@@ -120,6 +120,25 @@ struct SessionCacheTests {
         }
     }
 
+    @Test func `a large JPEG does not prevent the next smaller raw from fitting`() async throws {
+        let raw = try #require(sessions[Self.urls[0]])
+        let jpeg = try DetailStageTests().makeSession(.bayer, width: 1280, height: 960)
+        let large = URL(fileURLWithPath: "/photos/camera.JPG")
+        let next = Self.urls[1]
+        let budget = raw.allocatedBytes + jpeg.allocatedBytes
+        let cache = SessionCache(budget: budget) { url in url == large ? jpeg : raw }
+        _ = try await cache.session(for: Self.urls[0])
+        _ = try await cache.session(for: large)
+        cache.prefetch([large, next])
+        for _ in 0 ..< 200 where cache.cached(next) == nil {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(cache.cached(next) === raw)
+        #expect(cache.cached(large) === jpeg)
+        #expect(cache.cached(Self.urls[0]) == nil)
+        #expect(cache.bytesCached == budget)
+    }
+
     @Test func `memory pressure lets go of photos not wanted, then of all but the one open`() async throws {
         let building = Decodes()
         let cache = cache(budget: 1 << 40, building: building)
@@ -225,5 +244,42 @@ struct SessionCacheTests {
         _ = try await a.value
         _ = try await b.value
         #expect(counts.withLock { $0.peak } == 1)
+    }
+}
+
+struct NavigationPrefetchTests {
+    private let urls = SessionCacheTests.urls
+
+    @Test func `only a settled forward step looks two photos ahead`() {
+        let start = ContinuousClock.now
+        let current = [urls[1], urls[2], urls[0], urls[3]]
+        var state = NavigationPrefetch()
+        func plan(
+            _ input: [URL], _ delay: Int, settled: Bool = true, roomy: Bool = true,
+            worker: Bool = false, small: Bool = false,
+        ) -> [URL] {
+            state.plan(
+                input,
+                at: start + .milliseconds(delay),
+                worker: worker,
+                small: small,
+                roomy: roomy,
+                settled: settled,
+            )
+        }
+        let first = Array(urls.prefix(2))
+        #expect(plan(urls, 0) == first)
+        #expect(plan(current, 25) == [urls[1], urls[2], urls[3]])
+        #expect(plan(urls, 50) == [urls[0]])
+        #expect(plan(current, 75, settled: false) == [urls[1]])
+        #expect(plan(urls, 500) == first)
+        #expect(plan(current, 700, roomy: false) == Array(current.prefix(2)))
+        #expect(plan(urls, 1000) == first)
+        #expect(plan(current, 4000) == Array(current.prefix(2)))
+        #expect(plan([], 4100).isEmpty)
+        #expect(plan(urls, 4110) == first)
+        #expect(plan(current, 4120, small: true) == current)
+        #expect(plan(urls, 4400, worker: true) == [urls[0]])
+        #expect(plan(current, 4900, worker: true) == [urls[1]])
     }
 }

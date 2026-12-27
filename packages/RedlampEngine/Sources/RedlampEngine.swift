@@ -90,7 +90,7 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
 
     let sessions: SessionCache
     private let worker: Bool
-    private let lastPrefetch = Mutex<ContinuousClock.Instant?>(nil)
+    private let lastPrefetch = Mutex<NavigationPrefetch>(NavigationPrefetch())
     /// Lets go of cached sessions when the system runs short of memory.
     private let memoryPressure: any DispatchSourceMemoryPressure
     private let openGeneration = Mutex<UInt64>(0)
@@ -330,13 +330,12 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
     }
 
     public func prefetch(_ urls: [URL]) {
-        let rapid = lastPrefetch.withLock { last in
-            let now = ContinuousClock.now
-            defer { last = now }
-            return last.map { now - $0 < .milliseconds(55) } ?? false
+        let small = sessions.canPrefetchRapidly
+        let settled = sessions.currentReady
+        let planned = lastPrefetch.withLock { state in
+            state.plan(urls, at: .now, worker: worker, small: small, roomy: SessionBudget.roomy, settled: settled)
         }
-        let count = sessions.canPrefetchRapidly ? 4 : (worker || rapid ? 1 : 2)
-        sessions.prefetch(Array(urls.prefix(count)))
+        sessions.prefetch(planned)
     }
 
     /// Instantaneous session counts and cumulative lookups. No URLs or retained sessions.
@@ -1232,5 +1231,40 @@ extension RedlampEngine {
             overview = whole.surface
         }
         return CachedComparison(key: key, session: session, surface: target.surface, overview: overview)
+    }
+}
+
+/// Read further only when a step follows the predicted direction. Keep the
+/// previous photo eligible for LRU eviction so it cannot crowd out the next one.
+struct NavigationPrefetch {
+    private var previous: URL?
+    private var predicted: URL?
+    private var last: ContinuousClock.Instant?
+
+    mutating func plan(
+        _ urls: [URL], at now: ContinuousClock.Instant, worker: Bool, small: Bool, roomy: Bool, settled: Bool,
+    ) -> [URL] {
+        guard let target = urls.first else {
+            self = NavigationPrefetch()
+            return []
+        }
+        defer {
+            previous = target
+            predicted = urls.dropFirst().first
+            last = now
+        }
+        if worker {
+            return [target]
+        }
+        if small {
+            return Array(urls.prefix(4))
+        }
+        if settled, roomy, predicted == target, let previous, previous != target, let last, now - last < .seconds(2) {
+            return Array(urls.lazy.filter { $0 != previous }.prefix(3))
+        }
+        if let last, now - last < .milliseconds(55) {
+            return [target]
+        }
+        return Array(urls.prefix(2))
     }
 }
