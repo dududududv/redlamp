@@ -128,6 +128,28 @@ struct LensProfileRenderTests {
         #expect(zip(plain, unprofiled).allSatisfy { simd_abs($0 - $1).max() == 0 }, "turned off, nothing changes")
     }
 
+    @Test func `resampling a fitted pincushion profile cannot paint white corners`() throws {
+        // The outer two samples straddle the corner. Resampling after fitting a zoom
+        // moves the first pixel's centre just past the source edge.
+        let radii = [0.0, 0.6, 0.93, 1.1]
+        let profile = LensCorrection(
+            source: .sony, center: SIMD2(0.5, 0.5), radii: radii,
+            distortion: radii.map { SIMD3(repeating: 1 + 0.08 * pow($0, 4)) }, vignetting: [],
+        )
+        let photo = try session(lens: profile) { _, _ in SIMD3(repeating: 0.12) }
+        var edit = EditRecipe()
+        let map = GeometryMap(recipe: edit, imageSize: photo.orientedSize, lens: profile)
+        #expect(map.staysInsideImage)
+        let frame = try render(photo, edit)
+        for i in [0, Self.width - 1, frame.count - Self.width, frame.count - 1] {
+            #expect(simd_distance(frame[i], frame[frame.count / 2]) < 0.001)
+        }
+        edit[.cropAngle] = 12
+        let rotated = try render(photo, edit)
+        #expect(rotated[0].min() > 0.99, "a rotation can still expose the background")
+        #expect(!GeometryMap(recipe: edit, imageSize: photo.orientedSize, lens: profile).staysInsideImage)
+    }
+
     /// A barrel correction that pushes the corners out by about 10%, with no vignetting.
     static let barrel = LensCorrection(
         source: .fujifilm, center: SIMD2(0.5, 0.5), radii: [0, 0.5, 1, 1.2],

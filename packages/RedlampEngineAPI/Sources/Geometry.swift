@@ -227,7 +227,11 @@ public struct GeometryMap: Sendable, Equatable {
     private func profileDistorted(_ point: SIMD2<Double>) -> SIMD2<Double> {
         guard let lens = lensProfile else { return point }
         let radius = simd_length((point - lens.center) * lens.offsetScale(imageSize: imageSize))
-        return lens.center + (point - lens.center) * lens.interpolate(lens.distortion, at: radius).y
+        let source = lens.center + (point - lens.center) * lens.interpolate(lens.distortion, at: radius).y
+        // Resampling the fitted profile can push a corner just past the last photosite.
+        // Match outputToImage, keeping any space exposed by a manual transform.
+        guard point.min() >= 0, point.max() <= 1 else { return source }
+        return simd_clamp(source, .zero, SIMD2(repeating: 1))
     }
 
     /// The profile's inverse, by bisection on the radius (its source radius rises with radius).

@@ -177,10 +177,14 @@ static inline bool outputToImage(float2 uv, constant DevelopParams &p, constant 
     blueUV = imageUV;
     if (p.lensProfile.x > 0.5f) {
         float4 scale = lensTableAt(lensTable, lensRadius(imageUV, p), p);
+        // Only the fitted profile fills its frame. A rotation or manual distortion
+        // may already be outside it. Match GeometryMap.profileDistorted.
+        bool inFrame = all(imageUV >= 0.0f) && all(imageUV <= 1.0f);
         float2 offset = imageUV - p.lensProfile.yz;
         imageUV = p.lensProfile.yz + offset * scale.y;
         redUV = p.lensProfile.yz + offset * scale.x;
         blueUV = p.lensProfile.yz + offset * scale.z;
+        if (inFrame) imageUV = saturate(imageUV);
     }
     return mapped.z <= 0.0f || any(imageUV < 0.0f) || any(imageUV > 1.0f);
 }

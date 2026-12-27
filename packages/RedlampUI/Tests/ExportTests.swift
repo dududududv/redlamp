@@ -39,6 +39,28 @@ struct ExportTests {
         return defaults
     }
 
+    @Test func `export while holding the lens comparison uses the saved corrections`() async throws {
+        let fixture = try await openEditor()
+        defer { fixture.cleanup() }
+        let (model, engine) = (fixture.model, fixture.engine)
+        model.canvas.updateView(size: CGSize(width: 480, height: 320), backingScale: 1)
+        model.setValue(.lensProfileDistortion, 150)
+        model.setValue(.lensVignetting, 22)
+        let edit = model.recipe
+        model.previewWithoutLens = true
+        let preview = try #require(engine.lastRender?.recipe.rendered)
+        #expect(preview[.lensProfile] == 0 && preview[.lensVignetting] == 0)
+        try await model.export(ExportSettings(), to: fixture.folder.appending(path: "corrected.jpg"))
+        let request = try #require(engine.stills.last)
+        #expect(request.purpose == .export)
+        #expect(request.recipe == edit)
+        #expect(request.recipe.rendered[.lensProfileDistortion] == 150)
+        #expect(request.recipe.rendered[.lensVignetting] == 22)
+        #expect(model.previewWithoutLens)
+        model.previewWithoutLens = false
+        #expect(engine.lastRender?.recipe == edit)
+    }
+
     @Test func `exporting renders the settings and writes the file`() async throws {
         let fixture = try await openEditor()
         defer { fixture.cleanup() }
