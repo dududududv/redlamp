@@ -121,7 +121,10 @@ enum DevelopParameters {
         let shoulder: Float = recipe.processVersion >= 22 && session.usesFullSizeSony7M5 ? 0.06 : 0
         p.calibration = SIMD4(Float(recipe[.calibrationShadowsTint] / 100), shoulder, 0, 0)
         if recipe.processVersion >= 24, session.panasonicHighlightWeight > 0 {
+            // A missing DCP or XMP renders with the stand-in's full curve. Keep
+            // the saved reference so the profile can be resolved again later.
             let color = BuiltInBaseLook(reference: recipe.baseLook) == .color
+                || (!baseLook.isAvailable && recipe.baseLook.adobeStandIn == .color)
             let standard = profile?.isPanasonicStandard == true && baseLook.table != nil && !baseLook.amountInTable
             if color || standard {
                 let weight = session.panasonicHighlightWeight

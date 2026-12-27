@@ -781,6 +781,23 @@ struct AdobeProfileLookTests {
         ))
     }
 
+    @Test func `a missing Panasonic profile uses its stand-in's complete tone response`() throws {
+        let engine = try RedlampEngine(stillTile: 2048)
+        let identity = RawFileIdentity(make: "Panasonic", model: "DC-S5M2X", format: "RW2")
+        let photo = try session([SIMD3(repeating: 0.1), SIMD3(1, 0.7, 0.5), SIMD3(repeating: 1)], identity: identity)
+        try #require(photo.panasonicHighlightWeight == 1)
+        for name in ["Adobe Color", "Camera Standard", "Adobe Neutral"] {
+            let missing = BaseLookReference(id: BaseLookReference.adobeIDPrefix + "00112233", name: name)
+            let standIn = try #require(missing.adobeStandIn)
+            #expect(!engine.resolveBaseLook(missing, session: photo).isAvailable)
+            for version in [23, 24] {
+                let actual = try render(photo, look: missing, engine: engine, process: version)
+                let expected = try render(photo, look: standIn.reference, engine: engine, process: version)
+                #expect(actual == expected, "Missing \(name) at process \(version)")
+            }
+        }
+    }
+
     // MARK: - The menu's list
 
     @Test func `a camera's looks are listed in Lightroom's groups, each over its base`() throws {
