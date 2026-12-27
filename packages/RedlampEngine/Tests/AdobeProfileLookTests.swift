@@ -369,6 +369,60 @@ struct AdobeProfileLookTests {
         }
     }
 
+    @Test func `colour and monochrome profile mixers isolate hues and leave no state after switching`() throws {
+        let dcp = Synthetic.dcp(
+            name: "Adobe Standard",
+            camera: "Canon EOS R5",
+            colorMatrices: [Self.colorMatrix],
+            illuminants: [21],
+            forwardMatrices: [Self.forward],
+        )
+        let color = Synthetic.xmpLook(
+            name: "Paint",
+            lookTable: .uniform(shift: SIMD3(0, 1, 1)),
+            settings: ["SaturationAdjustmentOrange": "-80", "HueAdjustmentRed": "15"],
+        )
+        let mono = Synthetic.xmpLook(
+            name: "Sky",
+            grayscale: true,
+            lookTable: .uniform(shift: SIMD3(0, 1, 1)),
+            settings: ["GrayMixerBlue": "60"],
+        )
+        let (engine, root) = try engine(with: [
+            "CameraProfiles/Standard.dcp": dcp,
+            "Settings/Paint.xmp": color,
+            "Settings/Sky.xmp": mono,
+        ])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let prefix = try BaseLookReference.adobeIDPrefix + #require(DCPProfile(data: dcp)).identity + "/"
+        let photo = try session([
+            SIMD3(0.8, 0.02, 0.01),
+            SIMD3(0.78, 0.2, 0.01),
+            SIMD3(0.05, 0.17, 0.78),
+            SIMD3(repeating: 0.35),
+        ])
+        var original: [SIMD3<Float>] = []
+        for data in [color, mono, color] {
+            let parsed = try AdobeLook(xmp: data)
+            #expect(parsed.leftOut.isEmpty)
+            let reference = BaseLookReference(id: prefix + parsed.identity, version: 2, name: parsed.name)
+            let legacy = try BaseLookReference(id: prefix + #require(parsed.legacyIdentity), name: parsed.name)
+            let actual = try render(photo, look: reference, engine: engine)
+            let baseline = try render(photo, look: legacy, engine: engine)
+            let diff = zip(actual, baseline).map { simd_abs($0 - $1).max() }
+            #expect(diff[3] < 0.001)
+            if parsed.convertsToGrayscale {
+                #expect(diff[2] > 0.001 && diff[0] < 0.001)
+            } else {
+                #expect(diff[1] > 0.001 && diff[2] < 0.001)
+                if !original.isEmpty {
+                    #expect(original == actual)
+                }
+                original = actual
+            }
+        }
+    }
+
     @Test func `channel curves distinguish profiles with the same tables and scale with Amount`() throws {
         let data = Synthetic.xmpLook(
             name: "Tint",

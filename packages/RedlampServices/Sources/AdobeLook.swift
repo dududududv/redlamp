@@ -47,11 +47,25 @@ public struct AdobeLook: Sendable, Hashable {
     /// Profile-only adjustments. They never enter the saved slider values.
     public private(set) var adjustments: [ParameterID: Double] = [:]
     public private(set) var legacyIdentity: String?
-    private static let fields: [String: ParameterID] = [
-        "Exposure2012": .exposure, "Contrast2012": .contrast,
-        "Highlights2012": .highlights, "Shadows2012": .shadows,
-        "Whites2012": .whites, "Blacks2012": .blacks, "Clarity2012": .clarity,
-    ]
+    private static let fields: [String: ParameterID] = {
+        var result: [String: ParameterID] = [
+            "Saturation": .saturation,
+            "Exposure2012": .exposure, "Contrast2012": .contrast,
+            "Highlights2012": .highlights, "Shadows2012": .shadows,
+            "Whites2012": .whites, "Blacks2012": .blacks, "Clarity2012": .clarity,
+        ]
+        // XMP suffixes are fixed English strings, independent of the UI locale.
+        for (band, suffix) in zip(
+            ColorBand.allCases,
+            ["Red", "Orange", "Yellow", "Green", "Aqua", "Blue", "Purple", "Magenta"],
+        ) {
+            result["HueAdjustment" + suffix] = band.hueParameter
+            result["SaturationAdjustment" + suffix] = band.saturationParameter
+            result["LuminanceAdjustment" + suffix] = band.luminanceParameter
+            result["GrayMixer" + suffix] = band.luminanceParameter
+        }
+        return result
+    }()
 
     /// The settings it carries that Redlamp leaves out, each as `Shadows +10`.
     public var leftOut: [String]
@@ -170,7 +184,11 @@ public struct AdobeLook: Sendable, Hashable {
                 continue
             }
             if case let .literal(value) = property.value {
-                if let field = Self.fields[name] {
+                // Gray Mixer controls lightness before the monochrome conversion.
+                // Never let an inactive mixer overwrite the active one in XML order.
+                if let field = Self.fields[name],
+                   !name.hasPrefix("GrayMixer") || convertsToGrayscale,
+                   !name.hasPrefix("LuminanceAdjustment") || !convertsToGrayscale {
                     guard let number = Double(value.trimmingCharacters(in: .whitespacesAndNewlines)),
                           number.isFinite, field.spec.clamp(number) == number else { throw .invalid(name) }
                     if number != field.spec.defaultValue {
