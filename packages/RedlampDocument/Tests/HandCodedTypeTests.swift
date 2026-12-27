@@ -209,6 +209,9 @@ struct HandCodedTypeTests {
         settings.bitDepth = 16
         settings.colorSpace = .displayP3
         settings.sizing = sizing
+        settings.outputICC = .adobeRGB
+        settings.watermark = ExportWatermark()
+        settings.sharpeningMedium = .matte
         settings.sharpening = .high
         settings.metadata = .allExceptLocation
         settings.destinationFolder = URL(fileURLWithPath: "/tmp/Exports", isDirectory: true)

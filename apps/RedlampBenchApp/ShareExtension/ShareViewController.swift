@@ -118,7 +118,7 @@ final class ShareModel {
             state = ""
             if folder.isComplete, let client = BenchShared.client(library) {
                 status = .sending(nil)
-                await library.sendQueued(client) { event in
+                await library.sendQueued(client) { [weak self] event in
                     if case let .progress(id, done) = event, id == folder.id {
                         Task { @MainActor [weak self] in self?.status = .sending(done) }
                     }

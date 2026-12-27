@@ -49,7 +49,9 @@ public enum LightroomPhoto {
     /// Whether `settings` hold a photo's edit: develop settings that aren't a preset's, and which Lightroom
     /// doesn't mark as unset (`crs:HasSettings`), as a photo's XMP can hold only its metadata.
     public static func holdsEdit(_ settings: CameraRawSettings) -> Bool {
-        !settings.isPreset && settings.flag("HasSettings") != false
+        // A profile or a preset with conflicting photo metadata is never an automatic edit.
+        (settings.values["PresetType"] == nil || settings.isBlank("PresetType"))
+            && !settings.isPreset && settings.flag("HasSettings") != false
             && LightroomPreset.orderedSettings(settings).contains { $0.rule?.isMetadata != true }
     }
 }

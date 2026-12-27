@@ -846,9 +846,10 @@ public extension RecipeLibrary {
         ) else { throw CocoaError(.fileReadNoPermission) }
         while let url = files.nextObject() as? URL {
             guard url.pathExtension.lowercased() == "xmp" else { continue }
+            // Foundation can enumerate /var through /private/var. Use the enumerator's
+            // depth so a prefix alias never leaks part of the parent directory into a report.
             var row = XMPAudit(
-                file: String(url.path.dropFirst(root.path.count))
-                    .trimmingCharacters(in: CharacterSet(charactersIn: "/")),
+                file: url.pathComponents.suffix(files.level).joined(separator: "/"),
                 kind: .unreadable,
             )
             defer { results.append(row) }
@@ -875,6 +876,9 @@ public extension RecipeLibrary {
                     for entry in report.entries {
                         row.notes[entry.setting] = entry.note
                     }
+                } else if settings.values["PresetType"] != nil, !settings.isBlank("PresetType") {
+                    row.kind = .unknown
+                    row.failure = "Conflicting preset and photo metadata"
                 } else if settings.describesPhoto || settings.text("RawFileName") != nil || LightroomPhoto
                     .holdsEdit(settings) {
                     row.kind = .photo

@@ -254,7 +254,7 @@ final class BenchModel {
         defer { uploading = false }
         repeat {
             sendAgain = false
-            let outcomes = await library.sendQueued(client) { event in
+            let outcomes = await library.sendQueued(client) { [weak self] event in
                 Task { @MainActor [weak self] in self?.sendingChanged(event) }
             }
             sending = nil

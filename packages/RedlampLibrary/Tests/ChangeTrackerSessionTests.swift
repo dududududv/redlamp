@@ -18,7 +18,9 @@ struct ChangeTrackerSessionTests {
             configuration: .testing, source: ScriptedEvents(),
         )
         defer { tracker.stop() }
-        _ = tracker.start([kept, dropped])
+        // Dropping the stream stops this session before the second volume lookup.
+        let first = tracker.start([kept, dropped])
+        defer { withExtendedLifetime(first) {} }
         let replaced = tracker.state.withLock { $0.tasks }
         #expect(await Self.eventually { finding.reached.fired })
 

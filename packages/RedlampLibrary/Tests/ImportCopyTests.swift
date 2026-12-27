@@ -20,7 +20,11 @@ struct ImportCopyTests {
         let sandbox = try await ImportSandbox.make(onRawVolume: true)
         defer { sandbox.remove() }
         let name = "IMG_0001." + raw.pathExtension.uppercased()
-        let source = try sandbox.card("CARD", [SimulatedCard.Shot(name: name, captured: cameraTime(), raw: raw)])
+        // The fixture directory can be across a clone boundary even on the same APFS volume.
+        // Stage the seed on the simulated card's volume so this exercises an actual clone.
+        let staged = sandbox.folder.url.appending(path: "seed." + raw.pathExtension)
+        try Data(contentsOf: raw).write(to: staged)
+        let source = try sandbox.card("CARD", [SimulatedCard.Shot(name: name, captured: cameraTime(), raw: staged)])
         let original = source.photosFolder.appending(path: "100CANON/" + name)
         #expect(mayShareBlocks(original) == true, "the card's raw is a clone of the CC0 raw")
         let session = sandbox.session([source], previews: false)

@@ -354,6 +354,7 @@ struct MixedXMPAuditTests {
                 ("PostCropVignetteStyle", "2"),
                 ("UnsupportedField", "1"),
             ]),
+            "actual.xmp": PresetXMP.preset([("RawFileName", "race.arw"), ("Exposure2012", "+1")]),
             "camera.xmp": PresetXMP.preset([
                 ("PresetType", "Normal"),
                 ("RawFileName", "race.arw"),
@@ -367,7 +368,14 @@ struct MixedXMPAuditTests {
             try bytes.write(to: root.appending(path: name))
         }
         let rows = try RecipeLibrary.auditXMP(in: root)
-        #expect(rows.map(\.kind) == [.unreadable, .photo, .look, .preset])
+        #expect(rows.map(\.kind) == [.photo, .unreadable, .unknown, .look, .preset])
+        #expect(rows.map(\.file) == ["actual.xmp", "broken.xmp", "camera.xmp", "look.xmp", "nested/normal.XMP"])
+        #expect(rows.first(where: { $0.file == "camera.xmp" })?.failure != nil)
+        for key in ["camera.xmp", "look.xmp"] {
+            let packet = try #require(fixtures[key])
+            let settings = try #require(CameraRawSettings(xmp: packet))
+            #expect(!LightroomPhoto.holdsEdit(settings))
+        }
         let preset = try #require(rows.last)
         #expect(preset.mapped.contains("Contrast2012"))
         #expect(preset.approximated.contains("PostCropVignetteStyle"))

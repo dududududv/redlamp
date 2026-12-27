@@ -40,6 +40,21 @@
         "pointCurveBlue": { "$ref": "#/$defs/pointCurve", "description": "Blue's own curve, after pointCurve" }
       }
     },
+    "importedToneFields": {
+      "type": "array",
+      "description": "Only the named tone sliders are applied, including explicit zeros. Omit for whole-group recipes.",
+      "items": { "enum": ["basic.exposure", "basic.contrast", "basic.highlights", "basic.shadows", "basic.whites", "basic.blacks", "basic.dynamicRange"] }
+    },
+    "presetProfile": {
+      "type": "object",
+      "required": ["name", "isLook", "amount"],
+      "properties": {
+        "name": { "type": "string" },
+        "isLook": { "type": "boolean" },
+        "camera": { "type": "string" },
+        "amount": { "type": "number", "minimum": 0, "maximum": 200 }
+      }
+    },
     "baseLook": { "$ref": "#/$defs/baseLookReference" },
     "embeddedBaseLooks": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/baseLookPackage" } },
     "source": {

@@ -217,6 +217,7 @@
         "detail.sharpen.radius": { "type": "number", "minimum": 0.5, "maximum": 3, "default": 1, "description": "Sharpening: Radius, in pixels." },
         "detail.sharpen.detail": { "type": "number", "minimum": 0, "maximum": 100, "default": 25, "description": "Sharpening: Detail." },
         "detail.sharpen.masking": { "type": "number", "minimum": 0, "maximum": 100, "default": 0, "description": "Sharpening: Masking." },
+        "detail.noise.pmrid.v1": { "type": "number", "minimum": 0, "maximum": 100, "default": 0, "description": "Local RAW denoising strength with the first PMRID model." },
         "detail.noise.luminance": { "type": "number", "minimum": 0, "maximum": 100, "default": 0, "description": "Noise reduction: Luminance." },
         "detail.noise.luminanceDetail": { "type": "number", "minimum": 0, "maximum": 100, "default": 50, "description": "Noise reduction: Luminance Detail." },
         "detail.noise.luminanceContrast": { "type": "number", "minimum": 0, "maximum": 100, "default": 0, "description": "Noise reduction: Luminance Contrast." },
@@ -1124,7 +1125,7 @@
             "snapshot", "paste", "crop", "rotate", "flip", "straighten", "upright", "mask", "retouch", "edit"
           ]
         },
-        { "pattern": "^adjustment:[A-Za-z]+(\\.[A-Za-z]+)+$" },
+        { "pattern": "^adjustment:[A-Za-z]+(\\.[A-Za-z][A-Za-z0-9]*)+$" },
         {
           "pattern": "^mask:(subject|sky|background|objects|people|landscape|brush|linear|radial|colorRange|luminanceRange|depthRange|existingMask)$"
         }
