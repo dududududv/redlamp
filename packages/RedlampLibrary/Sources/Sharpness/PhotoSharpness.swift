@@ -7,7 +7,7 @@ import RedlampDocument
 /// derived from the photo alone, never written to a sidecar, and an index rebuilt measures it again.
 public struct PhotoSharpness: Sendable, Hashable {
     /// The measure's version: a result another version measured is measured again.
-    public static let version = 1
+    public static let version = 2
 
     /// Where the frame was measured.
     public enum Focus: Int, Sendable, Hashable {
@@ -54,7 +54,8 @@ public enum SharpnessReader {
         if let points, let preview = await LargestPreview.open(url, scheduler: scheduler),
            let rect = SharpnessMeasure.region(around: points.areas, width: preview.width, height: preview.height) {
             return try await scheduler.run(.background) {
-                preview.region(rect).map { PhotoSharpness(focus: .afPoint, score: SharpnessMeasure.score($0)) }
+                SharpnessMeasure.focusScore(preview.image, rect: rect)
+                    .map { PhotoSharpness(focus: .afPoint, score: $0) }
                     ?? .unmeasured
             }
         }

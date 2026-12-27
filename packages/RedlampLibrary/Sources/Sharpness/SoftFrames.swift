@@ -14,7 +14,7 @@ import Foundation
 ///   reject for the frame that would have been proposed, it's **Changed by You**.
 ///
 /// Frames are compared at their AF points when at least half of a group's measured frames have one, else in the
-/// grid's cell where the group's sharpest frame is sharpest (`SharpnessMeasure.cells`): where the camera says nothing
+/// grid's cell with the best supported detail (`SharpnessMeasure.cells`): where the camera says nothing
 /// of its focus, the part of the frame the burst is sharpest in is where it was most likely aimed. A frame measured
 /// the other way is left out of that group's judgement. A raw and its JPEG are one frame, judged by the raw.
 ///
@@ -185,7 +185,7 @@ public struct SoftFrames: Sendable, Equatable {
     }
 
     /// The scores of `group`'s frames against each other: at the AF point when at least half of those measured have
-    /// one, else in the grid's cell where the group's sharpest frame is sharpest; nil for a frame measured the other
+    /// one, else in the grid's cell with the best supported detail; nil for a frame measured the other
     /// way, or not at all.
     static func scores(of group: [Int], in frames: [Frame]) -> [Float?] {
         var focused = 0
@@ -204,10 +204,33 @@ public struct SoftFrames: Sendable, Equatable {
                 frames[place].sharpness.flatMap { $0.focus == .afPoint ? $0.score : nil }
             }
         }
-        var best: (cell: Int, score: Float)?
+        // Require support in another frame: a fence or spectator flashing
+        // past a single corner should not decide the whole run. Break a
+        // close contest in favour of the inner cells, without ruling out
+        // a consistently detailed subject near the edge.
+        var peaks = Array(
+            repeating: (first: Float.zero, second: Float.zero),
+            count: SharpnessMeasure.columns * SharpnessMeasure.rows,
+        )
+        var used = 0
         for place in group {
             guard let sharpness = frames[place].sharpness, sharpness.focus == .grid else { continue }
-            for (cell, score) in sharpness.cells.enumerated() where score > best?.score ?? -1 {
+            used = max(used, min(peaks.count, sharpness.cells.count))
+            for (cell, score) in sharpness.cells.prefix(peaks.count).enumerated() {
+                if score >= peaks[cell].first {
+                    peaks[cell] = (score, peaks[cell].first)
+                } else if score > peaks[cell].second {
+                    peaks[cell].second = score
+                }
+            }
+        }
+        var best: (cell: Int, score: Float)?
+        for cell in 0 ..< used {
+            let peak = peaks[cell]
+            let x = cell % SharpnessMeasure.columns, y = cell / SharpnessMeasure.columns
+            let outer = x == 0 || x == SharpnessMeasure.columns - 1 || y == 0 || y == SharpnessMeasure.rows - 1
+            let score = (gridded > 1 ? min(peak.first, 2 * peak.second) : peak.first) * (outer ? 0.8 : 1)
+            if score > best?.score ?? -1 {
                 best = (cell, score)
             }
         }

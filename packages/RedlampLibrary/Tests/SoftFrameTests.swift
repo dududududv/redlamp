@@ -80,7 +80,20 @@ struct SoftFrameTests {
         #expect(found.isEmpty, "a burst with one frame measured, and moments of two for the best two")
     }
 
-    @Test func `without an AF point, frames are compared in the cell where the burst's sharpest frame is sharpest`() {
+    @Test func `a sharp foreground rail in a single frame cannot win a tracking burst`() {
+        func frame(_ id: Int64, _ subject: Float, _ rail: Float) -> Frame {
+            var cells = [Float](repeating: 1, count: 24)
+            cells[9] = subject
+            cells[23] = rail
+            return Frame(photos: [id], sharpness: PhotoSharpness(focus: .grid, cells: cells))
+        }
+        let frames = [frame(1, 7, 40), frame(2, 10, 1), frame(3, 9, 2)]
+        let found = SoftFrames.judge(frames, bursts: [[0, 1, 2]], moments: [], mode: .runsOnly)
+        #expect(found.photos(.proposed) == [2])
+        #expect(found.photos(.soft) == [1])
+    }
+
+    @Test func `without an AF point, frames are compared in a shared cell with sustained detail`() {
         func gridded(_ id: Int64, _ cells: [Float]) -> Frame {
             Frame(photos: [id], sharpness: PhotoSharpness(focus: .grid, cells: cells))
         }

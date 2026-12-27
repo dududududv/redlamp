@@ -39,6 +39,58 @@ enum SharpnessMeasure {
     /// rather than as sharp as its noise.
     static let varianceFloor: Float = 4
 
+    /// A tracking point moves across very different surfaces. Compare small
+    /// patches at a common preview scale so an expanse of defocused asphalt
+    /// or a single edge between two paint colours doesn't set the contrast
+    /// for the whole subject. Leave the native AF area used by other tools alone.
+    static func focusScore(_ image: CGImage, rect: CGRect) -> Float? {
+        let side = min(
+            CGFloat(min(image.width, image.height)),
+            max(rect.width, CGFloat(max(image.width, image.height)) * 0.12),
+        )
+        let crop = CGRect(
+            x: min(max(0, rect.midX - side / 2), CGFloat(image.width) - side),
+            y: min(max(0, rect.midY - side / 2), CGFloat(image.height) - side),
+            width: side,
+            height: side,
+        )
+        // Preserve the scale of a large recorded AF area. Normalise against
+        // the entire frame, not the crop, so a wide AF box does not hide blur.
+        let edge = Int((side * min(1, 1600 / CGFloat(max(image.width, image.height)))).rounded())
+        guard let region = image.cropping(to: crop),
+              let plane = GreyPlane(region, width: edge, height: edge)
+        else { return nil }
+        let tile = 47
+        let width = plane.width
+        let pixels = plane.pixels
+        var scores = [Float]()
+        for y in stride(from: 2, through: plane.height - tile - 1, by: tile) {
+            for x in stride(from: 2, through: width - tile - 1, by: tile) {
+                var sum: Float = 0, squares: Float = 0, energy: Float = 0
+                for row in y ..< (y + tile) {
+                    let start = row * width + x
+                    for i in start ..< (start + tile) {
+                        let v = pixels[i]
+                        let dx = pixels[i + 1] - pixels[i - 1], dy = pixels[i + width] - pixels[i - width]
+                        sum += v
+                        squares += v * v
+                        energy += dx * dx + dy * dy
+                    }
+                }
+                // Ten grey levels of regularisation suppress flat or noisy patches.
+                let count = Float(tile * tile)
+                scores.append(energy / (max(0, squares - sum * sum / count) + 100 * count))
+            }
+        }
+        guard !scores.isEmpty else { return score(plane) }
+        let best = scores.sorted(by: >).prefix(3)
+        // Local texture survives motion across the frame, but one remaining
+        // sharp contour can hide mild defocus. Give the whole AF patch
+        // a quarter of the weight on a log scale.
+        let local = best.reduce(0, +) / Float(best.count)
+        return (local * local * local * score(plane)).squareRoot().squareRoot()
+    }
+
     /// The score of all of `plane`.
     static func score(_ plane: GreyPlane) -> Float {
         guard plane.width >= 3, plane.height >= 3, let energy = gradientEnergy(plane) else { return 0 }

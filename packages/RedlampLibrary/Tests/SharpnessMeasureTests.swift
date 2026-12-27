@@ -55,6 +55,40 @@ struct SharpnessMeasureTests {
         }
     }
 
+    @Test func `panning background blur outside the tracking region does not change the subject score`() throws {
+        let area = SoftFrameSamples.subject
+        let w = SoftFrameSamples.width, h = SoftFrameSamples.height
+        let rect = try #require(SharpnessMeasure.region(
+            around: [.point(CGPoint(x: area.midX, y: area.midY))],
+            width: w,
+            height: h,
+        ))
+        let sharp = try #require(SoftFrameSamples.image(.sharp(shift: 0), seed: 8))
+        let blurred = try #require(SoftFrameSamples.image(.motion(length: 9), seed: 8))
+        let context = try #require(CGContext(
+            data: nil,
+            width: w,
+            height: h,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue,
+        ))
+        let bounds = CGRect(x: 0, y: 0, width: w, height: h)
+        func score(_ subject: CGImage, over background: CGImage) throws -> Float {
+            context.draw(background, in: bounds)
+            context.saveGState()
+            context.clip(to: CGRect(x: rect.midX - 130, y: CGFloat(h) - rect.midY - 130, width: 260, height: 260))
+            context.draw(subject, in: bounds)
+            context.restoreGState()
+            let image = try #require(context.makeImage())
+            return try #require(SharpnessMeasure.focusScore(image, rect: rect))
+        }
+        let still = try score(sharp, over: sharp)
+        #expect(try score(sharp, over: blurred) == still)
+        #expect(try score(blurred, over: sharp) < still * SoftFrames.softBelow)
+    }
+
     @Test func `a region flat but for noise scores low, and a region's contrast doesn't count`() throws {
         let flat = GreyPlane(width: 64, height: 64, pixels: (0 ..< 4096).map { Float(128 + $0 % 3) })
         let image = try #require(SoftFrameSamples.image(.sharp(shift: 0), seed: 3))
