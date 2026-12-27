@@ -263,14 +263,26 @@
             let references = try files.map { try reference(scratch.photo($0.lastPathComponent)) }
             try scratch.index(app)
             try app.wait("101 indexed photos", timeout: 60) { $0.items.count == 101 }
-            let order = try app.main { $0.items.map(\.url.lastPathComponent) }
-            try app.expect(Set(order) == Set(files.map(\.lastPathComponent)), "Grid lost or grouped photos")
-            try selectAlone(app, order[0])
+            let first = try app.main { $0.items.prefix(3).map(\.url.lastPathComponent) }
+            try selectAlone(app, first[0])
             try shot(app, "grid")
             try inspectViews(
                 app,
-                Array(order.prefix(3)),
+                first,
                 rawCount: files.filter { $0.pathExtension.lowercased() == "arw" }.count,
+            )
+            // A burst can bring nonadjacent filenames together. The arrow keys follow visible cells.
+            if try app.main({ ($0.gridStacks.list?.stacksShown.closed ?? 0) > 0 }) {
+                try app.choose(.openAllStacks)
+                try app.wait("all burst frames visible") { $0.gridStacks.list?.count == files.count }
+            }
+            let order = try app.main { model in
+                guard let list = model.gridStacks.list else { return model.items.map(\.url.lastPathComponent) }
+                return list.compactMap { model.library.url(ofPhoto: $0)?.lastPathComponent }
+            }
+            try app.expect(
+                order.count == files.count && Set(order) == Set(files.map(\.lastPathComponent)),
+                "Grid lost photos",
             )
             try selectAlone(app, order[0])
             try app.press(.loupeView)

@@ -137,13 +137,17 @@ struct FileInspectionTests {
         #expect(service.focusThumbnails(of: files, concurrently: false).map { $0 == nil } == [true, true, false])
     }
 
-    /// 1,001 hard links, beside the samples so they can be made, to the three smallest in turn.
+    /// Link local copies of the three smallest samples. The fixture tree may be read-only or on another volume.
     @Test(.enabled(if: DecodeRegressionTests.fixtures.count >= 3))
     func `a folder over the cap is read in calls of at most 1,000, and reads as in the app`() throws {
-        let samples = DecodeRegressionTests.fixtures.sorted { size($0) < size($1) }.prefix(3)
-        let folder = DecodeRegressionTests.root.appending(path: "build/file-inspection-\(UUID().uuidString)")
+        let folder = FileManager.default.temporaryDirectory.appending(path: "file-inspection-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
+        let samples = try DecodeRegressionTests.fixtures.sorted { size($0) < size($1) }.prefix(3).map { source in
+            let copy = folder.appending(path: UUID().uuidString).appendingPathExtension(source.pathExtension)
+            try Data(contentsOf: source).write(to: copy)
+            return copy
+        }
         let files = try (0 ..< 1001).map { index in
             let sample = samples[samples.startIndex + index % samples.count]
             let link = folder.appending(path: String(format: "IMG_%04d.", index) + sample.pathExtension)
