@@ -522,6 +522,40 @@ struct AdobeProfileLookTests {
         #expect(HueSatMapTests.worst(half, plain.map { $0 * 0.75 }) < 0.003)
         let raw = try session(Self.patches)
         #expect(!engine.resolveBaseLook(reference, session: raw).isAvailable)
+
+        let dcp = Synthetic.dcp(
+            name: "Adobe Standard",
+            camera: "Canon EOS R5",
+            colorMatrices: [Self.colorMatrix],
+            illuminants: [21],
+            forwardMatrices: [Self.forward],
+        )
+        let look = Synthetic.xmpLook(
+            name: "Sync",
+            baseProfile: nil,
+            group: "Print",
+            supportsAmount: true,
+            lookTable: .uniform(shift: SIMD3(0, 1, 1)),
+            settings: ["Contrast2012": "18", "SupportsOutputReferred": "True"],
+        )
+        let (sync, folder) = try self.engine(with: ["CameraProfiles/Standard.dcp": dcp, "Settings/Sync.xmp": look])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let parsed = try AdobeLook(xmp: look)
+        let prefix = BaseLookReference.adobeIDPrefix
+        let base = try #require(DCPProfile(data: dcp)).identity
+        let camera = BaseLookReference(id: prefix + base + "/" + parsed.identity, version: 2, name: "Sync")
+        let jpg = BaseLookReference(id: prefix + "bitmap/" + parsed.identity, version: 2, name: "Sync")
+        var samples = Set<[SIMD3<Float>]>()
+        for amount: Double in [0, 50, 100, 150, 200] {
+            let start = try render(raw, look: camera.withAmount(amount), engine: sync)
+            samples.insert(start)
+            #expect(sync.resolveBaseLook(camera.withAmount(amount), session: bitmap).calibration == nil)
+            let transferred = try render(bitmap, look: camera.withAmount(amount), engine: sync)
+            #expect(try render(bitmap, look: jpg.withAmount(amount), engine: sync) == transferred)
+            #expect(sync.resolveBaseLook(jpg.withAmount(amount), session: raw).calibration != nil)
+            #expect(try render(raw, look: jpg.withAmount(amount), engine: sync) == start)
+        }
+        #expect(samples.count == 5)
     }
 
     @Test func `a look chosen over another camera's profile renders over this camera's`() throws {
@@ -653,7 +687,9 @@ struct AdobeProfileLookTests {
         #expect(looks.looks(make: "Canon", model: "EOS R5", refresh: false).found.count == entries.count + 1)
 
         // A profile taken off the Mac is gone at the next listing, with the looks over it.
-        try FileManager.default.removeItem(at: root.appending(path: "Shared/CameraProfiles/Adobe Standard"))
+        let source = root.appending(path: "Shared/CameraProfiles/Adobe Standard")
+        let parked = root.appending(path: "parked")
+        try FileManager.default.moveItem(at: source, to: parked)
         let after = looks.looks(make: "Canon", model: "EOS R5", refresh: true)
         #expect(after.found.map(\.descriptor.reference.name) == ["Camera Faithful"])
         #expect(Set(after.gone.map(\.name)) == ["Adobe Color", "Adobe Monochrome", "Adobe Standard", "B&W 01", "Grain"])
@@ -661,6 +697,10 @@ struct AdobeProfileLookTests {
         entries.forEach { registry.register($0.look) }
         registry.unregister(after.gone)
         #expect(!registry.canRender(color.look.reference) && registry.canRender(after.found[0].look.reference))
+        try FileManager.default.moveItem(at: parked, to: source)
+        let restored = looks.looks(make: "Canon", model: "EOS R5", refresh: true)
+        restored.found.forEach { registry.register($0.look) }
+        #expect(registry.canRender(color.look.reference) && registry.canRender(monochrome.look.reference))
     }
 
     @Test func `a camera's looks are listed without opening a photo, as its photos render them`() async throws {
