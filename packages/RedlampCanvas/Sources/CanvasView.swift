@@ -27,6 +27,14 @@ public final class FrameFeed {
         }
     }
 
+    /// Called only once Develop has been hidden for an extended Library visit.
+    public func releaseHiddenDrawables() {
+        guard current == nil else { return }
+        for view in views.allObjects {
+            view.releaseHiddenDrawables()
+        }
+    }
+
     /// The next frame shown (for diagnostics that time frame arrival).
     public func nextFrame() async -> RenderedFrame {
         await withCheckedContinuation { waiters.append($0) }

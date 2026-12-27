@@ -1919,6 +1919,7 @@ public final class EditorModel {
                 clearCanvas()
                 engine.leaveDevelop(keepingActivePhoto: false)
             }
+            frames.releaseHiddenDrawables()
             thumbnailLoader.trim(to: 16 << 20)
             if libraryView == .grid {
                 previews.dropUnused()

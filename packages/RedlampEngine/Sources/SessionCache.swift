@@ -5,7 +5,11 @@ import Synchronization
 /// One admission queue across Develop, export and Library. Reservations cover decode and
 /// upload only. In particular a worker must never hold a permit while waiting for Develop.
 actor SessionBudget {
-    static let shared = SessionBudget()
+    // Keep the next 33 MP sensor image usable during sequential navigation.
+    // On smaller machines retain the tighter queue and single-photo budget.
+    static let roomy = ProcessInfo.processInfo.physicalMemory >= 32 << 30
+    static let interactiveBytes = (roomy ? 1024 : 768) << 20
+    static let shared = SessionBudget(capacity: (roomy ? 3 : 2) << 30)
 
     private struct Request {
         let cache: SessionCache
@@ -68,7 +72,7 @@ actor SessionBudget {
         // Evict speculative sessions from older engines first. An active image may
         // exceed the cache target by itself and must stay available for the next frame.
         let live = owners.compactMap(\.cache)
-        var excess = live.reduce(0) { $0 + $1.bytesCached } - (896 << 20)
+        var excess = live.reduce(0) { $0 + $1.bytesCached } - (Self.interactiveBytes + (128 << 20))
         for owner in live where excess > 0 {
             excess -= owner.trimSpeculation()
         }

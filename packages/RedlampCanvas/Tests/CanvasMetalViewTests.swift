@@ -1,5 +1,6 @@
 import AppKit
 import IOSurface
+import Metal
 import RedlampEngineAPI
 import Testing
 @testable import RedlampCanvas
@@ -59,6 +60,23 @@ struct CanvasMetalViewTests {
         #expect(view.textures.count <= 8)
         view.display(nil)
         #expect(view.textures.isEmpty)
+    }
+
+    @Test func `a hidden canvas gives back its drawables and resumes at the new backing size`() throws {
+        let (view, controller) = fittedView()
+        let layer = try #require(view.layer as? CAMetalLayer)
+        let photo = try frame(ring(600, 400)[0])
+        view.display(photo)
+        let original = layer.drawableSize
+        view.releaseHiddenDrawables()
+        #expect(layer.drawableSize == original)
+        view.display(nil)
+        view.releaseHiddenDrawables()
+        view.setFrameSize(CGSize(width: 800, height: 600))
+        #expect(layer.drawableSize == CGSize(width: 1, height: 1))
+        #expect(controller.viewSize == view.bounds.size)
+        view.display(photo)
+        #expect(layer.drawableSize == CGSize(width: 800 * layer.contentsScale, height: 600 * layer.contentsScale))
     }
 
     /// A 6000×4000 photo at Fit in a 1000×800 pt view.

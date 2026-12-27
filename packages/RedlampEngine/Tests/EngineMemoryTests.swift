@@ -703,6 +703,19 @@ struct EngineMemoryTests {
         #expect(variant == nil, "the variant outlived its photo")
     }
 
+    @Test(.enabled(if: EngineSmokeTests.canRender && closed != nil))
+    func `an idle surface ring can be released and rendered again without reopening`() async throws {
+        let engine = try RedlampEngine()
+        let url = try #require(Self.closed)
+        _ = try await engine.open(url)
+        try await Self.frame(engine, EditRecipe())
+        engine.renderQueue.sync { engine.releaseSurfaceRings() }
+        #expect(engine.renderQueue.sync { engine.surfaces.textures.isEmpty })
+        #expect(engine.currentSession()?.info.url == url)
+        try await Self.frame(engine, EditRecipe(), generation: 2)
+        #expect(engine.renderQueue.sync { !engine.surfaces.textures.isEmpty })
+    }
+
     /// The editor window closed after a retouched, masked photo and the next one, which is
     /// prefetched with it: the engine keeps no photo, and no texture for one.
     @Test(.enabled(if: EngineSmokeTests.canRender && closed != nil && next != nil))

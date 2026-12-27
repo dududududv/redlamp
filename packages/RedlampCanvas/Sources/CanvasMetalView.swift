@@ -76,6 +76,7 @@ public final class CanvasMetalView: NSView {
     }()
 
     private let metalLayer: CAMetalLayer
+    private var drawablesReleased = false
     private let device: (any MTLDevice)?
     private let renderer: CanvasRenderer?
     private var texture: (any MTLTexture)?
@@ -151,6 +152,15 @@ public final class CanvasMetalView: NSView {
         true
     }
 
+    /// Only a hidden, empty canvas can surrender the display link's full-size drawables.
+    /// Keep the controller's geometry intact for the next actual render.
+    func releaseHiddenDrawables() {
+        guard texture == nil, !drawablesReleased else { return }
+        drawablesReleased = true
+        metalLayer.drawableSize = CGSize(width: 1, height: 1)
+        setNeedsRedraw()
+    }
+
     func display(_ frame: RenderedFrame?) {
         defer { setNeedsRedraw() }
         guard let frame else {
@@ -161,6 +171,10 @@ public final class CanvasMetalView: NSView {
             textures.removeAll()
             shownSurfaces = []
             return
+        }
+        if drawablesReleased {
+            drawablesReleased = false
+            updateDrawableSize()
         }
         let surfaces = [frame.surface, frame.overview, frame.comparison, frame.comparisonOverview]
         let shown = Set(surfaces.compactMap { $0.map(IOSurfaceGetID) })
@@ -272,10 +286,17 @@ public final class CanvasMetalView: NSView {
         updateCoveredEventMonitor()
     }
 
+    private func updateDrawableSize() {
+        let scale = metalLayer.contentsScale
+        metalLayer.drawableSize = drawablesReleased
+            ? CGSize(width: 1, height: 1)
+            : CGSize(width: bounds.width * scale, height: bounds.height * scale)
+    }
+
     private func syncGeometry() {
         let scale = window?.backingScaleFactor ?? 2
         metalLayer.contentsScale = scale
-        metalLayer.drawableSize = CGSize(width: bounds.width * scale, height: bounds.height * scale)
+        updateDrawableSize()
         controller.updateView(size: bounds.size, backingScale: scale)
         setNeedsRedraw()
     }

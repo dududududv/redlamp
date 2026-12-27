@@ -201,7 +201,7 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
         let signposter = signposts
         self.worker = worker
         sessions = SessionCache(
-            budget: worker ? 0 : min(Int(device.recommendedMaxWorkingSetSize) / 4, 768 << 20),
+            budget: worker ? 0 : min(Int(device.recommendedMaxWorkingSetSize) / 4, SessionBudget.interactiveBytes),
             pool: .shared, worker: worker,
             build: { url, needed in
                 let state = signposter.beginInterval("Open", "\(url.lastPathComponent)")
@@ -352,11 +352,7 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
             return
         }
         discardPhotos()
-        renderQueue.async { [self] in
-            for pool in [surfaces, overviews, comparisons, comparisonOverviews] {
-                pool.removeAll()
-            }
-        }
+        renderQueue.async { [self] in releaseSurfaceRings() }
     }
 
     private func discardPhotos() {
@@ -379,9 +375,7 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
         await releaseGenerativeFill()
         await withCheckedContinuation { (released: CheckedContinuation<Void, Never>) in
             renderQueue.async { [self] in
-                for pool in [surfaces, overviews, comparisons, comparisonOverviews] {
-                    pool.removeAll()
-                }
+                releaseSurfaceRings()
                 released.resume()
             }
         }
@@ -411,6 +405,22 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
         }
     }
 
+    /// Only touched on renderQueue. The frame feed owns the displayed IOSurfaces;
+    /// the reusable ring entries are unnecessary after interaction stops.
+    private lazy var surfaceIdleTimer: DispatchSourceTimer = {
+        let timer = DispatchSource.makeTimerSource(queue: renderQueue)
+        timer.setEventHandler { [weak self] in self?.releaseSurfaceRings() }
+        timer.activate()
+        return timer
+    }()
+
+    func releaseSurfaceRings() {
+        dispatchPrecondition(condition: .onQueue(renderQueue))
+        for pool in [surfaces, overviews, comparisons, comparisonOverviews] {
+            pool.removeAll()
+        }
+    }
+
     private func drainRenders() {
         while true {
             serveInteractive()
@@ -420,6 +430,7 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
                 return true
             }
             if done {
+                surfaceIdleTimer.schedule(deadline: .now() + 8)
                 return
             }
         }
