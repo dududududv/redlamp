@@ -320,6 +320,68 @@ struct GrayMaskTests {
         #expect(!covers(region, 0.5, 0.85), "the land")
     }
 
+    @Test func `sky beside a brighter neutral facade follows blue not brightness`() throws {
+        let image = try scene(width: 512, height: 320) { x, y in
+            if y >= 240 {
+                return (20, 20, 20)
+            }
+            return x < 300 ? (170, 173, 182) : (4, 52, 110)
+        }
+        let region = try SkyEstimator.region(image, seesSky: { _ in true })
+        #expect(covers(region, 0.8, 0.4))
+        #expect(!covers(region, 0.2, 0.4))
+        #expect(!covers(region, 0.8, 0.9))
+    }
+
+    @Test func `white clouds remain in a bright blue sky`() throws {
+        let image = try scene(width: 512, height: 320) { x, y in
+            if y >= 220 {
+                return (40, 35, 25)
+            }
+            return x < 140 ? (240, 241, 244) : (121, 188, 253)
+        }
+        let region = try SkyEstimator.region(image, seesSky: { _ in true })
+        #expect(covers(region, 0.1, 0.2))
+        #expect(covers(region, 0.7, 0.2))
+        #expect(!covers(region, 0.5, 0.9))
+    }
+
+    @Test func `bright gaps in a textured canopy survive a weak sky label`() throws {
+        let image = try scene(width: 512, height: 320) { x, y in
+            if y > 160 {
+                return (45, 50, 36)
+            }
+            return x % 6 == 0 ? (110, 105, 100) : (250, 251, 255)
+        }
+        let region = try SkyEstimator.region(image, seesSky: { _ in false })
+        #expect(covers(region, 0.5, 0.35))
+        #expect(!covers(region, 0.75, 0.35))
+        #expect(!covers(region, 0.5, 0.8))
+    }
+
+    @Test func `a dark textured foreground alone still has no sky`() throws {
+        let image = try scene(width: 512, height: 320) { x, _ in
+            x % 6 == 0 ? (8, 9, 10) : (64, 53, 49)
+        }
+        #expect(throws: MaskComputationError.nothingFound(.sky)) {
+            try SkyEstimator.region(image, seesSky: { _ in false })
+        }
+    }
+
+    @Test func `subject veil settles symmetrically only with local agreement`() {
+        let plate = [Float](repeating: 0.91, count: 81)
+        let prior = [Float](repeating: 1, count: 81)
+        let i = 40
+        #expect(ClosedFormMatte.settled(plate, prior: prior, width: 9)[i] == 1)
+        #expect(ClosedFormMatte.settled(plate.map { 1 - $0 }, prior: prior.map { 1 - $0 }, width: 9)[i] == 0)
+        #expect(ClosedFormMatte.settled(plate, prior: prior.map { _ in 0.5 }, width: 9)[i] == plate[i])
+        for offset in [0, 1, -9, 3, 27] {
+            var strand = plate
+            strand[i + offset] = 0.4
+            #expect(ClosedFormMatte.settled(strand, prior: prior, width: 9)[i] == strand[i])
+        }
+    }
+
     /// Whether `region` holds the point (x, y), as fractions of its width and height.
     private func covers(_ region: (sky: [Bool], width: Int, height: Int), _ x: Double, _ y: Double) -> Bool {
         region.sky[Int(y * Double(region.height)) * region.width + Int(x * Double(region.width))]

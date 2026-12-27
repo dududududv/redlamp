@@ -82,7 +82,7 @@ extension RedlampEngine {
         }
         guard let bitmap = sky.bitmap() else { return nil }
         return AIMask(
-            kind: .sky, provider: provider, revision: 3, analysisHash: analysis.hash, center: sky.centroid,
+            kind: .sky, provider: provider, revision: 4, analysisHash: analysis.hash, center: sky.centroid,
             bitmap: bitmap,
         )
     }
@@ -528,9 +528,9 @@ extension RedlampEngine {
     static func closedForm(_ mask: ProvidedMask, image: CGImage) -> GrayMask {
         switch mask.kind {
         case .subject:
-            ClosedFormMatte.refine(mask.mask, image: image, inner: ClosedFormMatte.subjectInner)
+            ClosedFormMatte.subject(mask.mask, image: image)
         case .background:
-            ClosedFormMatte.refine(mask.mask.inverted, image: image, inner: ClosedFormMatte.subjectInner).inverted
+            ClosedFormMatte.subject(mask.mask.inverted, image: image).inverted
         default:
             ClosedFormMatte.refine(mask.mask, image: image)
         }

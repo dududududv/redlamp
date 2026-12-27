@@ -23,7 +23,7 @@ public enum SkyEstimator {
             within: PixelSize(width: VisionMaskProvider.partsLongEdge, height: VisionMaskProvider.partsLongEdge),
         ))
         return ProvidedMask(
-            kind: .sky, provider: "redlamp.skyEstimate", revision: 1,
+            kind: .sky, provider: "redlamp.skyEstimate", revision: 2,
             mask: GuidedFilter.refine(stored, guide: image, radius: 8, epsilon: 2e-3),
         )
     }
@@ -132,16 +132,18 @@ public enum SkyEstimator {
         // The sky's own brightness: the brightest smooth band along the top.
         let topRows = max(1, height / 12)
         let top = (0 ..< topRows * width).filter { texture[$0] < 0.04 }
-        guard !top.isEmpty else { throw MaskComputationError.nothingFound(.sky) }
-        let reference = top.map { luma[$0] }.sorted()[top.count / 2]
+        // A dense canopy can leave no smooth sample at all. Only the
+        // textured-gap test below can supply evidence in that case.
+        let reference = top.isEmpty ? 1 : top.map { luma[$0] }.sorted()[top.count / 2]
 
         func grow(
             floor: (sky: Float, rim: Float), skyColored: (SIMD3<Float>) -> Bool, rimColored: (SIMD3<Float>) -> Bool,
+            textureLimit: Float = 0.05,
         ) -> [Bool] {
             var candidate = [Bool](repeating: false, count: width * height)
             for index in candidate.indices {
                 let rgb = pixels.rgb(index % width, index / width)
-                let smooth = texture[index] < 0.05
+                let smooth = texture[index] < textureLimit
                 let bright = luma[index] > floor.sky
                 candidate[index] = smooth && bright && skyColored(rgb)
             }
@@ -181,15 +183,63 @@ public enum SkyEstimator {
             return sky
         }
 
+        // A deep blue sky may be much darker than the roofs beside it. Use
+        // colour from a broad, smooth blue part of the top, not the wall's
+        // luminance. Require a sky label for the low-light case, as at dusk.
+        let blue = top.filter { index in
+            let c = pixels.rgb(index % width, index / width)
+            return c.z - c.x > 0.095 && c.y > c.x && c.z > c.y
+        }
+        if blue.count * 5 >= topRows * width {
+            let light = blue.map { luma[$0] }.sorted()[blue.count / 2]
+            let chroma = blue.map { index -> Float in
+                let c = pixels.rgb(index % width, index / width)
+                return c.z - c.x
+            }.sorted()[blue.count / 2]
+            func compatible(_ c: SIMD3<Float>) -> Bool {
+                let tint = c.z - c.x
+                return c.y >= c.x && c.z >= c.y && tint > chroma * 0.55 && tint < chroma * 1.75
+            }
+            let clear = grow(floor: (light * 0.86, light * 0.86), skyColored: compatible, rimColored: compatible)
+            let fraction = Float(clear.count(where: \.self)) / Float(clear.count)
+            // Keep the regular daylight estimate for bright, mixed
+            // skies. A blue-only test would cut white clouds out of them.
+            if light < 0.58, fraction > 0.02, (light > 0.25 && fraction > 0.15) || seesSky(image) {
+                return (clear, width, height)
+            }
+        }
+
+        // A uniformly bright, neutral overcast sky can meet hazy blue hills.
+        // Reject the darker ridge instead of growing right through it.
+        let pale = top.count(where: { luma[$0] > 0.78 }) * 4 > topRows * width * 3
         let sky = grow(
-            floor: (max(0.25, reference * 0.55), max(0.25, reference * 0.6)),
+            floor: (max(0.25, reference * (pale ? 0.82 : 0.55)), max(0.25, reference * (pale ? 0.82 : 0.6))),
             skyColored: { $0.z >= $0.x * 0.92 }, rimColored: { $0.z >= $0.x * 0.95 },
         )
         let fraction = Double(sky.count(where: \.self)) / Double(sky.count)
-        if fraction > 0.02 {
-            guard seesSky(image) || fraction > 0.15 else { throw MaskComputationError.nothingFound(.sky) }
+        if !top.isEmpty, fraction > 0.02, fraction > 0.15 || seesSky(image) {
             return (sky, width, height)
         }
+
+        // A backlit, leafless canopy breaks up the sky into small windows.
+        // Require both a wide expanse of almost white gaps and fine texture.
+        // Grow only through bright, cool pixels, leaving individual twigs for
+        // the full-resolution matte rather than treating a whole crown as sky.
+        let gaps = (0 ..< topRows * width).filter { index in
+            let c = pixels.rgb(index % width, index / width)
+            return luma[index] > 0.9 && c.z >= c.x && c.z - c.x < 0.1
+        }
+        if gaps.count * 8 > topRows * width, gaps.count(where: { texture[$0] > 0.035 }) * 6 > gaps.count {
+            let canopy = grow(
+                floor: (0.76, 0.8), skyColored: { $0.z >= $0.x * 0.99 },
+                rimColored: { $0.z >= $0.x * 0.99 }, textureLimit: 0.16,
+            )
+            if canopy.count(where: \.self) > canopy.count / 40 {
+                return (canopy, width, height)
+            }
+        }
+
+        guard !top.isEmpty else { throw MaskComputationError.nothingFound(.sky) }
 
         // Dusk, a deep sunset or a low sun can leave the whole sky darker or warmer than that. Then
         // sky is brighter than 0.55 of the band along the top, though never near black, and as blue

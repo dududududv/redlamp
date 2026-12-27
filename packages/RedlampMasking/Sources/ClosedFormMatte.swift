@@ -36,6 +36,13 @@ public enum ClosedFormMatte {
     static let refineIterations = 100
     static let finalIterations = 40
 
+    /// Vision subject and its inverse share a wider inner band and endpoint cleanup.
+    public static func subject(_ coarse: GrayMask, image: CGImage) -> GrayMask {
+        refine(coarse, image: image, settleSubject: true) { mask, size in
+            Self.trimap(mask, width: size.width, height: size.height, inner: subjectInner)
+        }
+    }
+
     /// `coarse` is any size; `image` is the photo at the size to solve at; `inner` is how far
     /// inside the coarse edge to doubt it, as a fraction of the long side.
     public static func refine(_ coarse: GrayMask, image: CGImage, inner: Float = inner) -> GrayMask {
@@ -103,6 +110,7 @@ public enum ClosedFormMatte {
     /// Coarse to fine, each size's trimap from `trimap(coarse at that size, the size)`.
     static func refine(
         _ coarse: GrayMask, image: CGImage, tolerance: Double = 1e-3, solvesBorder: Bool = false,
+        settleSubject: Bool = false,
         trimap makeTrimap: ([Float], PixelSize) -> [Float],
     ) -> GrayMask {
         let size = PixelSize(width: image.width, height: image.height)
@@ -138,7 +146,37 @@ public enum ClosedFormMatte {
             Self.colours(rgb), trimap: trimap, initial: start, width: size.width, height: size.height,
             iterations: iterations, tolerance: tolerance, solvesBorder: solvesBorder,
         )
-        return GrayMask(width: size.width, height: size.height, coverage: alpha)
+        // On broad opaque surfaces the solver can leave a low-contrast veil
+        // well into a wheel or wall. Only settle near-endpoint estimates where
+        // the original subject and a neighbourhood agree. Leave the transition
+        // and fine strands at the coverage the solver found.
+        guard settleSubject else { return GrayMask(width: size.width, height: size.height, coverage: alpha) }
+        return GrayMask(
+            width: size.width,
+            height: size.height,
+            coverage: settled(alpha, prior: mask, width: size.width),
+        )
+    }
+
+    static func settled(_ alpha: [Float], prior: [Float], width: Int) -> [Float] {
+        var result = alpha
+        let radius = 3
+        guard width > 2 * radius, alpha.count / width > 2 * radius else { return alpha }
+        for i in radius * width ..< alpha.count - radius * width {
+            let a = alpha[i]
+            guard a > 0, a < 1, a < 0.25 || a > 0.75, i % width >= radius, i % width < width - radius else { continue }
+            let foreground = a > 0.5
+            let agreement = foreground ? prior[i] : 1 - prior[i]
+            guard agreement > 0.5 else { continue }
+            let delta = foreground ? 1 - a : a
+            var worst = delta
+            for offset in [-1, 1, -width, width, -radius, radius, -width * radius, width * radius] {
+                worst = max(worst, foreground ? 1 - alpha[i + offset] : alpha[i + offset])
+            }
+            let correction = delta * min(1, max(0, (0.25 - worst) / 0.12)) * min(1, (agreement - 0.5) / 0.35)
+            result[i] = foreground ? a + correction : a - correction
+        }
+        return result
     }
 
     /// 1 for sure subject, 0 for sure background, 0.5 for uncertain: the band around the coarse

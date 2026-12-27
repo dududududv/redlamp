@@ -167,4 +167,80 @@ struct SkyMatteTests {
         #expect(SkyEstimator.arbitrate(mask(rows: 6), mask(rows: 1)) == mask(rows: 6))
         #expect(SkyEstimator.arbitrate(mask(rows: 1), mask(rows: 6)) == mask(rows: 6))
     }
+
+    @Test func `a rail does not cut sky off at the edge of the refinement band`() throws {
+        let width = 512, height = 256
+        let photo = try image(width: width, height: height) { x, y in
+            if y < 120 || ((124 ..< 142).contains(y) && (100 ..< 200).contains(x)) {
+                return Self.sky
+            }
+            return Self.bark
+        }
+        let mask = GrayMask(
+            width: width,
+            height: height,
+            pixels: (0 ..< width * height).map { $0 / width < 120 ? 255 : 0 },
+        )
+        let matte = SkyMatte.refine(mask, image: photo)
+        #expect(matte[150, 121] < 20)
+        #expect(matte[150, 137] > 235)
+        #expect(matte[150, 149] < 20)
+    }
+
+    @Test func `a narrow painted line cannot seed sky through a solid object`() throws {
+        let width = 512, height = 256
+        let photo = try image(width: width, height: height) { x, y in
+            if y < 120 || (y == 124 && (100 ..< 200).contains(x)) {
+                return (105, 120, 137)
+            }
+            return (12, 58, 90)
+        }
+        var mask = GrayMask(
+            width: width,
+            height: height,
+            pixels: (0 ..< width * height).map { $0 / width < 120 ? 255 : 0 },
+        )
+        mask.pixels[124 * width + 150] = 50
+        let matte = SkyMatte.refine(mask, image: photo)
+        #expect(matte[150, 118] > 235)
+        #expect(matte[140, 124] < 20)
+        #expect(matte[150, 124] <= 50)
+    }
+
+    @Test func `a small opening enclosed by foliage can have no sky prior`() throws {
+        let width = 512, height = 256
+        let photo = try image(width: width, height: height) { x, y in
+            let opening = (140 ... 144).contains(y) && (abs(x - 120) < 3 || abs(x - 320) < 3)
+            if y < 120 || opening {
+                return (220, 223, 230)
+            }
+            return x < 256 ? (120, 140, 50) : (80, 80, 80)
+        }
+        let mask = GrayMask(
+            width: width,
+            height: height,
+            pixels: (0 ..< width * height).map { $0 / width < 120 ? 255 : 0 },
+        )
+        let matte = SkyMatte.refine(mask, image: photo)
+        #expect(matte[120, 142] > 235)
+        #expect(matte[124, 142] < 20)
+        #expect(matte[320, 142] < 20)
+    }
+
+    @Test func `hazy ridge rejects sky even with noisy samples and at the sides`() {
+        let width = 512, height = 128
+        let sky = SIMD3<Float>(0.17, 0.20, 0.25)
+        let hill = SIMD3<Float>(0.12, 0.16, 0.21)
+        var linear = (0 ..< width * height).map { $0 / width < 60 ? sky : hill }
+        linear[66 * width + 128] = sky
+        linear[60 * width + 48] = (sky + hill) / 2
+        let coarse: [Float] = (0 ..< width * height).map { $0 / width < 60 ? 1 : 0 }
+        var result = coarse
+        for i in 60 * width ..< 65 * width {
+            result[i] = 0.8
+        }
+        SkyMatte.refineHorizon(&result, coarse: coarse, linear: linear, width: width, height: height)
+        #expect(abs(result[60 * width + 48] - 0.5) < 0.01)
+        #expect(result[64 * width ..< 65 * width].allSatisfy { $0 < 0.05 })
+    }
 }
