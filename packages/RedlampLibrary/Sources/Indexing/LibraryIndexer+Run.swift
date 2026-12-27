@@ -486,6 +486,7 @@ extension LibraryIndexer.Run {
         // photos: the walk always has another listing waiting, and photos waiting behind every one wouldn't
         // be read until it ended.
         let ahead = indexer.prioritised.leads(item.path)
+        let listedAt = Date()
         let entries: [FileEntry]
         do {
             entries = try await volume.io.contentsOfDirectory(at: url, priority: ahead ? .high : .normal)
@@ -506,12 +507,28 @@ extension LibraryIndexer.Run {
             }
             return
         }
-        await listed(item, entries, on: volume)
+        await listed(item, entries, at: listedAt, on: volume)
+    }
+
+    /// HFS+ can give a rating and the next edit the same whole-second package date.
+    /// A scan started after that tick can trust the date again on subsequent listings.
+    private static func recentSidecars(in entries: [FileEntry], since previous: Date?) -> Set<String> {
+        guard let previous else { return [] }
+        let earliest = previous.timeIntervalSince1970.rounded(.down)
+        var names = Set<String>()
+        for entry in entries where entry.isDirectory {
+            let stamp = entry.modified.timeIntervalSince1970
+            if stamp >= earliest, stamp.rounded(.down) == stamp, entry.name.lowercased().hasSuffix(".redlamp") {
+                names.insert(String(entry.name.dropLast(".redlamp".count)))
+            }
+        }
+        return names
     }
 
     private func listed(
         _ item: LibraryIndexer.WalkQueue.Item,
         _ entries: [FileEntry],
+        at listedAt: Date,
         on volume: LibraryIndexer.VolumeWork,
     ) async {
         let signature = FolderSignature(entries)
@@ -547,7 +564,8 @@ extension LibraryIndexer.Run {
         for subfolder in found where subfolder.ahead {
             volume.photos.hold()
         }
-        if let existing, !returned, existing.signature == signature.rawValue,
+        let recheck = Self.recentSidecars(in: entries, since: existing?.listedAt)
+        if let existing, !returned, recheck.isEmpty, existing.signature == signature.rawValue,
            existing.indexedSignature == signature.rawValue,
            !state.withLock({ $0.holdingLenses.contains(existing.id) }) {
             state.withLock { _ = $0.unchanged.insert(item.path) }
@@ -556,7 +574,7 @@ extension LibraryIndexer.Run {
         }
         // Before its subfolders are listed, so a new folder's row is written before theirs.
         await batcher.add([.folder(LibraryIndexer.FolderListing(
-            path: item.path, root: item.root, parent: item.parent, signature: signature.rawValue, listedAt: Date(),
+            path: item.path, root: item.root, parent: item.parent, signature: signature.rawValue, listedAt: listedAt,
         ))])
         volume.walk.add(found)
         var rows: [PhotoRecord] = []
@@ -573,7 +591,7 @@ extension LibraryIndexer.Run {
                 return
             }
         }
-        let jobs = compare(item.path, entries, rows, merged: merged, signature: signature, on: volume)
+        let jobs = compare(item.path, entries, rows, merged: merged, signature: signature, recheck: recheck, on: volume)
         volume.photos.add(jobs, folder: item.path, modified: item.modified)
         await jobFinished(in: item.path)
     }
@@ -583,7 +601,7 @@ extension LibraryIndexer.Run {
     /// where those that weren't moved elsewhere are marked missing.
     private func compare(
         _ folder: String, _ entries: [FileEntry], _ rows: [PhotoRecord], merged: [Int64: XMPMergeRecord],
-        signature: FolderSignature, on volume: LibraryIndexer.VolumeWork,
+        signature: FolderSignature, recheck: Set<String>, on volume: LibraryIndexer.VolumeWork,
     ) -> [LibraryIndexer.PhotoJob] {
         let files = LibraryIndexer.ListedFiles(entries)
         let photos = files.photos.sorted { FileOrder.precedes($0.name, $1.name) }
@@ -605,7 +623,7 @@ extension LibraryIndexer.Run {
                 || row.xmpSignature != Self.xmpSignature(xmp, darktable)
                 || (row.sidecarModified != nil && sidecar == nil) || row.state.contains(.unreadable) {
                 jobs.append(job(.changed, row))
-            } else if !Self.same(row.sidecarModified, sidecar?.modified) {
+            } else if recheck.contains(entry.name) || !Self.same(row.sidecarModified, sidecar?.modified) {
                 jobs.append(job(lens ? .changed : .sidecar, row))
             } else if lens {
                 jobs.append(job(.lens, row))

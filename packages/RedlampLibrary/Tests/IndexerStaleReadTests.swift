@@ -183,3 +183,32 @@ struct IndexerStaleReadTests {
         #expect(!writes.isWriting(photo), "let go once each is done")
     }
 }
+
+struct CoarseSidecarTests {
+    @Test func `a version saved in the same disk clock tick as a rating survives a rescan`() async throws {
+        let sandbox = try await HealthSandbox.make(["A.JPG": HealthImages.data(.jpeg, seed: 1)])
+        defer { sandbox.remove() }
+        let url = sandbox.url("A.JPG")
+        let package = sandbox.url("A.JPG.redlamp")
+        let tick = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded(.up))
+        try sandbox.sidecar("A.JPG", PhotoMetadata(rating: 1))
+        try FileManager.default.setAttributes([.modificationDate: tick], ofItemAtPath: package.path)
+        await sandbox.index()
+        let original = try #require(try await sandbox.rows()["A.JPG"])
+        let store = SidecarStore()
+        var edit = try #require(store.load(for: url))
+        let version = PhotoVersion(name: "Before", recipe: edit.recipe, metadata: edit.metadata)
+        edit.versions = [version]
+        edit.recipe[.exposure] = 1
+        try store.save(edit, for: url)
+        try FileManager.default.setAttributes([.modificationDate: tick], ofItemAtPath: package.path)
+        await sandbox.index()
+        try await sandbox.index.read { reader in
+            let row = try #require(try reader.photo(id: original.id))
+            #expect(row.edited)
+            #expect(row.rating == 1)
+            let versions = try reader.versions(folder: row.folder, name: row.name)
+            #expect(versions.map(\.version) == [version.id])
+        }
+    }
+}
