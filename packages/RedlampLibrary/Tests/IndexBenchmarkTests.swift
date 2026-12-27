@@ -261,3 +261,94 @@ private extension IndexBenchmarkTests {
         )
     }
 }
+
+#if DEBUG || REDLAMP_PROFILING
+    extension IndexBenchmarkTests {
+        /// Measure the production index and paging path separately from rendering.
+        @Test(.enabled(if: ProcessInfo.processInfo.environment["REDLAMP_PAGING_BENCH"] == "1"))
+        func paging() async throws {
+            let n = Self.photoCount
+            try #require([10000, 100_000].contains(n))
+            let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: directory) }
+            let url = directory.appending(path: "Index.sqlite")
+            let seed = try await LibraryIndex.open(at: url)
+            let made = try await Self.makeFolders(in: seed)
+            var source = SyntheticIndexPhotos(seed: 2026, cameraIDs: made.cameras, lensIDs: made.lenses)
+            for offset in stride(from: 0, to: n, by: 1000) {
+                let photos = (offset ..< offset + 1000).map { source.photo($0, in: made.folders[$0 / Self.perFolder]) }
+                _ = try await seed.write { try $0.upsertPhotos(photos) }
+            }
+            await seed.close()
+            Footprint.relieve()
+            let peak = FootprintPeak()
+            var metrics = [String: [Duration]]()
+            let sort = QuerySort(.captured, ascending: false)
+            for trial in 0 ..< 40 {
+                let start = ContinuousClock.now
+                let index = try await LibraryIndex.open(at: url)
+                let opened = ContinuousClock.now
+                let engine = QueryEngine(index: index, saving: nil)
+                try await engine.load()
+                let loaded = ContinuousClock.now
+                #expect(engine.isMapped == (trial >= 20))
+                let kind = trial < 20 ? "cold" : "mapped"
+                var ids = ContiguousArray<Int64>()
+                for try await result in engine.search(.all, sort: sort) {
+                    if ids.isEmpty {
+                        metrics[kind, default: []].append(ContinuousClock.now - start)
+                        metrics[kind + "Open", default: []].append(opened - start)
+                        metrics[kind + "Load", default: []].append(loaded - opened)
+                    }
+                    ids = result.ids
+                }
+                try #require(ids.count == n)
+                if trial == 0 || trial == 20 {
+                    let words = [
+                        "tram",
+                        "market",
+                        "portrait",
+                        "harbour",
+                        "sunset",
+                        "night",
+                        "birds",
+                        "mountain",
+                        "bridge",
+                        "concert",
+                    ]
+                    for i in 0 ..< 100 {
+                        let offset = (i * 997) % (n - 80)
+                        let page = Array(ids[offset ..< offset + 80])
+                        let scroll = ContinuousClock.now
+                        let count = try await index.read { try $0.photosWithPaths(page).count }
+                        metrics[kind + "Scroll", default: []].append(ContinuousClock.now - scroll)
+                        #expect(count == 80)
+                        let change = ContinuousClock.now
+                        let photo = try await index.read { try $0.photo(id: page[0]) }
+                        metrics[kind + "Switch", default: []].append(ContinuousClock.now - change)
+                        #expect(photo != nil)
+                        let query = try LibraryQuery(parsing: words[i % words.count])
+                        let search = ContinuousClock.now
+                        for try await result in engine.search(query, sort: sort) {
+                            metrics[kind + "Search", default: []].append(ContinuousClock.now - search)
+                            #expect(!result.ids.isEmpty)
+                            break
+                        }
+                    }
+                }
+                if trial == 19 {
+                    try await engine.saveSnapshot()
+                }
+                await index.close()
+            }
+            Self.report("rows=\(n) peakMiB=\(Footprint.megabytes(peak.stop()))")
+            for key in metrics.keys.sorted() {
+                let samples = try #require(metrics[key]?.sorted())
+                Self
+                    .report(
+                        "\(key) n=\(samples.count) p95=\(Self.milliseconds(samples[(samples.count * 95 - 1) / 100]))",
+                    )
+            }
+        }
+    }
+#endif
