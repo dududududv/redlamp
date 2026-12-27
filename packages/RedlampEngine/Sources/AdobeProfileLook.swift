@@ -337,6 +337,7 @@ final class CameraProfileLooks: @unchecked Sendable {
         model: String?,
         isRaw: Bool = true,
         refresh: Bool,
+        report: ([UnavailableCameraProfile]) -> Void = { _ in },
     ) -> (found: [Entry], gone: [BaseLookReference]) {
         let key: String
         if isRaw {
@@ -349,7 +350,9 @@ final class CameraProfileLooks: @unchecked Sendable {
         if !refresh, let cached = lock.withLock({ cameras[key] }), cached.revision == revision {
             return (cached.entries, [])
         }
-        let entries = entries(for: library.profiles(make: make, model: model, isRaw: isRaw), isRaw: isRaw)
+        let found = library.profiles(make: make, model: model, isRaw: isRaw)
+        report(found.unavailable)
+        let entries = entries(for: found, isRaw: isRaw)
         let before = lock.withLock {
             defer { cameras[key] = (revision, entries) }
             return cameras[key]?.entries ?? []

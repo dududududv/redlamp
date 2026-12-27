@@ -183,7 +183,7 @@ enum BaseLookFolders {
         for section in model.cameraProfileSections {
             let folder = LookFolder(name: section.name, entries: section.looks.map { look in
                 entry(
-                    look.reference, summary: look.summary, folder: section.name, kinds: [.profile],
+                    look.reference, summary: look.supportDetail, folder: section.name, kinds: [.profile],
                     monochrome: look.isMonochrome,
                 )
             })

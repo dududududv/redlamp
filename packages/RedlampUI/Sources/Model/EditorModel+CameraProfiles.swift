@@ -30,9 +30,10 @@ public extension EditorModel {
     /// Lists the open photo's camera's profiles again: when it opens, and after files are chosen.
     func refreshCameraProfiles() async {
         guard let url = info?.url else { return }
-        let looks = await engine.cameraProfileLooks()
+        let catalog = await engine.cameraProfileCatalog()
         guard info?.url == url else { return }
-        cameraProfileLooks = looks
+        cameraProfileLooks = catalog.looks
+        unavailableProfiles = catalog.unavailable
         cameraProfilesPhoto = url
     }
 
@@ -90,11 +91,38 @@ public extension EditorModel {
     }
 }
 
+extension UnavailableCameraProfile {
+    var explanation: String {
+        switch reason {
+        case .needsPhotoTables: String(localized: "Requires per-photo tables from Camera Raw")
+        case let .missingBase(name): String(localized: "Missing base DCP") + " · " + name
+        }
+    }
+
+    var detail: String {
+        name + " — " + explanation
+    }
+}
+
 extension CameraProfileLook {
+    var supportLabel: String {
+        leftOut.isEmpty ? String(localized: "Full parameter support") : String(localized: "Partial support")
+    }
+
+    var menuTitle: String {
+        reference.name + " · " + supportLabel
+    }
+
+    var supportDetail: String {
+        let fields = leftOut.isEmpty ? "" : "\n" + String(localized: "Not applied") + " · " + leftOut
+            .joined(separator: ", ")
+        return supportLabel + fields + "\n" + summary
+    }
+
     /// As the browser and the palette list looks: without a table, which the engine bakes.
     var package: BaseLookPackage {
         BaseLookPackage(
-            id: reference.id, version: reference.version, name: reference.name, summary: summary,
+            id: reference.id, version: reference.version, name: reference.name, summary: supportDetail,
             parameters: isMonochrome ? BaseLookParameters(contrast: 1, saturation: 1, warmth: 0, isMonochrome: true)
                 : .identity,
         )

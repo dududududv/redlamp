@@ -159,7 +159,7 @@ final class SidebarCellView: NSTableCellView, NSMenuDelegate {
                 trailing = SymbolImageView("cube", pointSize: 9, color: Palette.tertiaryLabel.nsColor)
             }
         case let .look(entry, _, showsFolder):
-            label.stringValue = entry.name
+            label.stringValue = model.cameraProfileLooks.first { $0.id == entry.look.id }?.menuTitle ?? entry.name
             label.textColor = Palette.label.nsColor
             setAccessibilityIdentifier("baseLooks.look.\(entry.look.id)")
             let action = entry.film == nil
@@ -194,6 +194,7 @@ final class SidebarCellView: NSTableCellView, NSMenuDelegate {
             addSubview(row)
         case let .placeholder(text):
             label.stringValue = text
+            toolTip = text
             if look == .sourceList {
                 Self.stylePlaceholder(label)
                 wraps = true

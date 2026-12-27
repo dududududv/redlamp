@@ -156,6 +156,7 @@ public protocol EditingEngine: AnyObject, Sendable {
     /// The photographer's Adobe camera profiles that can render the open photo, in the Base Look
     /// menu's order (TON-51, TON-52). Lists Camera Raw's folders, so never call it on the main thread.
     func cameraProfileLooks() async -> [CameraProfileLook]
+    func cameraProfileCatalog() async -> CameraProfileCatalog
 
     /// The photographer's Adobe camera profiles that can render a raw photo from the camera `make` and
     /// `model`, without opening one: those found for the camera before, else listed now, as the open
@@ -295,6 +296,10 @@ public extension EditingEngine {
 
     func embeddedBaseLook() -> BaseLookDefinition? {
         nil
+    }
+
+    func cameraProfileCatalog() async -> CameraProfileCatalog {
+        await CameraProfileCatalog(looks: cameraProfileLooks())
     }
 
     func cameraProfileLooks() async -> [CameraProfileLook] {

@@ -77,6 +77,7 @@ public final class CameraProfileLibrary: Sendable {
     public struct Found: Sendable, Hashable {
         public var profiles: [Profile] = []
         public var looks: [Look] = []
+        public var unavailable: [UnavailableCameraProfile] = []
 
         /// The camera profile a look goes over: the one it names, else Adobe Standard.
         public func base(for look: AdobeLook) -> Profile? {
@@ -97,6 +98,7 @@ public final class CameraProfileLibrary: Sendable {
         var dcp: DCPProfile?
         var look: AdobeLook?
         var issue: String?
+        var needsPhotoTables = false
     }
 
     private let locations: Mutex<Locations>
@@ -203,11 +205,25 @@ public final class CameraProfileLibrary: Sendable {
                seen.insert("dcp/" + dcp.identity).inserted {
                 found.profiles.append(Profile(url: url, source: source == .creative ? .own : source, dcp: dcp))
             }
+            if file.needsPhotoTables, isRaw {
+                let name = url.deletingPathExtension().lastPathComponent
+                if seen.insert("adaptive/" + name).inserted {
+                    found.unavailable.append(.init(name: name, reason: .needsPhotoTables))
+                }
+            }
             if let look = file.look,
                isRaw ? look.supportsSceneReferred : look.canApplyToBitmap,
                look.camera.map({ DCPProfile.names($0, camera: make, model) }) ?? true,
                seen.insert("look/" + look.identity).inserted {
                 found.looks.append(Look(url: url, source: Self.source(of: look, foundIn: source), look: look))
+            }
+        }
+        if isRaw {
+            for item in found.looks where found.base(for: item.look) == nil {
+                found.unavailable.append(.init(
+                    name: item.look.name,
+                    reason: .missingBase(item.look.baseProfile ?? "Adobe Standard"),
+                ))
             }
         }
         return found
@@ -242,6 +258,7 @@ public final class CameraProfileLibrary: Sendable {
                 } catch .notALook {
                     // A preset, which Settings folders hold beside profiles.
                 } catch {
+                    file.needsPhotoTables = error == .needsPhotoTables
                     file.issue = error.description
                 }
             }

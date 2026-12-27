@@ -104,6 +104,30 @@ struct AdobeProfileReadingTests {
         #expect(DCPProfile.names(adobe, camera: make, model) == matches)
     }
 
+    @Test func `the catalog reports missing bases and adaptive profiles but never presets`() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let missing = Synthetic.xmpLook(
+            name: "Missing",
+            baseProfile: "Absent",
+            lookTable: .uniform(shift: SIMD3(2, 1, 1)),
+        )
+        try missing.write(to: folder.appending(path: "Missing.xmp"))
+        try Synthetic.xmpLook(name: "Adaptive", requiresRGBTables: true)
+            .write(to: folder.appending(path: "Adaptive.xmp"))
+        let preset = String(decoding: missing, as: UTF8.self).replacingOccurrences(
+            of: "PresetType=\"Look\"",
+            with: "PresetType=\"Normal\"",
+        )
+        try Data(preset.utf8).write(to: folder.appending(path: "Preset.xmp"))
+        let library = CameraProfileLibrary(locations: .init(cameraRaw: nil, userCameraRaw: nil, chosen: [folder]))
+        let found = library.profiles(make: "Canon", model: "EOS R5")
+        #expect(found.unavailable.count == 2)
+        #expect(found.unavailable.contains(.init(name: "Adaptive", reason: .needsPhotoTables)))
+        #expect(found.unavailable.contains(.init(name: "Missing", reason: .missingBase("Absent"))))
+    }
+
     // MARK: - XMP looks
 
     @Test func `an XMP look reads its tables, curve and settings`() throws {

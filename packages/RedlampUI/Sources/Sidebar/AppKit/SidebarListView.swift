@@ -190,14 +190,24 @@ final class SidebarListView: PanelColumnScrollView, NSSearchFieldDelegate {
             }
         }
         let trimmed = lookQuery.trimmingCharacters(in: .whitespaces)
+        let unavailable = model.unavailableProfiles.filter {
+            trimmed.isEmpty || $0.name.localizedCaseInsensitiveContains(trimmed)
+        }.map { SidebarNode(.placeholder($0.detail)) }
         guard !trimmed.isEmpty else {
-            return folders.map { lookNode($0, look: look) }
+            var rows = folders.map { lookNode($0, look: look) }
+            if !unavailable.isEmpty {
+                rows.append(SidebarNode(
+                    .group(String(localized: "Unavailable profiles"), count: unavailable.count, panel: .baseLooks),
+                    children: unavailable,
+                ))
+            }
+            return rows
         }
         let found = BaseLookFolders.search(trimmed, in: folders)
-        guard !found.isEmpty else {
+        guard !found.isEmpty || !unavailable.isEmpty else {
             return [SidebarNode(.placeholder(String(localized: "No matching Base Looks")))]
         }
-        return found.map { SidebarNode(.look($0, current: $0.isLook(of: look), showsFolder: true)) }
+        return found.map { SidebarNode(.look($0, current: $0.isLook(of: look), showsFolder: true)) } + unavailable
     }
 
     private func lookNode(_ folder: LookFolder, look: BaseLookReference) -> SidebarNode {

@@ -32,6 +32,30 @@ public extension BaseLookReference {
     }
 }
 
+/// Unavailable profiles never enter the renderable list or the sync resolver.
+public struct UnavailableCameraProfile: Hashable, Sendable {
+    public enum Reason: Hashable, Sendable {
+        case needsPhotoTables
+        case missingBase(String)
+    }
+
+    public let name: String
+    public let reason: Reason
+    public init(name: String, reason: Reason) {
+        self.name = name
+        self.reason = reason
+    }
+}
+
+public struct CameraProfileCatalog: Sendable {
+    public var looks: [CameraProfileLook]
+    public var unavailable: [UnavailableCameraProfile]
+    public init(looks: [CameraProfileLook], unavailable: [UnavailableCameraProfile] = []) {
+        self.looks = looks
+        self.unavailable = unavailable
+    }
+}
+
 /// One of the photographer's Adobe camera profiles that can render the open photo, as the Base
 /// Look menu lists it (TON-51, TON-52).
 public struct CameraProfileLook: Sendable, Hashable, Identifiable {

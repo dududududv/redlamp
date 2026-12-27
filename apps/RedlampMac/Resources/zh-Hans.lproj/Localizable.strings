@@ -3774,3 +3774,9 @@
 "Green low" = "绿色下限";
 "Green high" = "绿色上限";
 "Choose matched profile" = "选择匹配的配置";
+
+"Unavailable profiles" = "不可用的配置文件";
+"Requires per-photo tables from Camera Raw" = "需要 Camera Raw 逐图生成色表";
+"Missing base DCP" = "缺少基础 DCP";
+"Full parameter support" = "参数完整";
+"Partial support" = "部分支持";

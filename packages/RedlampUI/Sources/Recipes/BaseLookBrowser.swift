@@ -127,6 +127,14 @@ struct BaseLookBrowser: View {
                         }
                     }
                 }
+                if !model.unavailableProfiles.isEmpty {
+                    DisclosureGroup(String(localized: "Unavailable profiles")) {
+                        ForEach(model.unavailableProfiles, id: \.self) { profile in
+                            Text(profile.detail).font(.caption).foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                }
                 slotSwitches
                 Divider()
                 HStack(alignment: .firstTextBaseline) {
@@ -206,6 +214,9 @@ struct BaseLookBrowser: View {
                 }
             }
             Text(look.name).font(.caption).lineLimit(1)
+            if let profile = model.cameraProfileLooks.first(where: { $0.id == look.id }) {
+                Text(profile.supportLabel).font(.caption2).foregroundStyle(.secondary)
+            }
         }
         .help(look.summary ?? look.name)
         .contentShape(Rectangle())

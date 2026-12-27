@@ -94,6 +94,13 @@ struct BaseLookMenu: View {
                 }
             }
             cameraProfiles(current: current)
+            if !model.unavailableProfiles.isEmpty {
+                Menu(String(localized: "Unavailable profiles")) {
+                    ForEach(model.unavailableProfiles, id: \.self) { profile in
+                        Text(profile.detail)
+                    }
+                }
+            }
             ForEach(sections, id: \.name) { section in
                 Section(BaseLookGroups.displayName(section.name)) {
                     ForEach(section.looks, id: \.self) { look in
@@ -186,12 +193,12 @@ struct BaseLookMenu: View {
             model.setBaseLook(look.reference)
         } label: {
             if look.reference.isSameAdobeLook(as: current) {
-                Label(look.reference.name, systemImage: "checkmark")
+                Label(look.menuTitle, systemImage: "checkmark")
             } else {
-                Text(look.reference.name)
+                Text(look.menuTitle)
             }
         }
-        .help(look.summary)
+        .help(look.supportDetail)
     }
 }
 

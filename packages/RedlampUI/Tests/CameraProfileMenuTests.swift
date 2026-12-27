@@ -21,6 +21,18 @@ struct CameraProfileMenuTests {
         look("Vintage 01", .creative("Vintage")), look("Grain", .own(nil)),
     ]
 
+    @Test func `the menu and browser distinguish omitted fields and unavailable profiles`() {
+        var partial = Self.looks[0]
+        partial.leftOut = ["Clarity +8"]
+        #expect(partial.menuTitle != Self.looks[0].menuTitle)
+        #expect(partial.supportDetail.contains("Clarity +8"))
+        #expect(partial.package.summary == partial.supportDetail)
+        let missing = UnavailableCameraProfile(name: "Local", reason: .missingBase("Test DCP"))
+        #expect(missing.detail.contains("Test DCP"))
+        #expect(missing.explanation != UnavailableCameraProfile(name: "Adaptive", reason: .needsPhotoTables)
+            .explanation)
+    }
+
     private func open(_ engine: StubEngine) async throws -> EditorModel {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         engine.camera = ("Canon", "EOS R5")

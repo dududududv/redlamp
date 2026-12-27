@@ -929,6 +929,13 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
 
     // MARK: - Adobe camera profiles
 
+    public func cameraProfileCatalog() async -> CameraProfileCatalog {
+        guard let session = currentSession() else { return CameraProfileCatalog(looks: []) }
+        var missing: [UnavailableCameraProfile] = []
+        let entries = registerProfileLooks(for: session, refresh: true) { missing = $0 }
+        return CameraProfileCatalog(looks: entries.map(\.descriptor), unavailable: missing)
+    }
+
     public func cameraProfileLooks() async -> [CameraProfileLook] {
         guard let session = currentSession() else { return [] }
         return registerProfileLooks(for: session, refresh: true).map(\.descriptor)
@@ -953,13 +960,17 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
     /// Makes the photo's camera's Adobe looks renderable: those found for the camera before, unless
     /// `refresh` lists the folders again.
     @discardableResult
-    private func registerProfileLooks(for session: ImageSession, refresh: Bool = false) -> [CameraProfileLooks.Entry] {
+    private func registerProfileLooks(
+        for session: ImageSession,
+        refresh: Bool = false,
+        report: ([UnavailableCameraProfile]) -> Void = { _ in },
+    ) -> [CameraProfileLooks.Entry] {
         guard let profileLooks else { return [] }
         let (entries, gone) = profileLooks.looks(
             make: session.info.make,
             model: session.info.model,
             isRaw: session.isRaw,
-            refresh: refresh,
+            refresh: refresh, report: report,
         )
         // A profile no longer on the Mac renders as its stand-in from now on.
         baseLooks.unregister(gone)

@@ -646,6 +646,7 @@ public final class EditorModel {
     /// The AI mask kinds the engine can make for the open photo.
     public internal(set) var availableAIMaskKinds: Set<MaskKind> = []
     /// The photographer's Adobe camera profiles that can render the open photo (TON-51, TON-52).
+    public internal(set) var unavailableProfiles: [UnavailableCameraProfile] = []
     public internal(set) var cameraProfileLooks: [CameraProfileLook] = []
     /// The photo `cameraProfileLooks` was listed for.
     var cameraProfilesPhoto: URL?
