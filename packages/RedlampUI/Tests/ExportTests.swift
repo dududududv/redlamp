@@ -180,6 +180,38 @@ struct ExportTests {
         #expect(model.perform(.toggleBlackAndWhite))
     }
 
+    @Test func `export preset retains delivery settings and falls back without changing the font name`() throws {
+        let domain = defaults()
+        var settings = ExportSettings()
+        settings.setFormat(.tiff)
+        settings.bitDepth = 16
+        settings.outputICC = .proPhoto
+        settings.sharpening = .standard
+        settings.sharpeningMedium = .matte
+        settings.naming = ExportNaming(
+            template: "{text:shoot}-{sequence:3}",
+            texts: ["shoot": "正赛/周日"],
+            sequenceStart: 98,
+        )
+        var mark = ExportWatermark()
+        mark.text = "© 正赛"
+        mark.font = "Missing-Redlamp-Test-098"
+        mark.corner = .topRight
+        settings.watermark = mark
+        let store = ExportPresetStore(defaults: domain)
+        let saved = store.savePreset(named: "交付", settings: settings)
+        store.recordExport(settings, presetID: saved.id)
+        let reopened = ExportPresetStore(defaults: domain)
+        #expect(reopened.initialSettings == settings)
+        let restored = try #require(reopened.preset(saved.id)?.settings)
+        #expect(restored == settings)
+        let credit = try #require(restored.watermark)
+        #expect(credit.usesFallback)
+        let proof = try credit.preview(size: CGSize(width: 600, height: 400), date: nil)
+        #expect(proof.width == 600)
+        #expect(credit.font == mark.font)
+    }
+
     @Test func `the store remembers the last export and the user's presets`() {
         let defaults = defaults()
         let store = ExportPresetStore(defaults: defaults)
