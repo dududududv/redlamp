@@ -118,6 +118,8 @@ Mipmaps are then generated, and `SessionBuilder.maps` makes the analysis copy an
 
 The model sets the hot-photosite threshold and the dual-demosaic blend. No noise reduction runs on the mosaic: the Detail panel's noise reduction and sharpening run in `DetailStage`, on the pyramid, in front of the develop kernel (an à-trous B3-spline decomposition in a noise-stabilised opponent space, then non-local means at full resolution), cached by region, pyramid level and settings. The noise-stabilising transform is a generalised Anscombe transform for `variance = a · value + b` (`stabilize` in `Denoise.metal`). For process 16 edits (`DenoiseSettings.keepsBelowBlack`, passed in `DenoiseParams.a.w`) it is `value / √b` below 0, where the noise is the read noise alone, and its inverse `f · √b`; before, it flattened values below `−b / a`. Noise reduction clamps its output at 0: that is the clamp after the detail stage.
 
+The Detail panel’s optional **By ISO** action sets the current RAW photo’s luminance and colour noise sliders in one undoable edit. `ImageInfo.suggestedNoiseReduction` interpolates between three settings in ISO stops. See [B019](roadmap/B019.md) for the samples, limits and measurements. Opening a photo leaves the sliders unchanged.
+
 ## 9. Colour
 
 The pyramid holds balanced camera RGB. `ImageSession` (`ImageSession.swift`) sets up the matrix to linear Rec. 2020, the working space:
