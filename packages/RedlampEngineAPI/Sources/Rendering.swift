@@ -139,6 +139,18 @@ public enum OutputColorSpace: String, Codable, Sendable, Hashable, CaseIterable 
     }
 }
 
+public enum SharpeningMedium: String, Codable, Sendable, Hashable, CaseIterable {
+    case screen, matte, glossy
+
+    public var name: String {
+        switch self {
+        case .screen: String(localized: "Screen")
+        case .matte: String(localized: "Matte Paper")
+        case .glossy: String(localized: "Glossy Paper")
+        }
+    }
+}
+
 /// Sharpening for the screen, applied to an export after it is reduced (EDT-28). The amounts are
 /// Lightroom's Screen Low, Standard and High, measured from its exports.
 public enum OutputSharpening: String, Codable, Sendable, Hashable, CaseIterable {
@@ -193,6 +205,7 @@ public struct StillRequest: Sendable, Hashable {
     public var maskOverlay: UUID?
     public var maskOverlayStyle: MaskOverlayStyle = .colorOverlay
     /// Applied only to an export that is reduced; a full-size export and previews are left as they are.
+    public var sharpeningMedium: SharpeningMedium = .screen
     public var outputSharpening: OutputSharpening = .off
 
     public init(

@@ -1151,7 +1151,7 @@
 "Exported size" = "导出尺寸";
 "Exporting %@…" = "正在导出%@…";
 "Exporting: %@ of %@" = "正在导出 %@ / %@";
-"Exports are developed at full resolution and reduced last, so sharpening and texture look the same at every size. Sharpening adds crispness for the screen once a photo is reduced; a photo exported at full size is left as it is. Exports are never enlarged. Resolution only tells print layouts how large to place the photo." = "照片会先以全分辨率处理，最后缩小，以保持锐度和纹理一致。屏幕锐化仅作用于缩小的照片，原尺寸导出不做额外锐化。导出不会放大照片。分辨率仅用于指定打印尺寸。";
+"Exports are developed at full resolution and reduced last, so sharpening and texture look the same at every size. Sharpening adds crispness for the selected medium once a photo is reduced; a photo exported at full size is left as it is. Exports are never enlarged. Resolution only tells print layouts how large to place the photo." = "照片会先以全分辨率处理，最后缩小，以保持锐度和纹理一致。输出锐化仅作用于缩小的照片，原尺寸导出不做额外锐化。导出不会放大照片。分辨率仅用于指定打印尺寸。";
 "Export…" = "导出…";
 "Exposure" = "曝光度";
 "Extension" = "扩展名";
@@ -3831,3 +3831,7 @@
 "Could not convert this image using the selected profile." = "无法用所选配置文件转换这张照片。";
 "Choose RGB ICC…" = "选择 RGB ICC…";
 "Choose an RGB output profile. The previous selection is unchanged." = "请选择可用于输出的 RGB 配置文件。已保留原选择。";
+"Screen" = "屏幕";
+"Matte Paper" = "哑光纸";
+"Glossy Paper" = "光面纸";
+"Sharpen For" = "输出介质";

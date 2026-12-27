@@ -1171,7 +1171,8 @@ extension RedlampEngine {
             commandBuffer: commands, sourceTexture: fullTexture, destinationTexture: scaled,
         )
         try OutputSharpen.encode(
-            scaled, into: texture, sharpening: request.outputSharpening, colorSpace: request.colorSpace,
+            scaled, into: texture, sharpening: request.outputSharpening, medium: request.sharpeningMedium,
+            colorSpace: request.colorSpace,
             kernels: kernels, commands: commands,
         )
         try finish(commands)

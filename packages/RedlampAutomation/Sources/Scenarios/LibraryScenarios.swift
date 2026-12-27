@@ -1030,6 +1030,21 @@
                     throw ScenarioFailure("Wrong 16-bit output profile: \(profile.name)")
                 }
             }
+            var reduced = ExportSettings()
+            reduced.sizing = ExportSizing(mode: .longEdge)
+            reduced.sizing.longEdge = 1000
+            reduced.sharpening = .standard
+            var previous: Double = 0
+            for medium in [SharpeningMedium.screen, .glossy, .matte] {
+                reduced.sharpeningMedium = medium
+                let url = try app.export(reduced, as: medium.rawValue)
+                let contrast = try neighbourContrast(url).contrast
+                try app.expect(
+                    Double(contrast) > previous,
+                    "Unexpected sharpening for \(medium.rawValue) at \(contrast)",
+                )
+                previous = Double(contrast)
+            }
             app.covered(.feature("export.formats"), via: .model)
         }
 

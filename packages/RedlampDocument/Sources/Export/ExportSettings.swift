@@ -203,8 +203,9 @@ public struct ExportSettings: Sendable, Hashable {
     /// Optional final RGB transform for JPEG, TIFF and PNG.
     public var outputICC: ExportICC?
     public var sizing = ExportSizing()
-    /// Sharpening for the screen, applied when the export is reduced (EDT-28).
+    /// Output sharpening, applied when the export is reduced (EDT-28).
     public var sharpening: OutputSharpening = .off
+    public var sharpeningMedium: SharpeningMedium = .screen
     /// The border each photo is exported with (EDT-35).
     public var border: ExportBorder = .asEdited
     public var metadata: ExportMetadataPolicy = .all
@@ -259,6 +260,7 @@ public struct ExportSettings: Sendable, Hashable {
             purpose: .export,
         )
         request.outputSharpening = sharpening
+        request.sharpeningMedium = sharpeningMedium
         request.source = source
         return request
     }
@@ -267,7 +269,7 @@ public struct ExportSettings: Sendable, Hashable {
 extension ExportSettings: Codable {
     private enum CodingKeys: String, CodingKey {
         case format, quality, limitsFileSize, fileSizeLimitKB, tiffCompression, bitDepth, colorSpace, sizing, outputICC
-        case sharpening, border, metadata, destinationFolder, naming, existingFiles, revealInFinder
+        case sharpening, sharpeningMedium, border, metadata, destinationFolder, naming, existingFiles, revealInFinder
     }
 
     /// Missing or unreadable keys (from older or newer versions) take their defaults, so saved
@@ -288,6 +290,7 @@ extension ExportSettings: Codable {
         outputICC = try container.decodeIfPresent(ExportICC.self, forKey: .outputICC)
         sizing = value(.sizing, defaults.sizing)
         sharpening = value(.sharpening, defaults.sharpening)
+        sharpeningMedium = value(.sharpeningMedium, defaults.sharpeningMedium)
         border = value(.border, defaults.border)
         metadata = value(.metadata, defaults.metadata)
         destinationFolder = value(.destinationFolder, defaults.destinationFolder)

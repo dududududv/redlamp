@@ -280,6 +280,7 @@ struct ExportSizeSection: View {
     var bordered = false
     @Binding var sizing: ExportSizing
     @Binding var sharpening: OutputSharpening
+    @Binding var sharpeningMedium: SharpeningMedium
 
     var body: some View {
         Section {
@@ -335,6 +336,12 @@ struct ExportSizeSection: View {
                 }
                 .pickerStyle(.segmented)
                 .automationIdentifier("export.sharpening")
+                if sharpening != .off {
+                    Picker(String(localized: "Sharpen For"), selection: $sharpeningMedium) {
+                        ForEach(SharpeningMedium.allCases, id: \.self) { Text($0.name).tag($0) }
+                    }
+                    .automationIdentifier("export.medium")
+                }
             }
             field(String(localized: "Resolution"), value: $sizing.ppi, unit: "ppi")
         } header: {
@@ -342,7 +349,7 @@ struct ExportSizeSection: View {
         } footer: {
             Text(String(localized: """
             Exports are developed at full resolution and reduced last, so sharpening and texture \
-            look the same at every size. Sharpening adds crispness for the screen once a photo is \
+            look the same at every size. Sharpening adds crispness for the selected medium once a photo is \
             reduced; a photo exported at full size is left as it is. Exports are never enlarged. \
             Resolution only tells print layouts how large to place the photo.
             """))

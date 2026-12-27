@@ -56,6 +56,7 @@ struct OutputSharpeningTests {
     func run(
         _ image: Image,
         _ sharpening: OutputSharpening,
+        medium: SharpeningMedium = .screen,
         colorSpace: OutputColorSpace = .sRGB,
         sixteenBit: Bool = true,
     ) throws -> Image {
@@ -79,7 +80,7 @@ struct OutputSharpeningTests {
         let output = try #require(device.makeTexture(descriptor: descriptor))
         let commands = try #require(queue.makeCommandBuffer())
         try OutputSharpen.encode(
-            linear, into: output, sharpening: sharpening, colorSpace: colorSpace, kernels: kernels,
+            linear, into: output, sharpening: sharpening, medium: medium, colorSpace: colorSpace, kernels: kernels,
             commands: commands,
         )
         commands.commit()
@@ -126,6 +127,25 @@ struct OutputSharpeningTests {
     static let lineResponse: [OutputSharpening: (Float, Float)] = [
         .low: (0.169, -0.082), .standard: (0.282, -0.136), .high: (0.450, -0.216),
     ]
+
+    @Test
+    func `media sharpen in one pass`() throws {
+        let image = Image(width: 33, height: 9) { x, _ in Self.grey(x == 16 ? 0.6 : 0.5) }
+        let plain = try run(image, .off)
+        var peak: Float = 0.6
+        for medium in [SharpeningMedium.screen, .glossy, .matte] {
+            let off = try run(image, .off, medium: medium)
+            let result = try run(image, .standard, medium: medium)
+            for x in 0 ..< 33 {
+                #expect(plain[x, 4] == off[x, 4])
+                if abs(x - 16) > 1 {
+                    #expect(plain[x, 4] == result[x, 4])
+                }
+            }
+            #expect(result[16, 4].y > peak)
+            peak = result[16, 4].y
+        }
+    }
 
     @Test(arguments: levels)
     func `a 1 px line gets Lightroom's response`(sharpening: OutputSharpening) throws {

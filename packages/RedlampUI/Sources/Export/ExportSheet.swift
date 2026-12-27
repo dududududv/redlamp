@@ -167,6 +167,7 @@ public struct ExportSheet: View {
                 } ?? false,
                 sizing: $settings.sizing,
                 sharpening: $settings.sharpening,
+                sharpeningMedium: $settings.sharpeningMedium,
             )
             Section {
                 Picker(String(localized: "Metadata"), selection: $settings.metadata) {

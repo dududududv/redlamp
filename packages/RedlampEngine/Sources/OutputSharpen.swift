@@ -7,14 +7,12 @@ import RedlampKernels
 /// The last step of a downscaled export: linear light to the sRGB curve, sharpened for the screen
 /// when asked (`OutputSharpen.metal`, EDT-28).
 enum OutputSharpen {
-    /// The Gaussian's sigma in output pixels; its 3 × 3 cut keeps all but 0.5% of its weight.
-    static let sigma: Float = 0.6
-
     /// Encodes `linear` into `output`, which is the same size; `.off` is today's plain encode.
     static func encode(
         _ linear: any MTLTexture,
         into output: any MTLTexture,
         sharpening: OutputSharpening,
+        medium: SharpeningMedium = .screen,
         colorSpace: OutputColorSpace,
         kernels: KernelLibrary,
         commands: any MTLCommandBuffer,
@@ -27,11 +25,17 @@ enum OutputSharpen {
             encoder.dispatchGrid(width: output.width, height: output.height, pipeline: kernels.encodeSRGB)
         } else {
             encoder.label = "Output sharpening"
+            // Print presets compensate for ink spread within the same single 3x3 pass.
+            let (sigma, gain): (Float, Float) = switch medium {
+            case .screen: (0.6, 1)
+            case .glossy: (0.68, 1.15)
+            case .matte: (0.78, 1.35)
+            }
             let side = exp(-1 / (2 * sigma * sigma))
             let total = (1 + 2 * side) * (1 + 2 * side)
             var params = OutputSharpenParams(
                 size: SIMD4(Int32(output.width), Int32(output.height), 0, 0),
-                shape: SIMD4(sharpening.amount, 1 / total, side / total, side * side / total),
+                shape: SIMD4(sharpening.amount * gain, 1 / total, side / total, side * side / total),
                 luma: lumaWeights(colorSpace),
             )
             encoder.setComputePipelineState(kernels.encodeSRGBSharpened)
