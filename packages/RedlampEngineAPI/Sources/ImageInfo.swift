@@ -47,6 +47,15 @@ public struct ImageInfo: Codable, Sendable, Hashable {
     public var isRaw: Bool
     /// e.g. "Bayer RGGB", "X-Trans", "Linear DNG", "Small raw", "JPEG".
     public var sensorDescription: String
+    /// ImageIO supplied sRGB without a usable embedded RGB profile.
+    public var assumedSRGB: Bool?
+
+    public var formatDescription: String {
+        assumedSRGB == true
+            ? sensorDescription + " · " + String(localized: "ICC missing or invalid, using sRGB")
+            : sensorDescription
+    }
+
     public var make: String?
     public var model: String?
     public var lens: String?

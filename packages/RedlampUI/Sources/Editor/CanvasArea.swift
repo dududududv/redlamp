@@ -276,7 +276,7 @@ private struct InfoOverlay: View {
             Text([
                 "\(info.pixelSize.width) × \(info.pixelSize.height)",
                 info.cameraName,
-                info.sensorDescription,
+                info.formatDescription,
             ].compactMap(\.self).joined(separator: "  ·  "))
             if detailed {
                 Text(info.exposureSummary.joined(separator: "   "))

@@ -369,7 +369,7 @@ private struct FilmstripPhotoInfo: View {
     var body: some View {
         if let info = model.info {
             Text(info.fileName)
-            Text("\(info.pixelSize.width) × \(info.pixelSize.height)  ·  \(info.sensorDescription)")
+            Text("\(info.pixelSize.width) × \(info.pixelSize.height)  ·  \(info.formatDescription)")
                 .foregroundStyle(Theme.tertiaryLabel)
         }
     }

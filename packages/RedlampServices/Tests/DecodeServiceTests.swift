@@ -394,3 +394,72 @@ private final class ReplyBox: @unchecked Sendable {
     var archive: Data?
     var failure: Data?
 }
+
+extension DecodeServiceTests {
+    @Test func `tagged colour patches reach linear sRGB and untagged JPEGs disclose the fallback`() throws {
+        let linear = try #require(CGColorSpace(name: CGColorSpace.extendedLinearSRGB))
+        let custom =
+            try #require(
+                CGColorSpace(
+                    iccData: Data(
+                        contentsOf: URL(filePath: "/System/Library/ColorSync/Profiles/ROMM RGB.icc"),
+                    ) as CFData,
+                ),
+            )
+        for space in try [
+            #require(CGColorSpace(name: CGColorSpace.sRGB)),
+            #require(CGColorSpace(name: CGColorSpace.displayP3)),
+            custom,
+        ] {
+            let ctx = try #require(CGContext(
+                data: nil,
+                width: 12,
+                height: 12,
+                bitsPerComponent: 8,
+                bytesPerRow: 48,
+                space: space,
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue,
+            ))
+            let color = try #require(CGColor(colorSpace: space, components: [0.6, 0.4, 0.5, 1]))
+            ctx.setFillColor(color)
+            ctx.fill(CGRect(x: 0, y: 0, width: 12, height: 12))
+            let expected = try #require(color.converted(to: linear, intent: .defaultIntent, options: nil)?.components)
+            for type in [UTType.jpeg, .tiff, .png] {
+                let data = NSMutableData()
+                let destination = try #require(CGImageDestinationCreateWithData(
+                    data,
+                    type.identifier as CFString,
+                    1,
+                    nil,
+                ))
+                try CGImageDestinationAddImage(
+                    destination,
+                    #require(ctx.makeImage()),
+                    [kCGImageDestinationLossyCompressionQuality: 1] as CFDictionary,
+                )
+                try #require(CGImageDestinationFinalize(destination))
+                let url = URL(filePath: "/sample." + (type.preferredFilenameExtension ?? "jpg"))
+                let tagged = try BitmapDecoder.decode(data as Data, url: url)
+                #expect(tagged.info.assumedSRGB != true, "\(space) \(type)")
+                let delta = (0 ..< 3)
+                    .map { abs(Double(Float16(bitPattern: tagged.samples[$0])) - Double(expected[$0])) }.max() ?? 1
+                print("INPUT-PATCH", type.identifier, space.name as String? ?? "custom", delta)
+                #expect(delta < (type == .jpeg ? 0.025 : 0.012))
+                guard type == .jpeg, space.name == CGColorSpace.displayP3 else { continue }
+                var fallback = [UInt16]()
+                for tag in ["ICC_PROFILE", "acsp"] {
+                    var broken = data as Data
+                    let position = try #require(broken.range(of: Data(tag.utf8)))
+                    broken[position.lowerBound] = 0
+                    let decoded = try DecodedImage(archive: BitmapDecoder.archive(broken, url: url))
+                    #expect(decoded.info.assumedSRGB == true)
+                    #expect(decoded.samples != tagged.samples)
+                    if !fallback.isEmpty {
+                        #expect(fallback == decoded.samples)
+                    }
+                    fallback = decoded.samples
+                }
+            }
+        }
+    }
+}

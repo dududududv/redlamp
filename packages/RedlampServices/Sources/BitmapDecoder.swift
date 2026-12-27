@@ -1,3 +1,4 @@
+import Compression
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -9,7 +10,7 @@ enum BitmapDecoder {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
             throw EngineError.unsupportedFile(url.lastPathComponent)
         }
-        return try decode(source, url: url)
+        return try decode(source, url: url, bytes: nil)
     }
 
     /// The same from the file's bytes, `url` naming the file.
@@ -17,7 +18,7 @@ enum BitmapDecoder {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
             throw EngineError.unsupportedFile(url.lastPathComponent)
         }
-        return try decode(source, url: url)
+        return try decode(source, url: url, bytes: data)
     }
 
     /// The service draws directly into its reply. The in-process decoder uses the same
@@ -27,20 +28,20 @@ enum BitmapDecoder {
             throw EngineError.unsupportedFile(url.lastPathComponent)
         }
         let image = try bitmap(source, url: url)
-        let metadata = describe(image, source: source, url: url, samples: [])
+        let metadata = describe(image, source: source, url: url, samples: [], bytes: data)
         return try metadata.archive(sampleCount: image.width * image.height * 4) { pixels in
             try draw(image, into: pixels.baseAddress)
         }
     }
 
-    private static func decode(_ source: CGImageSource, url: URL) throws -> DecodedImage {
+    private static func decode(_ source: CGImageSource, url: URL, bytes: Data?) throws -> DecodedImage {
         let image = try bitmap(source, url: url)
         let samples = try [UInt16](unsafeUninitializedCapacity: image.width * image.height * 4) { buffer, count in
             buffer.initialize(repeating: 0)
             count = buffer.count
             try draw(image, into: buffer.baseAddress)
         }
-        return describe(image, source: source, url: url, samples: samples)
+        return describe(image, source: source, url: url, samples: samples, bytes: bytes)
     }
 
     private static func bitmap(_ source: CGImageSource, url: URL) throws -> CGImage {
@@ -76,7 +77,7 @@ enum BitmapDecoder {
     }
 
     private static func describe(
-        _ image: CGImage, source: CGImageSource, url: URL, samples: [UInt16],
+        _ image: CGImage, source: CGImageSource, url: URL, samples: [UInt16], bytes: Data?,
     ) -> DecodedImage {
         let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] ?? [:]
         let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any] ?? [:]
@@ -110,6 +111,15 @@ enum BitmapDecoder {
             focalLength: exif[kCGImagePropertyExifFocalLength] as? Double,
         )
 
+        // A JPEG can declare sRGB via EXIF alone, without an APP2 profile.
+        if image.colorSpace?.name == CGColorSpace.sRGB, exif[kCGImagePropertyExifColorSpace] as? Int != 1,
+           Self.assumedSRGB(
+               source,
+               bytes: bytes,
+               url: url,
+           ) {
+            info.assumedSRGB = true
+        }
         info.recordedLensProfile = recordedLensProfile(in: source)
         return DecodedImage(
             width: width,
@@ -137,5 +147,129 @@ enum BitmapDecoder {
         }
         let label = field("LensProfileName") ?? field("LensProfileFilename") ?? "XMP"
         return String(label.prefix(256))
+    }
+}
+
+private extension BitmapDecoder {
+    /// ImageIO reports the name of its fallback even for an untagged or damaged JPEG.
+    /// Inspect the container only when it returned sRGB. Never substitute an input
+    /// space for a working ImageIO transform, including HEIF's nclx colour description.
+    static func assumedSRGB(_ source: CGImageSource, bytes: Data?, url: URL) -> Bool {
+        guard let kind = CGImageSourceGetType(source) as String?,
+              ["public.jpeg", "public.tiff", "public.png"].contains(kind) else { return false }
+        let limit = 4 << 20
+        let data: Data
+        if let bytes {
+            data = bytes.prefix(limit)
+        } else {
+            guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+            defer { try? handle.close() }
+            guard let head = try? handle.read(upToCount: limit) else { return false }
+            data = head
+        }
+        return data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+            func number(_ start: Int, _ size: Int, little: Bool = false) -> Int {
+                var n = 0
+                for i in 0 ..< size {
+                    n = (n << 8) | Int(raw[start + (little ? size - 1 - i : i)])
+                }
+                return n
+            }
+            func invalid(_ profile: Data) -> Bool {
+                profile.count < 128 || CGColorSpace(iccData: profile as CFData)?.model != .rgb
+            }
+            if kind == "public.jpeg" {
+                var offset = 2
+                var chunks = [Int: Data]()
+                var expected = 0
+                while offset + 4 <= raw.count, raw[offset] == 255 {
+                    if raw[offset + 1] == 255 {
+                        offset += 1; continue
+                    }
+                    let marker = raw[offset + 1]
+                    if marker == 0xDA || marker == 0xD9 {
+                        break
+                    }
+                    let size = number(offset + 2, 2)
+                    let end = offset + 2 + size
+                    guard size >= 2, end <= raw.count else { return false }
+                    let start = offset + 4
+                    if marker == 0xE2, end - start >= 14,
+                       raw[start ..< start + 12].elementsEqual("ICC_PROFILE\0".utf8) {
+                        let part = Int(raw[start + 12]), count = Int(raw[start + 13])
+                        guard part > 0, part <= count, chunks[part] == nil,
+                              expected == 0 || expected == count else { return true }
+                        expected = count
+                        chunks[part] = Data(raw[start + 14 ..< end])
+                    }
+                    offset = end
+                }
+                guard expected > 0, expected == chunks.count else { return true }
+                var profile = Data()
+                for part in 1 ... expected {
+                    if let chunk = chunks[part] {
+                        profile.append(chunk)
+                    }
+                }
+                return invalid(profile)
+            }
+            if kind == "public.png" {
+                var offset = 8
+                while offset + 12 <= raw.count {
+                    let count = number(offset, 4)
+                    let tag = number(offset + 4, 4)
+                    if tag == 0x4944_4154 {
+                        return true
+                    } // IDAT
+                    if tag == 0x7352_4742 || tag == 0x6349_4350 {
+                        return false
+                    } // sRGB or cICP
+                    guard offset + 12 + count <= raw.count else { return false }
+                    if tag == 0x6943_4350 { // iCCP
+                        let payload = raw[offset + 8 ..< offset + 8 + count]
+                        guard let zero = payload.firstIndex(of: 0), zero + 4 < payload.endIndex,
+                              raw[zero + 1] == 0 else { return true }
+                        // A valid chunk's CRC protects the compressed profile.
+                        return !validPNGProfile(Data(raw[zero + 2 ..< payload.endIndex]))
+                    }
+                    offset += 12 + count
+                }
+                return false
+            }
+            guard raw.count >= 8 else { return false }
+            let little = raw[0] == 0x49
+            guard number(2, 2, little: little) == 42 else { return false }
+            let directory = number(4, 4, little: little)
+            guard directory + 2 <= raw.count else { return false }
+            for i in 0 ..< number(directory, 2, little: little) {
+                let entry = directory + 2 + i * 12
+                guard entry + 12 <= raw.count else { return false }
+                if number(entry, 2, little: little) == 34675 {
+                    let size = number(entry + 4, 4, little: little), start = number(entry + 8, 4, little: little)
+                    guard start + size <= raw.count else { return false }
+                    return invalid(Data(raw[start ..< start + size]))
+                }
+            }
+            return true
+        }
+    }
+
+    static func validPNGProfile(_ data: Data) -> Bool {
+        guard data.count > 6 else { return false }
+        var output = Data(count: 1 << 20)
+        let count = output.withUnsafeMutableBytes { dst in
+            data.withUnsafeBytes { src in
+                compression_decode_buffer(
+                    dst.bindMemory(to: UInt8.self).baseAddress!,
+                    dst.count,
+                    src.bindMemory(to: UInt8.self).baseAddress! + 2,
+                    src.count - 6,
+                    nil,
+                    COMPRESSION_ZLIB,
+                )
+            }
+        }
+        guard count >= 128, count < output.count else { return false }
+        return CGColorSpace(iccData: output.prefix(count) as CFData)?.model == .rgb
     }
 }
