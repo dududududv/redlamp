@@ -544,6 +544,9 @@ public final class EditorModel {
 
     public var selectedMaskID: UUID? {
         didSet {
+            if let target = edgeBrushTarget, selectedMaskID != target.mask {
+                edgeBrushTarget = nil
+            }
             // Point Color's eyedropper adds to the mask it was turned on for.
             if selectedMaskID != oldValue, activeTool == .masking {
                 pointColorEyedropperActive = false
@@ -552,7 +555,15 @@ public final class EditorModel {
         }
     }
 
-    public var selectedComponentID: UUID?
+    public var selectedComponentID: UUID? {
+        didSet {
+            // Changing people must not leave the brush painting the last one.
+            if let target = edgeBrushTarget, selectedComponentID != target.component {
+                edgeBrushTarget = nil
+            }
+        }
+    }
+
     public var showMaskOverlay = true {
         didSet { requestRender() }
     }
@@ -631,7 +642,16 @@ public final class EditorModel {
     public var activeBrush: BrushChoice = .a
     /// The Refine Edge brush, while armed on an AI component: each stroke solves the component's
     /// edge again where it paints.
-    public internal(set) var edgeBrushTarget: EdgeBrushTarget?
+    public internal(set) var edgeBrushTarget: EdgeBrushTarget? {
+        didSet {
+            // Leaving the tool can cancel a drag without sending mouse-up.
+            // Keep queued solves but discard that open tail.
+            if oldValue != edgeBrushTarget, edgeBrushStrokes.last?.finished == false {
+                edgeBrushStrokes.removeLast()
+            }
+        }
+    }
+
     /// The Refine Edge brush's size, in the brushes' units (0...100).
     public var edgeBrushSize: Double = 12
     /// Refine Edge strokes painted and not yet solved, the one being painted last; shown on the

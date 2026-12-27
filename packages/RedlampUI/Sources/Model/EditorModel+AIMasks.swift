@@ -233,8 +233,9 @@ public extension EditorModel {
         aiMaskProgress = .subject
         maskMessage = nil
         defer { aiMaskProgress = nil }
-        let (next, failed) = await Self.recomputingAIMasks(recipe, in: masks, engine: engine)
-        guard currentVisit == visit else { return }
+        let input = recipe
+        let (next, failed) = await Self.recomputingAIMasks(input, in: masks, engine: engine)
+        guard currentVisit == visit, recipe == input else { return }
         if failed > 0 {
             maskMessage =
                 String(
@@ -267,7 +268,10 @@ public extension EditorModel {
                     results[request] = await (try? engine.computeMasks(request)) ?? []
                 }
                 let found = results[request] ?? []
-                guard let fresh = found.first(where: { $0.instance == old.instance }) ?? found.first else {
+                // A missing person must never hand their adjustments or
+                // painted corrections to whoever now happens to be first.
+                let fallback = old.kind == .people && old.instance != nil ? nil : found.first
+                guard let fresh = found.first(where: { $0.instance == old.instance }) ?? fallback else {
                     failed += 1
                     continue
                 }
@@ -275,13 +279,21 @@ public extension EditorModel {
                     range.depth = fresh
                     next.masks[layer].components[index].shape = .depthRange(range)
                 } else {
-                    // The Refine Edge brush's strokes, on the new mask's edge.
                     var fresh = fresh
-                    if let strokes = old.refinements, !strokes.isEmpty,
-                       let refined = try? await engine.refineMaskEdges(fresh.bitmap, along: strokes) {
-                        fresh.bitmap = refined
-                        fresh.refinements = strokes
+                    fresh.feather = old.feather
+                    fresh.edge = old.edge
+                    fresh.unknownFields.merge(old.unknownFields) { current, _ in current }
+                    // Each overlapping stroke sees the previous result, just
+                    // as on the canvas. Never publish a partial replay.
+                    do {
+                        for stroke in old.refinements ?? [] {
+                            fresh.bitmap = try await engine.refineMaskEdges(fresh.bitmap, along: [stroke])
+                        }
+                    } catch {
+                        failed += 1
+                        continue
                     }
+                    fresh.refinements = old.refinements
                     next.masks[layer].components[index].shape = .ai(fresh)
                 }
             }

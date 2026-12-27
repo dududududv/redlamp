@@ -139,10 +139,11 @@ public extension EditorModel {
         do {
             let refined = try await engine.refineMaskEdges(mask)
             guard currentVisit == visit,
-                  case var .ai(mask) = recipe.mask(maskID)?.components.first(where: { $0.id == componentID })?.shape
+                  case var .ai(current) = recipe.mask(maskID)?.components.first(where: { $0.id == componentID })?.shape,
+                  current.bitmap == mask.bitmap, current.refinements == mask.refinements
             else { return }
-            mask.bitmap = refined
-            updateComponent(componentID, in: maskID, shape: .ai(mask), name: String(localized: "Refine Edges"))
+            current.bitmap = refined
+            updateComponent(componentID, in: maskID, shape: .ai(current), name: String(localized: "Refine Edges"))
         } catch {
             guard currentVisit == visit else { return }
             maskMessage = String(localized: "The edges couldn't be refined: \(String(describing: error))")

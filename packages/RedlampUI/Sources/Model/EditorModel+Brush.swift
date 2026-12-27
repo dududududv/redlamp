@@ -82,7 +82,10 @@ public extension EditorModel {
 
     func endStroke() {
         if isRefiningEdges {
-            Task { await endEdgeStroke() }
+            // Mouse-up belongs to this stroke, even if the next mouse-down
+            // arrives before the main actor runs the solver.
+            finishEdgeStroke()
+            Task { await solveFinishedEdges() }
             return
         }
         guard editStart != nil else { return }

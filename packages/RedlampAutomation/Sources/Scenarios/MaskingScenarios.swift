@@ -362,7 +362,6 @@
             if let mask = try app.main({ model -> UUID? in
                 model.masks.first { $0.components.contains { $0.shape.kind?.isAI == true } }?.id
             }) {
-                try app.run("Update AI Masks", timeout: 240) { await $0.updateAIMasks(in: [mask]) }
                 let component = try app.main { $0.masks.first { $0.id == mask }?.components.first?.id }
                 if let component {
                     try app.run("Refine Edges", timeout: 240) { await $0.refineEdges(component, in: mask) }
@@ -375,11 +374,15 @@
                         try app.set(parameter, 40)
                         app.covered(.parameter(parameter), via: .model)
                     }
+                    try app.main { $0.setMaskInverted(mask, true) }
+                    try app.run("Update AI Masks", timeout: 240) { await $0.updateAIMasks(in: [mask]) }
                     let shaped = try app.main { model -> Bool in
-                        guard case let .ai(ai) = model.recipe.mask(mask)?.components.first?.shape else { return false }
-                        return ai.feather == 40 && ai.edge == 40
+                        guard let refreshed = model.recipe.mask(mask), refreshed.inverted,
+                              let kept = refreshed.components.first, kept.id == component,
+                              case let .ai(ai) = kept.shape else { return false }
+                        return model.maskMessage == nil && ai.feather == 40 && ai.edge == 40
                     }
-                    try app.expect(shaped, "Feather and Edge weren't set on the AI mask")
+                    try app.expect(shaped, "Updating the mask lost its component, inversion, Feather or Edge")
                 }
                 app.covered([.feature("masking.update-ai"), .feature("masking.refine")], via: .model)
             }

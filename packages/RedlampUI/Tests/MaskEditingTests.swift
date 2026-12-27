@@ -393,9 +393,13 @@ final class StubEngine: EditingEngine, @unchecked Sendable {
     }
 
     var brushRefinements: [[BrushStroke]] = []
+    var failingRefinement: Int?
 
     func refineMaskEdges(_ bitmap: MaskBitmap, along strokes: [BrushStroke]) async throws -> MaskBitmap {
         brushRefinements.append(strokes)
+        if brushRefinements.count == failingRefinement {
+            throw MaskComputationError.nothingFound(.people)
+        }
         return MaskBitmap(
             sha256: bitmap.sha256 + "-brushed\(strokes.count)",
             width: bitmap.width,
@@ -876,6 +880,14 @@ struct MaskEditingTests {
         }
         #expect(hashes == ["a2", "b2"])
         #expect(model.history.last?.name == "Update AI Masks")
+
+        let maskID = model.recipe.masks[0].id
+        model.startRefiningEdges(ids[0], in: maskID)
+        model.selectedComponentID = ids[1]
+        #expect(!model.isRefiningEdges)
+        model.startRefiningEdges(ids[1], in: maskID)
+        model.selectMask(nil)
+        #expect(!model.isRefiningEdges)
     }
 
     /// Each Refine Edge stroke is solved by the engine, kept with the mask and a step of its own;
@@ -919,6 +931,82 @@ struct MaskEditingTests {
 
         model.cancelDrawing()
         #expect(!model.isRefiningEdges)
+    }
+
+    private func portraitMask() -> AIMask {
+        AIMask(
+            kind: .people, provider: "stub", revision: 1, instance: 1, analysisHash: "h",
+            center: ImagePoint(x: 0.4, y: 0.4), bitmap: MaskBitmap(sha256: "old", width: 4, height: 4),
+        )
+    }
+
+    @Test func `quick edge strokes are closed before the next event, and refresh replays them in order`() async throws {
+        let (model, cleanup) = try await openEditor()
+        defer { cleanup() }
+        let engine = try #require(model.engine as? StubEngine)
+        engine.computed = [portraitMask()]
+        await model.createAIMask(.people)
+        let layer = try #require(model.recipe.masks.first)
+        let component = try #require(layer.components.first)
+        model.startRefiningEdges(component.id, in: layer.id)
+        model.setMaskValue(.maskAIFeather, 34)
+        model.setMaskValue(.maskAIEdge, -8)
+        model.setMaskInverted(layer.id, true)
+        for x in [0.45, 0.46] {
+            model.beginStroke(at: ImagePoint(x: x, y: 0.4))
+            model.endStroke()
+        }
+        try #require(model.edgeBrushStrokes.map(\.finished) == [true, true])
+        try await eventually { model.edgeBrushStrokes.isEmpty }
+        try #require(engine.brushRefinements.count == 2)
+        engine.computed[0].bitmap = MaskBitmap(sha256: "new", width: 4, height: 4)
+        await model.updateAIMasks()
+        let updated = try #require(model.recipe.masks.first)
+        guard case let .ai(ai) = updated.components.first?.shape else { Issue.record("lost person"); return }
+        #expect(updated.inverted)
+        #expect(ai.feather == 34 && ai.edge == -8)
+        #expect(ai.bitmap.sha256 == "new-brushed1-brushed1")
+        #expect(ai.refinements?.map { $0.points[0].x } == [0.45, 0.46])
+        #expect(engine.brushRefinements.suffix(2) == engine.brushRefinements.prefix(2))
+    }
+
+    @Test func `a missing person or failed second stroke keeps that person's previous mask`() async {
+        let engine = StubEngine()
+        var person = portraitMask()
+        person.refinements = [0.3, 0.4].map { BrushStroke(points: [ImagePoint(x: $0, y: 0.5)], size: 0.02, feather: 0) }
+        var recipe = EditRecipe()
+        recipe.masks = [MaskLayer(name: "Person", components: [MaskComponent(shape: .ai(person))])]
+        var replacement = person
+        replacement.refinements = nil
+        replacement.bitmap = MaskBitmap(sha256: "new", width: 4, height: 4)
+        engine.computed = [replacement]
+        engine.failingRefinement = 2
+        let failure = await EditorModel.recomputingAIMasks(recipe, in: nil, engine: engine)
+        #expect(failure.failed == 1)
+        #expect(failure.recipe == recipe)
+        engine.failingRefinement = nil
+        engine.computed[0].instance = 0
+        let missing = await EditorModel.recomputingAIMasks(recipe, in: nil, engine: engine)
+        #expect(missing.failed == 1)
+        #expect(missing.recipe == recipe)
+    }
+
+    @Test func `cancelling an unfinished stroke cannot block another edge brush`() async throws {
+        let (model, cleanup) = try await openEditor()
+        defer { cleanup() }
+        let engine = try #require(model.engine as? StubEngine)
+        engine.computed = [portraitMask()]
+        await model.createAIMask(.people)
+        let layer = try #require(model.recipe.masks.first)
+        let component = try #require(layer.components.first)
+        model.startRefiningEdges(component.id, in: layer.id)
+        model.beginStroke(at: ImagePoint(x: 0.2, y: 0.4))
+        model.cancelDrawing()
+        model.startRefiningEdges(component.id, in: layer.id)
+        model.beginStroke(at: ImagePoint(x: 0.8, y: 0.4))
+        await model.endEdgeStroke()
+        #expect(model.edgeBrushStrokes.isEmpty)
+        #expect(engine.brushRefinements.first?.first?.points.first?.x == 0.8)
     }
 
     /// Landscape, and a People part only SAM 3 makes, ask before downloading it as Objects do;

@@ -592,6 +592,31 @@ struct StaleResultTests {
         model.continueStroke(to: ImagePoint(x: 0.4, y: 0.2))
     }
 
+    @Test func `a late AI update cannot roll back an inversion made during the refresh`() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let run = try await startOnA(.updateAIMasks)
+        let layer = try #require(model.recipe.masks.first)
+        model.setMaskInverted(layer.id, true)
+        let edited = model.recipe
+        try await release(run)
+        #expect(model.recipe == edited)
+    }
+
+    @Test(arguments: [Analysis.edgeBrush, .refineEdges])
+    func `an old edge solve cannot replace a newer bitmap`(_ analysis: Analysis) async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let run = try await startOnA(analysis)
+        let layer = try #require(model.recipe.masks.first)
+        let component = try #require(layer.components.first)
+        guard case var .ai(ai) = component.shape else { Issue.record("missing mask"); return }
+        ai.bitmap = MaskBitmap(sha256: "replacement", width: 4, height: 4)
+        model.updateComponent(component.id, in: layer.id, shape: .ai(ai), name: "Replace")
+        let edited = model.recipe
+        try await release(run)
+        #expect(model.recipe == edited)
+        #expect(model.edgeBrushStrokes.isEmpty)
+    }
+
     /// A stroke ended on B while A's is solved, A's solve succeeding or failing.
     private func solveAcrossSwitch(failing: Bool) async throws {
         engine.base.computed = [AIMask(

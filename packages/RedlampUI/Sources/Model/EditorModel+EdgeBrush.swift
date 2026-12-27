@@ -60,9 +60,17 @@ public extension EditorModel {
     /// Ends the stroke being painted and solves the finished ones, one at a time, in order (a
     /// stroke ended while another is being solved waits its turn).
     func endEdgeStroke() async {
+        finishEdgeStroke()
+        await solveFinishedEdges()
+    }
+
+    internal func finishEdgeStroke() {
         if let last = edgeBrushStrokes.indices.last {
             edgeBrushStrokes[last].finished = true
         }
+    }
+
+    internal func solveFinishedEdges() async {
         guard !isSolvingEdges, var visit = currentVisit else { return }
         isSolvingEdges = true
         defer { isSolvingEdges = false }
@@ -81,7 +89,10 @@ public extension EditorModel {
                     visit = now
                     continue
                 }
-                if case var .ai(current) = component(target)?.shape {
+                // Preserve concurrent slider changes but never restore an
+                // undone stroke over a different version of this bitmap.
+                if case var .ai(current) = component(target)?.shape,
+                   current.bitmap == mask.bitmap, current.refinements == mask.refinements {
                     current.bitmap = refined
                     current.refinements = (current.refinements ?? []) + [next.stroke]
                     updateComponent(
