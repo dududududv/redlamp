@@ -24,8 +24,11 @@ struct AdobeProfileLook: Sendable {
 final class ProfileCalibration: @unchecked Sendable {
     let color: DNGColorCalibration
     let maps: HueSatMaps?
+    let hasSonyStandardCurve: Bool
 
     init(_ dcp: DCPProfile, device: any MTLDevice) {
+        hasSonyStandardCurve = dcp.name == "Camera ST" && dcp.cameraModel.uppercased().hasPrefix("SONY ")
+            && dcp.profile.toneCurve != nil
         color = dcp.color
         maps = HueSatMaps(profile: dcp.profile, device: device)
     }

@@ -20,6 +20,12 @@ final class BaseLookRegistry: @unchecked Sendable {
         var calibration: ProfileCalibration?
         /// Whether the table holds the look at the edit's Amount, so it applies whole.
         var amountInTable = false
+
+        /// Only standalone DCPs own the whole look. An XMP can share their calibration.
+        var usesSonyStandardCurve: Bool {
+            isAvailable && table != nil && !amountInTable && calibration?.hasSonyStandardCurve == true
+        }
+
         var adjustments: [ParameterID: Double] = [:]
 
         /// Apply to a temporary rendering copy, never the edit, history or synced settings.

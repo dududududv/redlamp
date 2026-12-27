@@ -94,11 +94,16 @@ enum ImageAnalysis {
     /// RAW Auto: exposure from the log-average luminance, held
     /// back where Highlights couldn't keep the brightest tones from clipping, and
     /// highlights/shadows/whites/blacks from the tails of the distribution.
-    static func autoTone(session: ImageSession, recipe: EditRecipe) -> [ParameterID: Double] {
+    static func autoTone(
+        session: ImageSession,
+        recipe: EditRecipe,
+        baseLook: BaseLookRegistry.Resolved? = nil,
+    ) -> [ParameterID: Double] {
         let ratio = SIMD3<Float>(session.whiteBalanceRatio(for: recipe))
-        let matrix = session.cameraToWorking
+        let calibration = baseLook?.usesSonyStandardCurve == true ? baseLook?.calibration : nil
+        let matrix = calibration?.cameraToWorking(for: recipe, session: session) ?? session.cameraToWorking
         let luma = Luma.rec2020
-        let gain = Float(pow(2, session.baseExposure(for: recipe)))
+        let gain = Float(pow(2, session.baseExposure(for: recipe, baseLook: baseLook)))
 
         var luminances: [Float] = []
         var peaks: [Float] = []

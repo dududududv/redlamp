@@ -118,7 +118,8 @@ enum DevelopParameters {
         let cameraToWorking = profile?.cameraToWorking(for: recipe, session: session)
             ?? session.cameraToWorking(for: recipe)
         p.setCameraToWorking(Calibration.matrix(recipe).map { $0.floatMatrix * cameraToWorking } ?? cameraToWorking)
-        p.calibration = SIMD4(Float(recipe[.calibrationShadowsTint] / 100), 0, 0, 0)
+        let shoulder: Float = recipe.processVersion >= 22 && session.usesFullSizeSony7M5 ? 0.06 : 0
+        p.calibration = SIMD4(Float(recipe[.calibrationShadowsTint] / 100), shoulder, 0, 0)
         if let profile {
             if let maps = profile.maps {
                 p.hueSat = SIMD4(1, profile.hueSatWeight(for: recipe, session: session), maps.srgbValues ? 1 : 0, 0)
@@ -154,7 +155,7 @@ enum DevelopParameters {
         )
         p.wbRatio = SIMD4(SIMD3<Float>(session.whiteBalanceRatio(for: recipe)) * shift, 0)
 
-        let exposure = recipe[.exposure] + session.baseExposure(for: recipe)
+        let exposure = recipe[.exposure] + session.baseExposure(for: recipe, baseLook: baseLook)
         let contrast = recipe[.contrast] / 100 * 0.32 + (look.contrast - 1) * 0.6
         p.tone = SIMD4(
             Float(pow(2, exposure)),

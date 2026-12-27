@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write a self-contained private viewer next to a local B009 run."""
+"""Write a private comparison viewer. Optionally supply a previous run of the same RAWs."""
 import base64
 import csv
 import json
@@ -7,8 +7,13 @@ from pathlib import Path
 import sys
 
 
-def collect(root):
+def collect(root, baseline=None):
     captures = json.loads((root / "captures.json").read_text())["captures"]
+    if baseline is not None:
+        previous = json.loads((baseline / "captures.json").read_text())["captures"]
+        if [c["digest"] for c in captures] != [c["digest"] for c in previous]:
+            raise ValueError("Baseline RAWs or order differ")
+        before = collect(baseline)
     with (root / "metrics.tsv").open() as stream:
         measurements = list(csv.DictReader(stream, delimiter="\t"))
     records = []
@@ -36,6 +41,11 @@ def collect(root):
                             lens=camera.get("lens", "—"), iso=camera.get("iso", "—"),
                             f=camera.get("aperture", 0), mm=camera.get("focalLength", 0),
                             seconds=camera.get("exposureTime", 0)))
+        if baseline is not None:
+            old = before[i - 1]["variants"]
+            if old.keys() != variants.keys() or old["camera"] != variants["camera"]:
+                raise ValueError(f"Baseline profiles or camera JPEG differ for {key}")
+            records[-1]["before"] = {k: v for k, v in old.items() if k != "camera"}
     if not records:
         raise ValueError("No samples")
     return records
@@ -43,7 +53,7 @@ def collect(root):
 
 PAGE = """<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Redlamp · 机内 JPEG 对照</title>
+<title>Redlamp · 实拍对照</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:1450px;padding:22px 3%;background:#161617;color:#fafafa;
 font:14px -apple-system,BlinkMacSystemFont,sans-serif;font-variant-numeric:tabular-nums}
@@ -64,19 +74,21 @@ display:block;border-radius:6px}nav small{position:absolute;left:5px;bottom:5px;
 padding:1px 4px;color:white}footer{justify-content:center;color:#bbb;gap:22px}strong{color:white;font-weight:540}
 footer+p{text-align:center;font-size:12px}#ev.high{color:#ffbf78}
 </style>
-<header><h1>Redlamp　/　机内 JPEG 对照</h1><button id="normal">默认外观</button>
+<header><h1>Redlamp　/　实拍对照</h1><button id="baseline" hidden>修复前后</button><button id="normal">默认外观</button>
 <button id="st">Camera ST</button></header><p id="caption"></p>
 <main><img id="left" alt="相机内嵌 JPEG"><img id="right" alt="Redlamp 输出">
-<span>相机内嵌 JPEG</span><span id="profile"></span>
-<input type="range" min="0" max="100" value="50" aria-label="拖动比较相机与 Redlamp"></main>
+<span id="reference">相机内嵌 JPEG</span><span id="profile"></span>
+<input type="range" min="0" max="100" value="50" aria-label="拖动比较左右两侧照片"></main>
 <nav aria-label="选择样片"></nav>
 <footer><div>中间调差异　<strong id="ev"></strong></div>
-<div>相机 R / G / B　<strong id="ref"></strong></div><div>Redlamp R / G / B　<strong id="out"></strong></div></footer>
-<p>拖动分界线比较同一张照片。橙色表示中间调差异超过 0.3 EV。<br>
+<div><span id="source">相机</span> R / G / B　<strong id="ref"></strong></div><div>Redlamp R / G / B　<strong id="out"></strong></div></footer>
+<p>拖动分界线比较同一张照片。中间调差异以机内 JPEG 为基准，橙色表示超过 0.3 EV。<br>
 RGB 表示各通道达到 254 或 255 的像素占比。相机 JPEG 的裁边、镜头修正和曲线可能不同。</p>
 <script>
 const rows=DATA_HERE, $=s=>document.querySelector(s), menu=$('nav')
-let index=0, preferred='default'
+let index=0, compareEdits=!!rows[0].before, preferred=compareEdits?'Camera ST':'default'
+$('#baseline').hidden=!compareEdits
+$('#baseline').onclick=()=>{compareEdits=!compareEdits;show(index)}
 rows.forEach(({key,variants},i)=>{
   const button=document.createElement('button'), image=new Image(), label=document.createElement('small')
   label.textContent=key; image.src=variants.camera.src;image.alt=''
@@ -87,14 +99,19 @@ function show(i){
   const r=rows[i], variants=r.variants, name=variants[preferred]?preferred:'default', current=variants[name]
   $('#caption').textContent=[r.key,r.model,r.lens,Math.round(r.mm)+' mm','ƒ/'+Number(r.f.toFixed(1)),
     r.seconds>0?'1/'+Math.round(1/r.seconds)+' s':'—','ISO '+r.iso,current.tiles+' 个中间调样区'].join('　·　')
-  $('#left').src=variants.camera.src;$('#right').src=current.src
-  $('#profile').textContent=name==='default'?'Redlamp 默认':name
+  const ref=compareEdits?r.before[name]:variants.camera
+  $('#baseline').setAttribute('aria-pressed',compareEdits)
+  $('#source').textContent=compareEdits?'修复前':'相机'
+  $('#reference').textContent=$('#left').alt=compareEdits?'修复前':'相机内嵌 JPEG'
+  $('#left').src=ref.src;$('#right').src=current.src
+  $('#profile').textContent=(compareEdits?'修复后 · ':'')+(name==='default'?'Redlamp 默认':name)
   $('#st').disabled=!variants['Camera ST']
   $('#normal').setAttribute('aria-pressed',name==='default');$('#st').setAttribute('aria-pressed',name==='Camera ST')
   const value=Number(current.ev)
-  $('#ev').textContent=Number.isFinite(value)?(value>0?'+':'')+value.toFixed(3)+' EV':'样区不足'
+  const ev=v=>Number.isFinite(v)?(v>0?'+':'')+v.toFixed(3)+' EV':'样区不足'
+  $('#ev').textContent=(compareEdits?ev(Number(ref.ev))+' → ':'')+ev(value)
   $('#ev').classList.toggle('high',Math.abs(value)>0.3)
-  $('#ref').textContent=variants.camera.rgb.join(' / ')+' %';$('#out').textContent=current.rgb.join(' / ')+' %'
+  $('#ref').textContent=ref.rgb.join(' / ')+' %';$('#out').textContent=current.rgb.join(' / ')+' %'
   Array.from(menu.children).forEach((b,n)=>b.setAttribute('aria-pressed',i===n))
 }
 $('#normal').onclick=()=>{preferred='default';show(index)}
@@ -106,5 +123,6 @@ show(0)
 
 if __name__ == "__main__":
     directory = Path(sys.argv[1])
-    data = json.dumps(collect(directory), allow_nan=False).replace("<", r"\u003c")
+    baseline = Path(sys.argv[2]) if len(sys.argv) > 2 else None
+    data = json.dumps(collect(directory, baseline), allow_nan=False).replace("<", r"\u003c")
     (directory / "compare.html").write_text(PAGE.replace("DATA_HERE", data))

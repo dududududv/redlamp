@@ -84,7 +84,7 @@ struct DevelopParams {
                               // BaselineExposure gain its input assumes, w the weight of max(R, G, B)
     float4 gainTableWeights;  // weights of R, G, B and min(R, G, B) (ProPhoto)
     float4 gainTableGrid;     // xy the map's origin, zw its spacing, relative to the raw image
-    float4 calibration;       // x Calibration's Shadows Tint (-1 green ... 1 magenta)
+    float4 calibration;       // x Calibration's Shadows Tint (-1 green ... 1 magenta), y output shoulder fraction
     float4 vignette2;         // x Post-Crop Vignetting's Highlights (0...1)
     float4 spots;             // x 1 = Visualize Spots, y its threshold (log luminance)
     float4 pointColor;        // x Point Color's swatch count; y the swatch Visualize Range shows, plus one (0 none);

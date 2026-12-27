@@ -853,7 +853,10 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
         guard let current = currentSession() else { return [:] }
         if current.isRaw {
             guard let photo = try? revisions.session(for: recipe, base: current) else { return [:] }
-            return ImageAnalysis.autoTone(session: photo, recipe: recipe.rendered)
+            let edit = recipe.rendered
+            let look = edit.processVersion >= 22 && edit.baseLook.isAdobeProfile
+                ? resolveBaseLook(edit.baseLook, session: photo) : nil
+            return ImageAnalysis.autoTone(session: photo, recipe: edit, baseLook: look)
         }
 
         // A JPEG already has a tone curve. Measure the actual crop, look and edits, excluding

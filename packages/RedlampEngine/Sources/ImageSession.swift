@@ -307,6 +307,14 @@ final class ImageSession: @unchecked Sendable {
             + analysis.pixels.withUnsafeBytes(\.count) + (rawSource?.decoded.samples.withUnsafeBytes(\.count) ?? 0)
     }
 
+    /// The bench's only 7M5 estimate came from a reduced ARW6 file. Full-size lossless
+    /// ARWs follow the Sony family estimate until a matching calibration is available.
+    var usesFullSizeSony7M5: Bool {
+        guard isRaw, info.model == "ILCE-7M5", let identity = info.diagnostics?.identity else { return false }
+        return identity.format.uppercased() == "ARW" && identity.decoder == "sony_ljpeg_load_raw"
+            && identity.imageSize == PixelSize(width: 7028, height: 4688)
+    }
+
     /// The stops added to Exposure: a DNG's BaselineExposure or, under Redlamp Reproduction, the
     /// edit's anchor (the typical one when it has none). A bitmap has neither. From process 16
     /// every look anchors a raw (CAM-29): Redlamp Reproduction at the anchor, every other look at
@@ -314,16 +322,25 @@ final class ImageSession: @unchecked Sendable {
     /// estimate when the edit has no anchor. Redlamp Reproduction's Amount mixes the two as it
     /// mixes Redlamp Color's curve in, so that Amount 0 renders as Redlamp Color. From process 19
     /// the stops the camera underexposed the photo by for its D-Range are added (CAM-35).
-    func baseExposure(for recipe: EditRecipe) -> Double {
+    func baseExposure(for recipe: EditRecipe, baseLook: BaseLookRegistry.Resolved? = nil) -> Double {
         guard recipe.processVersion >= 16 else {
             guard recipe.baseLook.isReproduction else { return baselineExposure }
             return isRaw ? recipe.exposureAnchor?.stops ?? ExposureAnchor.typicalStops : 0
         }
         guard isRaw else { return 0 }
-        let anchor = recipe.exposureAnchor ?? ExposureAnchorTable.bundled.anchor(for: info) ?? .typical(for: nil)
+        let table = ExposureAnchorTable.bundled
+        var anchor = recipe.exposureAnchor ?? table.anchor(for: info) ?? .typical(for: nil)
+        if recipe.processVersion >= 22, usesFullSizeSony7M5, anchor == table.anchor(for: info) {
+            anchor = table.anchor(make: info.make, model: nil, format: "ARW")
+        }
         let shift = recipe.processVersion >= 19 ? info.exposureShift ?? 0 : 0
         let stops = anchor.stops(baseline: baselineExposure) + shift
         let lift = ExposureAnchor.typicalStops - ExposureAnchor.lookStops
+        // Camera ST already supplies its own tone curve and baseline offset. Keep the
+        // Redlamp curve's lift only in proportion to its share of the blend.
+        if recipe.processVersion >= 22, baseLook?.usesSonyStandardCurve == true {
+            return stops - lift - ExposureAnchor.lookStops * min(max(recipe.baseLook.amount / 100, 0), 1)
+        }
         guard recipe.baseLook.isReproduction else { return stops - lift }
         return stops - (1 - min(max(recipe.baseLook.amount / 100, 0), 1)) * lift
     }

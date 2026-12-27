@@ -274,6 +274,13 @@ static inline float3 gamutMap(float3 rec2020, constant DevelopParams &p) {
     if (hi - lo < 1e-7f) return clipped;
     float clippedLo = min3(clipped.r, clipped.g, clipped.b);
     float clippedHi = max3(clipped.r, clipped.g, clipped.b);
+    // Reserve a fraction of the span above the darkest channel. The shoulder has unit
+    // slope at the join, preserves hue, and leaves the neutral axis and white alone.
+    float width = p.calibration.y * (1.0f - clippedLo);
+    if (width > 0.0f && hi > 1.0f - width) {
+        float excess = hi - (1.0f - width);
+        clippedHi = 1.0f - width * width / (width + excess);
+    }
     return clippedLo + (clippedHi - clippedLo) * (rgb - lo) / (hi - lo);
 }
 

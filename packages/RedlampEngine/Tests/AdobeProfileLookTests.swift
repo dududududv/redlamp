@@ -181,7 +181,11 @@ struct AdobeProfileLookTests {
     ]
     static let patchSize = 8
 
-    func session(_ colors: [SIMD3<Float>], model: String = "EOS R5") throws -> ImageSession {
+    func session(
+        _ colors: [SIMD3<Float>],
+        model: String = "EOS R5",
+        sony: RawFileIdentity? = nil,
+    ) throws -> ImageSession {
         let size = Self.patchSize
         let (width, height) = (size * colors.count, size)
         let white: Float = 65535
@@ -198,8 +202,14 @@ struct AdobeProfileLookTests {
             url: URL(fileURLWithPath: "/patches.cr3"), pixelSize: PixelSize(width: width, height: height), isRaw: true,
             sensorDescription: "synthetic",
         )
-        info.make = "Canon"
-        info.model = model
+        info.make = sony == nil ? "Canon" : "Sony"
+        info.model = sony?.model ?? model
+        if let sony {
+            info.url = URL(fileURLWithPath: "/patches.ARW")
+            info.diagnostics = DecodeDiagnostics(
+                identity: sony, measurements: DecodeMeasurements(black: 512, nominalWhite: 16383, white: 16383),
+            )
+        }
         let decoded = DecodedImage(
             width: width, height: height, layout: .linearRGB, samples: samples, blackLevels: [0, 0, 0],
             whiteLevel: white, asShotMultipliers: SIMD3(1, 1, 1), cameraToSRGB: [1, 0, 0, 0, 1, 0, 0, 0, 1],
@@ -238,6 +248,74 @@ struct AdobeProfileLookTests {
         }
         let library = CameraProfileLibrary(locations: .init(cameraRaw: nil, userCameraRaw: root))
         return try (RedlampEngine(stillTile: 2048, cameraProfiles: library), root)
+    }
+
+    @Test func `Sony Camera ST replaces only its share of Redlamp tone lift`() throws {
+        let data = Synthetic.dcp(
+            name: "Camera ST", camera: "Sony ILCE-6700", colorMatrices: [Self.colorMatrix], illuminants: [21],
+            forwardMatrices: [Self.forward], toneCurve: [SIMD2(0, 0), SIMD2(0.5, 0.62), SIMD2(1, 1)],
+        )
+        let dcp = try #require(DCPProfile(data: data))
+        let (engine, root) = try engine(with: ["CameraProfiles/Camera ST.dcp": data])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let photo = try session(Self.patches, sony: RawFileIdentity(model: "ILCE-6700", format: "ARW"))
+        let ref = BaseLookReference(
+            id: BaseLookReference.adobeIDPrefix + dcp.identity, version: ProfileLookBake.version, name: "Camera ST",
+        )
+        var look = engine.resolveBaseLook(ref, session: photo)
+        #expect(look.usesSonyStandardCurve)
+        var edit = EditRecipe()
+        let normal = photo.baseExposure(for: edit)
+        for amount in [0.0, 50, 100, 150] {
+            edit.baseLook = ref.withAmount(amount)
+            let expected = normal - ExposureAnchor.lookStops * min(1, amount / 100)
+            #expect(abs(photo.baseExposure(for: edit, baseLook: look) - expected) < 1e-8)
+            #expect(photo.baseExposure(for: edit) == normal)
+        }
+        edit.processVersion = 21
+        #expect(photo.baseExposure(for: edit, baseLook: look) == normal)
+        edit.processVersion = 22
+        look.amountInTable = true
+        #expect(photo.baseExposure(for: edit, baseLook: look) == normal)
+        look.amountInTable = false
+        look.table = nil
+        #expect(photo.baseExposure(for: edit, baseLook: look) == normal)
+    }
+
+    @Test func `Sony 7M5 lossless mode keeps target anchors and legacy rendering`() throws {
+        var identity = RawFileIdentity(
+            model: "ILCE-7M5", format: "ARW", decoder: "sony_ljpeg_load_raw",
+            imageSize: PixelSize(width: 7028, height: 4688),
+        )
+        let photo = try session(Self.patches, sony: identity)
+        func shoulder(_ photo: ImageSession, _ edit: EditRecipe) -> Float {
+            DevelopParameters.make(
+                recipe: edit, session: photo, outputSize: photo.orientedSize, encoding: .sRGB, showClipping: false,
+            ).params.calibration.y
+        }
+        let table = ExposureAnchorTable.bundled
+        let estimate = try #require(table.anchor(for: photo.info))
+        let family = table.anchor(make: "Sony", model: nil, format: "ARW")
+        var edit = EditRecipe()
+        let lift = ExposureAnchor.typicalStops - ExposureAnchor.lookStops
+        #expect(photo.baseExposure(for: edit) == family.stops - lift)
+        #expect(shoulder(photo, edit) > 0)
+        edit.exposureAnchor = estimate
+        #expect(photo.baseExposure(for: edit) == family.stops - lift)
+        edit.processVersion = 21
+        #expect(photo.baseExposure(for: edit) == estimate.stops - lift)
+        #expect(shoulder(photo, edit) == 0)
+        edit.processVersion = 22
+        edit.exposureAnchor?.source = .target
+        #expect(photo.baseExposure(for: edit) == estimate.stops - lift)
+        edit.exposureAnchor = nil
+        identity.decoder = "sony_arw6_load_raw"
+        let reduced = try session(Self.patches, sony: identity)
+        #expect(reduced.baseExposure(for: edit) == estimate.stops - lift)
+        #expect(shoulder(reduced, edit) == 0)
+        identity.decoder = "sony_ljpeg_load_raw"
+        identity.imageSize = PixelSize(width: 4640, height: 3088)
+        #expect(try !session(Self.patches, sony: identity).usesFullSizeSony7M5)
     }
 
     @Test func `an Adobe look renders with its profile's matrices and HueSatMap`() throws {
