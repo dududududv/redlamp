@@ -48,6 +48,11 @@ extension EditorModel {
     /// It blocks rather than awaits: `terminate` can be called from inside a main-queue block,
     /// where nothing else on the main actor runs until it returns.
     public func saveBeforeQuitting(within limit: Duration = .seconds(2)) -> QuitSaving {
+        // Termination can precede mouse-up. Finalize the value's history step before
+        // taking the last sidecar snapshot, while the same photo is still open.
+        if openEdit != nil, currentVisit != nil {
+            endEdit()
+        }
         // A rating on a protected photo fails again without counting among the queue's failures.
         let protected = failedSaves.filter { !$0.value.error.canRetry }.keys
         for url in failedSaves.keys {

@@ -100,6 +100,21 @@ struct EditorHistoryTests {
         #expect(step.before == "0.00" && step.after == "+0.50")
     }
 
+    @Test func `quitting during a slider edit saves the last value and its history together`() async throws {
+        let (editor, cleanup) = try await openEditor()
+        defer { cleanup() }
+        let model = editor.model
+        model.beginEdit(.exposure)
+        model.setValue(.exposure, 0.5)
+        model.setValue(.exposure, 0.77)
+        #expect(model.saveBeforeQuitting() == .saved)
+        let sessions = SidecarStore().loadHistory(for: editor.photo)
+        let session = try #require(sessions.first)
+        #expect(session.steps.count == 2)
+        #expect(session.steps.last?.recipe[.exposure] == 0.77)
+        #expect(model.openEdit == nil)
+    }
+
     @Test func `a drag is one step from the value it started at`() async throws {
         let (editor, cleanup) = try await openEditor()
         defer { cleanup() }
