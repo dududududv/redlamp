@@ -74,6 +74,10 @@ public extension Recipe {
                     blend(.tint, to: target.tint)
                     result.whiteBalanceMode = abs(t - 1) < 0.001 ? mode : .custom
                 }
+            case .tone:
+                for parameter in group.parameters where importedToneFields?.contains(parameter) != false {
+                    blend(parameter, to: settings[parameter])
+                }
             case .border:
                 for parameter in group.parameters {
                     result[parameter] = settings[parameter]

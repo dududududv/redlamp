@@ -28,6 +28,8 @@ public struct Recipe: Sendable, Hashable, Identifiable {
     /// The setting groups the recipe controls; everything else is left as it is.
     public var includes: Set<RecipeSettingGroup>
     public var settings: RecipeSettings
+    /// Only newly imported partial XMP tone groups have this list. Nil retains legacy whole-group behaviour.
+    public var importedToneFields: [ParameterID]?
     public var baseLook: BaseLookReference?
     /// Base Looks the recipe carries with it, so it renders anywhere without other files.
     public var embeddedBaseLooks: [BaseLookPackage]
@@ -567,7 +569,7 @@ public struct LookTableFile: Codable, Sendable, Hashable {
 extension Recipe: Codable {
     private enum CodingKeys: String, CodingKey, CaseIterable {
         case format, id, version, name, group, summary, author, license, tags, processVersion, includes
-        case settings, baseLook, embeddedBaseLooks, source, lintWaivers, signature, created
+        case settings, importedToneFields, baseLook, embeddedBaseLooks, source, lintWaivers, signature, created
     }
 
     public init(from decoder: Decoder) throws {
@@ -591,6 +593,7 @@ extension Recipe: Codable {
             includes = RecipeSettings.inferredIncludes(settings)
         }
         self.settings = settings
+        importedToneFields = try container.decodeIfPresent([ParameterID].self, forKey: .importedToneFields)
         baseLook = try container.decodeIfPresent(BaseLookReference.self, forKey: .baseLook)
         if baseLook != nil, includeNames == nil {
             includes.insert(.baseLook)
@@ -622,6 +625,7 @@ extension Recipe: Codable {
         try container.encode(processVersion, forKey: .processVersion)
         try container.encode(includes.sorted().map(\.rawValue) + settings.unknownIncludes, forKey: .includes)
         try container.encode(settings, forKey: .settings)
+        try container.encodeIfPresent(importedToneFields, forKey: .importedToneFields)
         try container.encodeIfPresent(baseLook, forKey: .baseLook)
         if !embeddedBaseLooks.isEmpty {
             try container.encode(embeddedBaseLooks, forKey: .embeddedBaseLooks)

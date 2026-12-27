@@ -409,7 +409,10 @@ struct LightroomPresetMappingTests {
         photo[.calibrationRedHue] = -20
         let applied = imported.recipe.apply(to: photo)
         #expect(applied[.exposure] == 1)
-        #expect(applied[.contrast] == 0)
+        #expect(applied[.contrast] == 30)
+        var legacy = imported.recipe
+        legacy.importedToneFields = nil
+        #expect(legacy.apply(to: photo)[.contrast] == 0)
         #expect(applied[.grainAmount] == 20)
         #expect(applied[.vignetteAmount] == 0)
         #expect(applied[.clarity] == 25)
@@ -750,5 +753,35 @@ struct LightroomPresetRealWorldTests {
         #expect(decoded.includes == recipe.includes)
         #expect(decoded.settings == recipe.settings)
         #expect(decoded.name == recipe.name)
+    }
+}
+
+struct LightroomToneCoverageTests {
+    @Test func `negative zero and positive values only change the named field`() throws {
+        let controls: [(String, ParameterID)] = [
+            ("Exposure2012", .exposure),
+            ("Contrast2012", .contrast),
+            ("Highlights2012", .highlights),
+            ("Shadows2012", .shadows),
+        ]
+        var base = EditRecipe()
+        for (_, field) in controls {
+            base[field] = field == .exposure ? 0.25 : 12
+        }
+        base[.whites] = 8
+        for (key, field) in controls {
+            for sign in [-1.0, 0, 1] {
+                let value = sign * (field == .exposure ? 0.75 : 35)
+                let imported = try LightroomPreset.convert(PresetXMP.preset([(key, String(value))]))
+                let persisted = try RecipeFile.decoder.decode(Recipe.self, from: RecipeFile.encode(imported.recipe))
+                let result = persisted.apply(to: base)
+                #expect(result[field] == value)
+                for other in RecipeSettingGroup.tone.parameters
+                    where other != field {
+                    #expect(result[other] == base[other])
+                }
+                #expect(persisted.apply(to: result) == result)
+            }
+        }
     }
 }

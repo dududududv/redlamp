@@ -16,7 +16,7 @@ extension LightroomPreset {
             throw LightroomPresetError.notAPreset
         }
         let converter = LightroomConverter(settings)
-        let recipe = Recipe(
+        var recipe = Recipe(
             id: RecipeNamespace.newLocalID(),
             name: trimmed(name) ?? trimmed(settings.text("Name")) ?? "",
             group: trimmed(settings.text("Group")) ?? "",
@@ -26,6 +26,9 @@ extension LightroomPreset {
             settings: converter.recipeSettings,
             created: Date(),
         )
+        if !converter.toneFields.isEmpty {
+            recipe.importedToneFields = converter.toneFields
+        }
         var result = LightroomPresetImport(
             recipe: recipe,
             report: LightroomImportReport(processVersion: processVersion, entries: converter.entries),
@@ -66,6 +69,7 @@ struct LightroomConverter {
     var channelCurves: [CurveChannel: [CurvePoint]] = [:]
     var entries: [LightroomImportReport.Entry] = []
     /// A photo's Base Look, crop and its angle, which a recipe doesn't carry.
+    var toneFields: [ParameterID] = []
     var baseLook: BaseLookReference?
     var crop: (rect: CropRect, angle: Double)?
     /// What renders a photo's profile, as its report says.
@@ -318,6 +322,9 @@ struct LightroomConverter {
     mutating func store(_ spec: ParameterSpec, _ value: Double, keepingDefault: Bool = false) {
         if let group = RecipeSettingGroup(parameter: spec.id) {
             includes.insert(group)
+            if group == .tone {
+                toneFields.append(spec.id)
+            }
         }
         values[spec.id] = keepingDefault || abs(value - spec.defaultValue) > 1e-9 ? value : nil
     }

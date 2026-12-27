@@ -1,9 +1,9 @@
 import Foundation
 import RedlampEngineAPI
-import RedlampRecipes
 import RedlampServices
 import simd
 import Testing
+@testable import RedlampRecipes
 
 /// Installing files: look tables in every format, read in the space they were made for
 /// exactly as the parsers read them, and recipe files as they are.
@@ -300,7 +300,13 @@ struct RecipeLibraryPresetTests {
         #expect(summary.failures.prefix(2) == [
             "Old Matte.xmp: \(refusal)", "Photos: There are no Lightroom presets or Fujifilm LUTs in this folder",
         ])
-        #expect(summary.failures.last?.hasPrefix("missing.redrecipe: The file") == true)
+        let missing = root.appending(path: "missing.redrecipe")
+        let error = try #require(throws: CocoaError.self) { try RecipeLibrary.read(
+            importing: missing,
+            reading: InProcessDecoder(),
+        ) }
+        #expect(error.code == .fileReadNoSuchFile)
+        #expect(summary.failures.last == "missing.redrecipe: " + RecipeLibrary.reason(error))
         #expect(library.all.map(\.name) == ["Teal"] && library.all.first?.id == summary.imported.first?.recipe.id)
     }
 
