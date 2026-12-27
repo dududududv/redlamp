@@ -12,6 +12,38 @@ struct ThumbnailPacksTests {
         folder.appending(path: name)
     }
 
+    @Test func `a rapid import respects the disk budget even when all packs are new`() throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let disk = FileManager.default
+        try disk.createDirectory(at: directory, withIntermediateDirectories: true)
+        let original = directory.appending(path: "original.ARW")
+        let edit = directory.appending(path: "original.ARW.redlamp/edit.json")
+        try disk.createDirectory(at: edit.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let unrelated = directory.appending(path: "other.rltp")
+        let payload = Data(repeating: 8, count: 2048)
+        for file in [original, edit, unrelated] {
+            try payload.write(to: file)
+        }
+        let packs = ThumbnailPacks(directory: directory, budget: 9000)
+        let inputs = (0 ..< 20).map { directory.appending(path: "folder-\($0)/image.ARW") }
+        for url in inputs {
+            packs.store(payload, for: url, size: 100, modified: date)
+        }
+        let bytes = try inputs.reduce(0) { size, url in
+            let pack = packs.packURL(for: url.deletingLastPathComponent())
+            guard disk.fileExists(atPath: pack.path) else { return size }
+            return try size + (pack.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
+        }
+        let reopened = ThumbnailPacks(directory: directory, budget: 9000)
+        let hits = inputs.suffix(3).count { reopened.jpeg(for: $0, size: 100, modified: date) == payload }
+        print("CACHE-BENCH bytes=\(bytes) hot=\(hits)/3")
+        #expect(bytes <= packs.budget)
+        #expect(hits == 3)
+        for file in [original, edit, unrelated] {
+            #expect(try Data(contentsOf: file) == payload)
+        }
+    }
+
     @Test func `a stored thumbnail reads back only while the photo is unchanged`() throws {
         defer { try? FileManager.default.removeItem(at: directory) }
         let packs = ThumbnailPacks(directory: directory)

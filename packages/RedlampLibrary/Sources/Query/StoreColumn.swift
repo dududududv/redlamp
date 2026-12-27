@@ -115,6 +115,24 @@ public struct StoreColumn<Element: FixedWidthInteger & Sendable>: Sendable {
         count += 1
     }
 
+    /// Joining independently coded columns. Copy identity maps (including an
+    /// entirely empty field) as a block. Otherwise reserve and detach once.
+    mutating func append(_ source: StoreColumn, remapping codes: [Element]) {
+        guard !source.isEmpty else { return }
+        if codes.enumerated().allSatisfy({ $0.offset == Int($0.element) }) {
+            append(contentsOf: source)
+            return
+        }
+        makeUnique(room: count + source.count)
+        let destination = start.unsafelyUnwrapped + count
+        source.withUnsafeBufferPointer { values in
+            for row in values.indices {
+                destination[row] = codes[Int(values[row])]
+            }
+        }
+        count += source.count
+    }
+
     mutating func append(contentsOf elements: some Sequence<Element>) {
         let copied: Void? = elements.withContiguousStorageIfAvailable { values in
             guard !values.isEmpty else { return }

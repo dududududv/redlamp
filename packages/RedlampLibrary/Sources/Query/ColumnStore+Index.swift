@@ -98,9 +98,17 @@ extension IndexQueries {
             kind: row.int(at: 13), name: row.string(at: 14) ?? "",
         ))
         columns.shutter = row.optionalDouble(at: 15)
-        let details: [ColumnStore.Details] = [.location, .title, .caption, .xmp]
-        for (offset, detail) in details.enumerated() where row.bool(at: 16 + Int32(offset)) {
-            columns.details.insert(detail)
+        if row.bool(at: 16) {
+            columns.details.insert(.location)
+        }
+        if row.bool(at: 17) {
+            columns.details.insert(.title)
+        }
+        if row.bool(at: 18) {
+            columns.details.insert(.caption)
+        }
+        if row.bool(at: 19) {
+            columns.details.insert(.xmp)
         }
         columns.sidecarModified = row.optionalDouble(at: 20)
         columns.size = row.int64(at: 21)

@@ -36,7 +36,7 @@ public final class ThumbnailPacks: Sendable {
 
     public init(directory: URL = ThumbnailPacks.defaultDirectory, budget: Int64 = 1 << 30) {
         self.directory = directory
-        self.budget = budget
+        self.budget = max(0, budget)
         state = Mutex(State())
     }
 
@@ -61,7 +61,8 @@ public final class ThumbnailPacks: Sendable {
 
     /// Caches `jpeg` for `photo`.
     public func store(_ jpeg: Data, for photo: URL, size: Int64, modified: Date) {
-        guard let pack = pack(for: photo.deletingLastPathComponent(), creating: true) else { return }
+        guard budget > 0, jpeg.count < budget,
+              let pack = pack(for: photo.deletingLastPathComponent(), creating: true) else { return }
         let added = pack.append(photo.lastPathComponent, size: size, modified: modified, jpeg: jpeg)
         let over = state.withLock { state -> Bool in
             guard let total = state.total else { return false }
@@ -84,9 +85,10 @@ public final class ThumbnailPacks: Sendable {
         let url = packURL(for: folder)
         let key = url.lastPathComponent
         let existing = state.withLock { state -> Pack? in
+            guard let pack = state.open[key] else { return nil }
             state.tick += 1
             state.lastUse[key] = state.tick
-            return state.open[key]
+            return pack
         }
         if let existing {
             return existing
@@ -101,11 +103,17 @@ public final class ThumbnailPacks: Sendable {
             }
             guard let opened = Pack(url: url) else { return nil }
             state.open[key] = opened
+            state.tick += 1
+            state.lastUse[key] = state.tick
+            if opened.created, let total = state.total {
+                state.total = total + Int64(Pack.headerSize)
+            }
             // Packs past the limit are closed once nothing reading them holds them.
             if state.open.count > Self.openLimit {
                 let oldest = state.open.keys.sorted { state.lastUse[$0, default: 0] < state.lastUse[$1, default: 0] }
                 for key in oldest.prefix(state.open.count - Self.openLimit) {
                     state.open.removeValue(forKey: key)
+                    state.lastUse[key] = nil
                 }
             }
             return (opened, state.total == nil)
@@ -144,29 +152,40 @@ public final class ThumbnailPacks: Sendable {
     }
 
     private func packFiles() -> [PackFile] {
-        let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
+        let keys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey]
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys))
-        return (files ?? []).filter { $0.pathExtension == "rltp" }.map { url in
-            let values = try? url.resourceValues(forKeys: Set(keys))
+        return (files ?? []).compactMap { url in
+            let stem = url.deletingPathExtension().lastPathComponent
+            guard url.pathExtension == "rltp", stem.count == 32, stem.allSatisfy(\.isHexDigit),
+                  let values = try? url.resourceValues(forKeys: Set(keys)),
+                  values.isRegularFile == true, values.isSymbolicLink != true else { return nil }
             return PackFile(
-                url: url, size: Int64(values?.fileSize ?? 0), modified: values?.contentModificationDate ?? .distantPast,
+                url: url, size: Int64(values.fileSize ?? 0), modified: values.contentModificationDate ?? .distantPast,
             )
         }
     }
 
-    /// Removes the least recently opened packs until all of them fit the budget, keeping those
-    /// opened in the last minute (the folders being looked at).
+    /// Under pressure a rapid import can fill the entire budget with new packs.
+    /// Prefer open packs in actual access order, without exempting them forever.
     private func evict() {
-        var files = packFiles().sorted { $0.modified < $1.modified }
+        let recent = state.withLock { $0.lastUse }
+        let files = packFiles().sorted {
+            let lhs = recent[$0.url.lastPathComponent] ?? 0
+            let rhs = recent[$1.url.lastPathComponent] ?? 0
+            return lhs == rhs ? $0.modified < $1.modified : lhs < rhs
+        }
         var total = files.reduce(Int64(0)) { $0 + $1.size }
-        let recent = Date().addingTimeInterval(-60)
-        while total > budget * 9 / 10, let oldest = files.first, oldest.modified < recent {
-            files.removeFirst()
-            state.withLock { state in
-                _ = state.open.removeValue(forKey: oldest.url.lastPathComponent)
+        if total > budget {
+            for file in files {
+                guard total > budget - budget / 10 else { break }
+                let key = file.url.lastPathComponent
+                state.withLock { state in
+                    guard state.lastUse[key] == recent[key], unlink(file.url.path) == 0 else { return }
+                    state.open[key] = nil
+                    state.lastUse[key] = nil
+                    total -= file.size
+                }
             }
-            try? FileManager.default.removeItem(at: oldest.url)
-            total -= oldest.size
         }
         state.withLock { $0.total = total }
     }
@@ -195,7 +214,7 @@ public final class ThumbnailPacks: Sendable {
 private final class Pack: Sendable {
     private static let magic: [UInt8] = Array("RLTP".utf8)
     private static let version: UInt32 = 1
-    private static let headerSize = 8
+    static let headerSize = 8
     /// Record length (4), name length (2), size (8), date (8), then the name and the JPEG.
     private static let recordHeaderSize = 22
 
@@ -218,12 +237,14 @@ private final class Pack: Sendable {
     }
 
     let url: URL
+    let created: Bool
     private let state: Mutex<State>
 
     init?(url: URL) {
         self.url = url
         var mapped = (try? Data(contentsOf: url, options: .alwaysMapped)) ?? Data()
-        if mapped.count < Self.headerSize || Array(mapped.prefix(4)) != Self.magic {
+        created = mapped.count < Self.headerSize || Array(mapped.prefix(4)) != Self.magic
+        if created {
             // A new pack, or one this version can't read: a fresh file is renamed over it rather
             // than truncating it, which would break a mapping another process holds.
             var header = Data(Self.magic)
