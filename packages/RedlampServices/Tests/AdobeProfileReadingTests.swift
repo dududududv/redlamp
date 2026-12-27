@@ -315,6 +315,7 @@ struct AdobeProfileReadingTests {
             ),
             "Settings/Adobe/Profiles/Camera/Faithful.xmp",
         )
+        try write(Self.dcp(name: "Camera ST", hueShift: 7), "CameraProfiles/Camera/Canon EOS R5/ST.dcp", in: user)
         try write(Data("not a profile".utf8), "CameraProfiles/broken.dcp", in: user)
         try write(Self.dcp(name: "My Profile", hueShift: 9), "CameraProfiles/Mine/My Profile.dcp", in: user)
         // The same look again in the photographer's folder is listed once.
@@ -332,8 +333,8 @@ struct AdobeProfileReadingTests {
 
         let library = CameraProfileLibrary(locations: .init(cameraRaw: shared, userCameraRaw: user, chosen: [chosen]))
         let found = library.profiles(make: "Canon", model: "EOS R5")
-        #expect(found.profiles.map(\.dcp.name) == ["Adobe Standard", "Camera Standard", "My Profile"])
-        #expect(found.profiles.map(\.source) == [.adobeRaw, .cameraMatching, .own])
+        #expect(found.profiles.map(\.dcp.name) == ["Adobe Standard", "Camera Standard", "Camera ST", "My Profile"])
+        #expect(found.profiles.map(\.source) == [.adobeRaw, .cameraMatching, .cameraMatching, .own])
         #expect(found.looks.map(\.look.name) == ["Adobe Color", "Vintage 01", "Grain"])
         #expect(found.looks.map(\.source) == [.adobeRaw, .creative, .own])
         let adobeColor = try #require(found.looks.first?.look)

@@ -162,15 +162,17 @@ func check(_ url: URL, index: Int) async throws -> Bool {
         return look.reference
     }
     let color = BuiltInBaseLook.color.reference
-    // Keep the A7M5 baseline reproducible on installations without a matching Camera ST DCP.
     // Adobe Standard is a distinct Adobe Raw look. Never borrow another camera's calibration.
-    let profiles = try [
+    var profiles = try [
         color,
         profile("Adobe Color", .adobeRaw),
         model == "ILCE-7M5"
             ? profile("Adobe Standard", .adobeRaw)
             : profile(sony ? "Camera ST" : "Camera Standard", .cameraMatching),
     ]
+    if model == "ILCE-7M5" {
+        try profiles.append(profile("Camera ST", .cameraMatching))
+    }
     let rotated = index == 1
     let rawSize = info.pixelSize
     let oriented = rotated ? PixelSize(width: rawSize.height, height: rawSize.width) : rawSize

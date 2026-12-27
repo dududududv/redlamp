@@ -180,11 +180,16 @@ public final class CameraProfileLibrary: Sendable {
         }
         if let user = locations.userCameraRaw {
             if isRaw {
-                candidates += Self.files(
-                    in: user.appending(path: "CameraProfiles", directoryHint: .isDirectory),
-                    extensions: ["dcp"],
-                )
-                .map { ($0, .own) }
+                let profiles = user.appending(path: "CameraProfiles", directoryHint: .isDirectory)
+                let matching = profiles.appending(path: "Camera", directoryHint: .isDirectory)
+                for file in Self.files(in: profiles, extensions: ["dcp"]) {
+                    // A per-user installation can mirror Adobe's Camera/<model> hierarchy.
+                    // The DCP's embedded camera identity is independently checked below.
+                    let folder = file.deletingLastPathComponent()
+                    let matches = folder.deletingLastPathComponent().standardizedFileURL == matching.standardizedFileURL
+                        && DCPProfile.names(folder.lastPathComponent, camera: make, model)
+                    candidates.append((file, matches ? .cameraMatching : .own))
+                }
             }
             candidates += Self.files(
                 in: user.appending(path: "Settings", directoryHint: .isDirectory),
