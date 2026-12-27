@@ -73,3 +73,46 @@ struct LibrarySearchTests {
         #expect(search.paths == ["2019/Algarve/Sunset.JPG", "2024/Studio/IMG_0010.CR3"].map(Self.path))
     }
 }
+
+extension LibrarySearchTests {
+    @Test func `bilingual keyword rules agree with search and a saved smart collection after restart`() async throws {
+        let library = try await QueryTestLibrary.make()
+        let location = library.index.url
+        let folder = library.sandbox.directory
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let ids = library.ids
+        try await library.index.write { writer in
+            for id in ids.prefix(3) {
+                try writer.setKeywords(["运动/赛车", "Sport/Racing"], forPhoto: id)
+            }
+        }
+        let path = try #require(CollectionPath("精选 Racing"))
+        let text = "kw:赛车 kw:racing date:2024-06-14 rating>=4 lens:35"
+        let query = try LibraryQuery(parsing: text)
+        let rules = try QueryRules(parsing: "date:2024-06-14 rating>=4 lens:35")
+        var filters = rules
+        filters.rules.append(.filter(.init(.keyword, .equal, [.text("运动/赛车")]), negated: false))
+        filters.rules.append(.filter(.init(.keyword, .equal, [.text("Sport/Racing")]), negated: false))
+        let smart = CollectionDefinitions(collections: [path: .smart(query.description)])
+        try smart.save(to: CollectionDefinitions.url(in: LibraryPaths(root: folder)))
+        for restarted in [false, true] {
+            let index = restarted ? try await LibraryIndex.open(at: location) : library.index
+            let engine = QueryEngine(index: index)
+            for loaded in [false, true] {
+                if loaded {
+                    try await engine.load()
+                }
+                #expect(try await engine.ids(text) == [ids[0]])
+                #expect(try await engine.ids(LibraryQuery(filters).description) == [ids[0]])
+                #expect(try await engine.ids("kw:运动 kw:RACING date:2024-06 lens:35").sorted() == Array(ids.prefix(2)))
+                #expect(try await engine.ids(text + " lens:rf").isEmpty)
+            }
+            let direct = try await LibrarySearch.run(query, index: index)
+            let saved = try await LibrarySearch.run(.all, in: path, index: index)
+            #expect(direct.paths == [Self.path("2024/Lisbon Trip/DSCF0001.RAF")])
+            #expect(saved.paths == direct.paths)
+            try await engine.saveSnapshot()
+            await index.close()
+        }
+    }
+}
