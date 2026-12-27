@@ -5,12 +5,16 @@ extension CameraRawSettings {
     /// Lightroom Classic and Camera Raw write `crs:PresetType` in every XMP preset; without it, a
     /// preset's own name, group or UUID with no photo metadata and no `crs:RawFileName` still
     /// counts. A profile (`PresetType` Look) isn't a develop preset.
+    var isLookProfile: Bool {
+        text("PresetType")?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "look"
+    }
+
     var isPreset: Bool {
-        if let type = text("PresetType"), !isBlank("PresetType") {
-            return type != "Look"
+        guard !isLookProfile, !describesPhoto, values["RawFileName"] == nil else { return false }
+        if !isBlank("PresetType"), text("PresetType") != nil {
+            return true
         }
-        return !describesPhoto && values["RawFileName"] == nil
-            && ["Name", "Group", "UUID"].contains { values[$0] != nil && !isBlank($0) }
+        return ["Name", "Group", "UUID"].contains { values[$0] != nil && !isBlank($0) }
     }
 }
 

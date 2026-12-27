@@ -341,3 +341,40 @@ struct LightroomPresetRefusalTests {
         #expect(ignored.last?.note == "Process 2010's Blacks, which Process 2012 replaced with Blacks2012.")
     }
 }
+
+struct MixedXMPAuditTests {
+    @Test func `mixed directory is read only`() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: root.appending(path: "nested"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fixtures: [String: Data] = [
+            "nested/normal.XMP": PresetXMP.preset([
+                ("PresetType", "Normal"),
+                ("Contrast2012", "+20"),
+                ("PostCropVignetteStyle", "2"),
+                ("UnsupportedField", "1"),
+            ]),
+            "camera.xmp": PresetXMP.preset([
+                ("PresetType", "Normal"),
+                ("RawFileName", "race.arw"),
+                ("Exposure2012", "+1"),
+            ]),
+            "look.xmp": PresetXMP.preset([("PresetType", " look "), ("Highlights2012", "+10")]),
+            "broken.xmp": Data("not XML".utf8),
+            "other.jpg": Data([0, 1]),
+        ]
+        for (name, bytes) in fixtures {
+            try bytes.write(to: root.appending(path: name))
+        }
+        let rows = try RecipeLibrary.auditXMP(in: root)
+        #expect(rows.map(\.kind) == [.unreadable, .photo, .look, .preset])
+        let preset = try #require(rows.last)
+        #expect(preset.mapped.contains("Contrast2012"))
+        #expect(preset.approximated.contains("PostCropVignetteStyle"))
+        #expect(preset.ignored.contains("UnsupportedField"))
+        #expect(RecipeLibrary.presets(in: root).map(\.lastPathComponent) == ["normal.XMP"])
+        for (name, bytes) in fixtures {
+            #expect(try Data(contentsOf: root.appending(path: name)) == bytes)
+        }
+    }
+}

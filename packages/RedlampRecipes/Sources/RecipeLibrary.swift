@@ -812,3 +812,80 @@ public struct LightroomReportSummary: Sendable, Equatable {
         }
     }
 }
+
+public extension RecipeLibrary {
+    struct XMPAudit: Encodable, Sendable {
+        public enum Kind: String, Encodable, Sendable { case look, preset, photo, unknown, unreadable }
+        public var file: String
+        public var kind: Kind
+        public var process: String?
+        public var mapped: [String] = []
+        public var approximated: [String] = []
+        public var ignored: [String] = []
+        public var notes: [String: String] = [:]
+        public var failure: String?
+    }
+
+    /// Classification and dry conversion only. Never install a recipe or index a photo.
+    static func auditXMP(in folder: URL) throws -> [XMPAudit] {
+        let root = folder.standardizedFileURL
+        guard try root.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true else {
+            throw CocoaError(.fileReadUnsupportedScheme)
+        }
+        var results: [XMPAudit] = []
+        var failure: Error?
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]
+        guard let files = FileManager.default.enumerator(
+            at: root,
+            includingPropertiesForKeys: Array(keys),
+            options: [.skipsHiddenFiles, .skipsPackageDescendants],
+            errorHandler: { _, error in
+                failure = error
+                return false
+            },
+        ) else { throw CocoaError(.fileReadNoPermission) }
+        while let url = files.nextObject() as? URL {
+            guard url.pathExtension.lowercased() == "xmp" else { continue }
+            var row = XMPAudit(
+                file: String(url.path.dropFirst(root.path.count))
+                    .trimmingCharacters(in: CharacterSet(charactersIn: "/")),
+                kind: .unreadable,
+            )
+            defer { results.append(row) }
+            do {
+                let info = try url.resourceValues(forKeys: keys)
+                guard info.isRegularFile == true, info.isSymbolicLink != true else {
+                    row.failure = "Skipped link or non-regular file"
+                    continue
+                }
+                let data = try contents(of: url)
+                guard let settings = CameraRawSettings(xmp: data) else {
+                    row.failure = "Invalid XMP"
+                    continue
+                }
+                row.process = settings.text("ProcessVersion")
+                if settings.isLookProfile {
+                    row.kind = .look
+                } else if settings.isPreset {
+                    row.kind = .preset
+                    let report = try LightroomPreset.convert(settings, name: nil).report
+                    row.mapped = report.entries(.mapped).map(\.setting)
+                    row.approximated = report.entries(.approximated).map(\.setting)
+                    row.ignored = report.entries(.ignored).map(\.setting)
+                    for entry in report.entries {
+                        row.notes[entry.setting] = entry.note
+                    }
+                } else if settings.describesPhoto || settings.text("RawFileName") != nil || LightroomPhoto
+                    .holdsEdit(settings) {
+                    row.kind = .photo
+                } else {
+                    row.kind = .unknown
+                }
+            } catch { row.failure = reason(error) }
+        }
+        if let failure {
+            throw failure
+        }
+        return results.sorted { $0.file < $1.file }
+    }
+}

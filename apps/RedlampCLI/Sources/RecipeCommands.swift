@@ -11,6 +11,7 @@ enum RecipeCommands {
     usage: redlamp recipe <command> [options]
 
     commands:
+      audit-xmp <folder>                       read-only JSON report of Lightroom presets, profiles and sidecars
       list [--query <text>] [--json]           every recipe; the query takes Lightroom words too
       show <recipe>                            print a recipe as JSON; with REDLAMP_FIRMWARE_MODEL, a firmware
                                                look's id (local/firmware/…) is the model's recipe at its settings
@@ -92,6 +93,14 @@ enum RecipeCommands {
 
     static func run(_ raw: [String]) async throws {
         guard let command = raw.first else { throw CLIError(description: usage) }
+        if command == "audit-xmp" {
+            guard raw.count == 2 else { throw CLIError(description: "audit-xmp needs one folder") }
+            let rows = try RecipeLibrary.auditXMP(in: URL(fileURLWithPath: raw[1], isDirectory: true))
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            try print(String(decoding: encoder.encode(rows), as: UTF8.self))
+            return
+        }
         // `--images` and `--references` take every following non-option argument.
         let rest = expandLists(Array(raw.dropFirst()), for: ["--images", "--references"])
         let library = RecipeLibrary()
