@@ -65,6 +65,40 @@ struct InCameraBalanceTests {
         #expect(ImageAnalysis.neutralEstimate(frame) == nil)
     }
 
+    /// Synthetic version of the B011 portraits beside a yellow barrier. Change the
+    /// framing without changing the light. Neither skin nor paint is a white reference.
+    @Test(arguments: [true, false])
+    func `Auto keeps skin stable as a yellow foreground fills the frame`(balancedInCamera: Bool) throws {
+        let width = 64, height = 96
+        let skin = SIMD3<Float>(0.44, 0.30, 0.24)
+        let barrier = SIMD3<Float>(0.78, 0.65, 0.15)
+        let dark = SIMD3<Float>(repeating: 0.013)
+        for top in [48, 72, 96] {
+            var samples = [UInt16]()
+            for y in 0 ..< height {
+                for x in 0 ..< width {
+                    let face = (24 ..< 40).contains(x) && (16 ..< 40).contains(y)
+                    let balanced = face ? skin : (y >= top ? barrier : dark)
+                    let camera = balancedInCamera ? balanced : balanced / SIMD3<Float>(Self.asShot)
+                    for c in 0 ..< 3 {
+                        samples.append(UInt16((Self.black + camera[c] * (Self.white - Self.black)).rounded()))
+                    }
+                }
+            }
+            let photo = try session(raw(
+                width: width, height: height, samples: samples, balancedInCamera: balancedInCamera,
+            ))
+            let model = try #require(photo.colorModel)
+            let auto = ImageAnalysis.autoWhiteBalance(session: photo, model: model)
+            #expect(auto == photo.info.asShotWhiteBalance)
+            var edit = EditRecipe()
+            edit.whiteBalanceMode = .auto
+            edit[.temperature] = auto.temperature
+            edit[.tint] = auto.tint
+            #expect(photo.whiteBalanceRatio(for: edit) == SIMD3<Double>(repeating: 1))
+        }
+    }
+
     @Test func `distributed neutral patches beat brightly coloured paint`() throws {
         let card = SIMD3<Float>(0.324, 0.3, 0.285)
         let pixels = (0 ..< 64).map { $0 % 4 == 0 ? card : SIMD3<Float>(0.85, 0.23, 0.04) }
