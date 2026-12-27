@@ -347,6 +347,18 @@ struct AdobeProfileReadingTests {
         #expect(library.profiles(make: "Nikon", model: "Z 8").profiles.isEmpty)
         #expect(library.issue(with: chosen) == nil)
         #expect(library.issue(with: user.appending(path: "CameraProfiles/broken.dcp")) != nil)
+
+        // A warm scan preserves precedence and a changed file is read again.
+        let warm = library.profiles(make: "Canon", model: "EOS R5")
+        #expect(warm.looks.map(\.url) == found.looks.map(\.url))
+        #expect(warm.profiles.map(\.url) == found.profiles.map(\.url))
+        try Data("invalid".utf8).write(to: chosen)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSince1970: 1)],
+            ofItemAtPath: chosen.path,
+        )
+        let changed = library.profiles(make: "Canon", model: "EOS R5")
+        #expect(changed.looks.map(\.look.name) == ["Adobe Color", "Vintage 01"])
     }
 }
 

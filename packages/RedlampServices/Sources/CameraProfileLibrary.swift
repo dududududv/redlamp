@@ -201,10 +201,29 @@ public final class CameraProfileLibrary: Sendable {
             candidates += Self.files(in: url, extensions: isRaw ? ["dcp", "xmp"] : ["xmp"]).map { ($0, .own) }
         }
 
+        // First open can decode dozens of independent XMP tables. Fill only
+        // cache misses in parallel, then resolve duplicates in discovery order.
+        let listed = candidates.compactMap { url, source in
+            Self.modified(url).map { (url, source, $0) }
+        }
+        let pending = files.withLock { cached in
+            var queued = Set<URL>()
+            return listed.filter { url, _, modified in
+                cached[url]?.modified != modified && queued.insert(url).inserted
+            }
+        }
+        if pending.count > 1 {
+            let workers = min(4, pending.count)
+            DispatchQueue.concurrentPerform(iterations: workers) { worker in
+                for i in stride(from: worker, to: pending.count, by: workers) {
+                    let (url, _, modified) = pending[i]
+                    _ = read(url, modified: modified)
+                }
+            }
+        }
         var found = Found()
         var seen = Set<String>()
-        for (url, source) in candidates {
-            guard let modified = Self.modified(url) else { continue }
+        for (url, source, modified) in listed {
             let file = read(url, modified: modified)
             if let dcp = file.dcp, dcp.matchesCamera(make: make, model: model),
                seen.insert("dcp/" + dcp.identity).inserted {
@@ -280,6 +299,9 @@ public final class CameraProfileLibrary: Sendable {
     }
 
     private static func modified(_ url: URL) -> Date? {
+        // A chosen URL can survive multiple scans with stale resource values.
+        var url = url
+        url.removeAllCachedResourceValues()
         let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .contentModificationDateKey])
         guard values?.isRegularFile == true else { return nil }
         return values?.contentModificationDate
