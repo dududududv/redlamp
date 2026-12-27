@@ -1067,6 +1067,11 @@
                 window.sendEvent(events[0])
                 return
             }
+            // Direct mouseDown bypasses the window's transfer of focus to the clicked field.
+            // Let the inactive window install its field editor without making the window key.
+            if let field = hit as? NSTextField, field.isEnabled, field.isEditable, field.acceptsFirstResponder {
+                window.makeFirstResponder(field)
+            }
             hit?.mouseDown(with: events[0])
             guard let release = queuedRelease() else { return }
             guard let button = hit as? NSButton, button.isEnabled, !button.isHighlighted else {
