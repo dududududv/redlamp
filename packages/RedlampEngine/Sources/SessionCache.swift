@@ -114,6 +114,9 @@ final class SessionCache: Sendable {
         /// The underlying file changed during decode. A subsequent request
         /// must wait for a fresh decode, even if it arrived before this one finished.
         var invalidated: Set<URL> = []
+        var hits = 0
+        var misses = 0
+        var discarded = 0
         var clock: UInt64 = 0
         var bytes = 0
         /// What the latest decoded session held: the guess for one not decoded yet.
@@ -128,7 +131,11 @@ final class SessionCache: Sendable {
         }
 
         mutating func touch(_ url: URL) -> ImageSession? {
-            guard var entry = ready[url] else { return nil }
+            guard var entry = ready[url] else {
+                misses += 1
+                return nil
+            }
+            hits += 1
             clock += 1
             entry.lastUse = clock
             ready[url] = entry
@@ -312,6 +319,10 @@ final class SessionCache: Sendable {
         }
     }
 
+    var diagnostics: (bytes: Int, ready: Int, pending: Int, hits: Int, misses: Int, discarded: Int) {
+        state.withLock { ($0.bytes, $0.ready.count, $0.decoding.count, $0.hits, $0.misses, $0.discarded) }
+    }
+
     /// What the cached sessions hold, as the budget counts it.
     var bytesCached: Int {
         state.withLock { $0.bytes }
@@ -350,14 +361,18 @@ final class SessionCache: Sendable {
             state.decoding.remove(url)
             let released = state.released.remove(url) != nil
             if state.invalidated.remove(url) != nil {
+                state.discarded += 1
                 return state.schedule(budget: budget)
             }
             switch result {
             case let .success(session):
                 if !released, pool == nil || state.wanted.contains(url) || state.waiters[url] != nil {
                     state.insert(session, for: url, budget: budget)
+                } else {
+                    state.discarded += 1
                 }
             case .failure(is Discarded):
+                state.discarded += 1
                 return state.schedule(budget: budget)
             case .failure:
                 if state.wanted.contains(url) {

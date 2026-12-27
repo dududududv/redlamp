@@ -133,6 +133,46 @@ struct ModuleSwitchingTests {
         #expect(fixture.engine.opened.withLock { $0.count } == opened, "the open photo wasn't opened again")
     }
 
+    @Test func `reverse steps in one turn decode only the last selection`() async throws {
+        let fixture = ModuleFixture()
+        defer { fixture.cleanUp() }
+        try await fixture.open(count: 8)
+        let model = fixture.model
+        model.select(fixture.photos[7])
+        try await fixture.eventually { model.info?.url == fixture.photos[7] }
+        let opened = fixture.engine.opened.withLock { $0.count }
+        for _ in 0 ..< 4 {
+            model.selectPrevious()
+        }
+        try await fixture.eventually { model.info?.url == fixture.photos[3] && !model.isLoading }
+        #expect(fixture.engine.opened.withLock { Array($0.dropFirst(opened)) } == [fixture.photos[3]])
+    }
+
+    @Test func `a long Library visit releases hidden pixels and resumes the same edit`() async throws {
+        let fixture = ModuleFixture()
+        defer { fixture.cleanUp() }
+        try await fixture.open(count: 3)
+        let model = fixture.model
+        model.libraryIdleDelay = .milliseconds(10)
+        let first = try #require(model.info?.url)
+        model.setValue(.exposure, 0.5)
+        let opens = fixture.engine.opened.withLock { $0.count }
+        model.showLibrary(.grid)
+        try await fixture.eventually { model.parkedPhoto == first }
+        #expect(!model.hasFrame && model.frames.current == nil)
+        model.showModule(.develop)
+        try await fixture.eventually { model.parkedPhoto == nil }
+        #expect(fixture.engine.opened.withLock { $0.count } == opens + 1)
+        #expect(model.recipe[.exposure] == 0.5)
+        model.showLibrary(.grid)
+        try await fixture.eventually { model.parkedPhoto == first }
+        let other = try #require(fixture.photos.last)
+        model.select(other)
+        model.showModule(.develop)
+        try await fixture.eventually { model.info?.url == other }
+        #expect(model.parkedPhoto == nil && model.recipe[.exposure] == 0)
+    }
+
     @Test func `the subfolder setting and the photos' order carry across`() async throws {
         let fixture = ModuleFixture()
         defer { fixture.cleanUp() }

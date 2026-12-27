@@ -237,7 +237,10 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
     }
 
     public func open(_ url: URL) async throws -> ImageInfo {
-        let generation = openGeneration.withLock { value in
+        let generation = openGeneration.withLock { value -> UInt64? in
+            // A cancelled task can reach this lock after the newer open. It may
+            // warm the cache but must never invalidate the newer generation.
+            guard !Task.isCancelled else { return nil }
             value += 1
             return value
         }
@@ -334,6 +337,13 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
         }
         let count = sessions.canPrefetchRapidly ? 4 : (worker || rapid ? 1 : 2)
         sessions.prefetch(Array(urls.prefix(count)))
+    }
+
+    /// Instantaneous session counts and cumulative lookups. No URLs or retained sessions.
+    @_spi(Harness) public var sessionStatistics: (
+        bytes: Int, ready: Int, pending: Int, hits: Int, misses: Int, discarded: Int,
+    ) {
+        sessions.diagnostics
     }
 
     public func leaveDevelop(keepingActivePhoto: Bool) {

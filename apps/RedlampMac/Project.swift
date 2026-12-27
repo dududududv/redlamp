@@ -4,6 +4,8 @@ import ProjectDescriptionHelpers
 /// What both builds' Info.plists hold. A dictionary, not Tuist's default extended, whose
 /// `NSMainStoryboardFile` names a storyboard the bundle doesn't have.
 let appInfoPlist: [String: Plist.Value] = [
+    // Avoid hoarding freed full-resolution image buffers between edits.
+    "LSEnvironment": ["MallocSpaceEfficient": "1"],
     "CFBundleDevelopmentRegion": "$(DEVELOPMENT_LANGUAGE)",
     "CFBundleExecutable": "$(EXECUTABLE_NAME)",
     "CFBundleIconFile": "",
@@ -188,7 +190,10 @@ let project = Project(
                 "CFBundleName": "RedlampDecoder",
                 "CFBundleShortVersionString": "$(MARKETING_VERSION)",
                 "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
-                "XPCService": ["ServiceType": "Application"],
+                "XPCService": [
+                    "ServiceType": "Application",
+                    "EnvironmentVariables": ["MallocSpaceEfficient": "1"],
+                ],
             ]),
             sources: ["DecoderService/**/*.swift"],
             entitlements: .file(path: "DecoderService/RedlampDecoder.entitlements"),

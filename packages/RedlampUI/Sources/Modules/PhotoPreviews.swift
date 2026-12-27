@@ -112,6 +112,13 @@ public final class PhotoPreviews {
         start(item, key, lane: .onScreen, completions: [completion])
     }
 
+    /// Grid cells use their own thumbnails. Stop reading ahead for a hidden loupe.
+    func dropUnused() {
+        prefetch([])
+        cancel()
+        recent.removeAll()
+    }
+
     /// Drops the preview being waited for, unless it's being read ahead; its requests complete with nil.
     public func cancel() {
         guard let key = asked else { return }

@@ -1018,6 +1018,13 @@ public final class EditorModel {
     /// Develop is shown: the active photo opens there unless it's open, or opening, already, shown from its
     /// preview until its render lands.
     func openActivePhoto() {
+        libraryIdleTask?.cancel()
+        libraryIdleTask = nil
+        if let parkedPhoto, parkedPhoto == selection, info?.url == parkedPhoto, opening == nil {
+            openChosenEdit()
+            restoreParkedPhoto(parkedPhoto)
+            return
+        }
         guard let selection, !isLoading, opening == nil else { return }
         guard info?.url != selection else { return openChosenEdit() }
         open(selection, keepingSelection: true)
@@ -1029,6 +1036,7 @@ public final class EditorModel {
     /// Opens `url` in the engine and reads its sidecar; the editor changes to it once it's read, and
     /// unless `keepingSelection`, it becomes the only photo selected then.
     private func open(_ url: URL, keepingSelection: Bool) {
+        parkedPhoto = nil
         openStarted = .now
         // Made again before the photo is read, over the base its saves were tracking, so what
         // another writer saved meanwhile is merged, and the read shows the result.
@@ -1091,6 +1099,9 @@ public final class EditorModel {
         leave(for: url, keepingSelection: keepingSelection, ready: false)
         showPlaceholder(for: url)
         openTask = Task { [engine] in
+            // Several navigation events can arrive in a single main-actor turn.
+            // Don't start a sidecar read or decode for a visit already superseded.
+            guard !Task.isCancelled else { return }
             let loading = Task { await readSidecar() }
             do {
                 let opened = try await engine.open(url)
@@ -1253,6 +1264,7 @@ public final class EditorModel {
         // the Library's held arrow keys leave a photo many times a second, Develop's views listening beneath it.
         // Cleared first so the resets below don't render the outgoing photo.
         if !ready, info != nil {
+            parkedPhoto = nil
             if module == .library || url == nil {
                 engine.leaveDevelop(keepingActivePhoto: false)
             }
@@ -1772,7 +1784,7 @@ public final class EditorModel {
     }
 
     public func requestRender() {
-        guard let info, opening == nil else { return }
+        guard let info, opening == nil, parkedPhoto == nil else { return }
         var displayed = isShowingOriginal
             ? beforeRecipe.withGeometry(of: recipe)
             : (previewingEdit ?? previewingLook.map { applying($0, to: recipe) }
@@ -1835,7 +1847,7 @@ public final class EditorModel {
 
     private func receive(_ frame: RenderedFrame) {
         editRenders.developRendered()
-        guard info != nil else { return }
+        guard info != nil, parkedPhoto == nil else { return }
         if let pending = pendingCanvas {
             guard frame.generation >= pending.firstGeneration else { return }
             pendingCanvas = nil
@@ -1886,6 +1898,57 @@ public final class EditorModel {
     @ObservationIgnored private var lastStatsUpdate = ContinuousClock.now
     @ObservationIgnored private var lastRenderTimeUpdate = ContinuousClock.now
 
+    // A quick E/D round trip stays instant. On a longer Library visit keep the
+    // edit, history, version and viewport, but not the hidden full-size session.
+    @ObservationIgnored var libraryIdleDelay: Duration = .seconds(8)
+    @ObservationIgnored private var libraryIdleTask: Task<Void, Never>?
+    @ObservationIgnored private(set) var parkedPhoto: URL?
+
+    func enteredLibrary() {
+        engine.leaveDevelop(keepingActivePhoto: true)
+        libraryIdleTask?.cancel()
+        let delay = libraryIdleDelay
+        libraryIdleTask = Task { [weak self] in
+            do { try await Task.sleep(for: delay) } catch { return }
+            if let url = self?.opening ?? self?.selection {
+                await self?.finishOpening(url)
+            }
+            guard let self, !Task.isCancelled, module == .library, windowIsOpen else { return }
+            if let url = info?.url, selection == url, opening == nil {
+                parkedPhoto = url
+                clearCanvas()
+                engine.leaveDevelop(keepingActivePhoto: false)
+            }
+            thumbnailLoader.trim(to: 16 << 20)
+            if libraryView == .grid {
+                previews.dropUnused()
+            }
+            library.service?.trimMemory()
+            // The last decode and the render queue may release their buffers after
+            // the switch. Reclaim those free pages off the UI thread, once per idle visit.
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            guard module == .library, windowIsOpen else { return }
+            DispatchQueue.global(qos: .utility).async { malloc_zone_pressure_relief(nil, 0) }
+        }
+    }
+
+    private func restoreParkedPhoto(_ url: URL) {
+        showThumbnail(of: url)
+        showPreview(of: url)
+        libraryIdleTask = Task { [weak self, engine] in
+            do {
+                _ = try await engine.open(url)
+                guard let self, !Task.isCancelled, parkedPhoto == url, selection == url,
+                      module == .develop, windowIsOpen else { return }
+                parkedPhoto = nil
+                requestRender()
+            } catch {
+                guard let self, !Task.isCancelled, parkedPhoto == url else { return }
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
     // MARK: - The window
 
     @ObservationIgnored private var windowIsOpen = true
@@ -1897,6 +1960,7 @@ public final class EditorModel {
     /// thumbnails off screen, and its query engine what it keeps to answer again quickly.
     public func windowClosed() {
         windowIsOpen = false
+        libraryIdleTask?.cancel()
         let previous = windowChange
         windowChange = Task { [weak self] in
             await previous?.value
@@ -1926,6 +1990,11 @@ public final class EditorModel {
             await previous?.value
             guard let self, released, let url = selection, info != nil else { return }
             released = false
+            if module == .library {
+                parkedPhoto = url
+                return
+            }
+            parkedPhoto = nil
             engine.prefetch(workingSet(around: url, comingFrom: nil))
             guard await (try? engine.open(url)) != nil, selection == url else { return }
             requestRender()
