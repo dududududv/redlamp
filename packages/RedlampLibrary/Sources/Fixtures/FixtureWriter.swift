@@ -149,7 +149,9 @@
                 unlink(probe)
                 return rawSources.map(\.url.path)
             }
-            guard errno == EXDEV else { throw FixtureError.cannotClone(root.path, errno) }
+            // macOS can allow reading a source while refusing a clone across
+            // access boundaries. Stage one copy per source in either case.
+            guard errno == EXDEV || errno == EPERM else { throw FixtureError.cannotClone(root.path, errno) }
             var folder = root.appending(path: Self.sourcesFolder, directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             var hidden = URLResourceValues()

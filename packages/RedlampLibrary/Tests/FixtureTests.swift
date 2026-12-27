@@ -126,17 +126,25 @@ struct FixtureTests {
         }
     }
 
-    @Test func `a fixture on another volume clones its raws from copies in a hidden folder`() throws {
+    @Test func `a fixture stages hidden copies when direct cloning is unavailable`() throws {
         let source = try #require(Self.sources.min { $0.size < $1.size })
         let folder = try TemporaryFolder()
         let fixture = LibraryFixture(spec: .init(photos: 12, seed: 3, rawShare: 1, shapes: []), rawSources: [source])
         let summary = try fixture.write(to: folder.url)
         #expect(summary.manifest.totals.raws == 12)
         let files = LocalFileSystem()
-        let elsewhere = try files.volume(of: folder.url).uuid != files.volume(of: Self.rawFolder).uuid
+        // The same APFS volume can still have a boundary across which cloning
+        // is denied. Check the operation independently of the fixture writer.
+        let probe = folder.url.appending(path: "direct-clone")
+        let direct = clonefile(source.url.path, probe.path, 0) == 0
+        if direct {
+            try FileManager.default.removeItem(at: probe)
+        }
         let copies = folder.url.appending(path: LibraryFixture.sourcesFolder, directoryHint: .isDirectory)
-        #expect(FileManager.default.fileExists(atPath: copies.appending(path: source.name).path) == elsewhere)
-        if elsewhere {
+        let staged = copies.appending(path: source.name)
+        #expect(FileManager.default.fileExists(atPath: staged.path) == !direct)
+        if !direct {
+            #expect(FileManager.default.contentsEqual(atPath: source.url.path, andPath: staged.path))
             #expect(try copies.resourceValues(forKeys: [.isHiddenKey]).isHidden == true)
         }
         #expect(try !files.contentsOfDirectory(at: folder.url).contains { $0.name == LibraryFixture.sourcesFolder })
