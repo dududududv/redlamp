@@ -73,7 +73,7 @@ enum RawDecoder {
         try check(open(raw), url: url)
         // LibRaw still owns identification, geometry and colour metadata. Its serial
         // lossless decoder handles every layout outside this narrow tiled subset.
-        let sony = SonyTiles.unpack(raw, url: url, data: data)
+        let sony = try SonyTiles.unpack(raw, url: url, data: data)
         defer { sony?.deallocate() }
         let jpegXL = try sony == nil ? unpack(raw, url: url, data: data) : nil
 
@@ -597,7 +597,8 @@ enum RawDecoder {
 
 /// Sony lossless ARW, 512-square independent strips of 256 × 256 Bayer quads.
 /// Only the exact 14-bit SOF3, predictor 1 and one shared fixed Huffman table
-/// below are supported. Unknown headers or incomplete tiles defer to LibRaw.
+/// below are supported. Unknown encodings defer to LibRaw, but an incomplete
+/// tile directory or payload must never reach a decoder that may return partial pixels.
 enum SonyTiles {
     static let header: [UInt8] = [
         255, 216, 255, 195, 0, 20, 14, 1, 0, 1, 0, 4, 1, 17, 0, 2, 17, 0, 3, 17, 0, 4, 17, 0,
@@ -626,7 +627,7 @@ enum SonyTiles {
         _ raw: UnsafeMutablePointer<libraw_data_t>,
         url: URL,
         data: Data?,
-    ) -> UnsafeMutablePointer<UInt16>? {
+    ) throws -> UnsafeMutablePointer<UInt16>? {
         let sizes = raw.pointee.sizes
         let width = Int(sizes.raw_width), height = Int(sizes.raw_height)
         guard let model = RawDecoder.string(rl_model(raw)), ["ILCE-7CR", "ILCE-7M5"].contains(model),
@@ -636,7 +637,11 @@ enum SonyTiles {
               Int(sizes.top_margin) + Int(sizes.height) <= height,
               RawDecoder.decoderName(raw) == "sony_ljpeg_load_raw",
               let file = data ?? (try? Data(contentsOf: url, options: .mappedIfSafe)) else { return nil }
-        return file.withUnsafeBytes { bytes in
+        return try unpack(file, width: width, height: height)
+    }
+
+    static func unpack(_ file: Data, width: Int, height: Int) throws -> UnsafeMutablePointer<UInt16>? {
+        try file.withUnsafeBytes { bytes in
             guard let reader = TIFFReader(bytes: bytes), reader.littleEndian else { return nil }
             let count = width / 512 * (height / 512)
             for directory in reader.imageFileDirectories() {
@@ -648,8 +653,11 @@ enum SonyTiles {
                       values(258) == [14], values(322) == [512], values(323) == [512] else { continue }
                 let offsets = values(324, count), lengths = values(325, count)
                 guard offsets.count == count, lengths.count == count,
-                      offsets.indices.allSatisfy({ (65536 ... 1_048_576).contains(lengths[$0]) &&
-                              offsets[$0] >= 0 && offsets[$0] <= bytes.count - lengths[$0] }) else { return nil }
+                      offsets.indices.allSatisfy({ offsets[$0] > 0 && lengths[$0] > 0 &&
+                              offsets[$0] <= bytes.count - lengths[$0] }) else {
+                    throw EngineError.incompleteRaw
+                }
+                guard lengths.allSatisfy({ (65536 ... 1_048_576).contains($0) }) else { return nil }
                 // Each worker owns exactly one non-overlapping output square. Neither
                 // pointer escapes concurrentPerform or the file's withUnsafeBytes.
                 nonisolated(unsafe) let pixels = UnsafeMutablePointer<UInt16>.allocate(capacity: width * height)

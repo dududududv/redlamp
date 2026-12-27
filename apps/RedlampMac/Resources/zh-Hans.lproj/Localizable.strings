@@ -2773,6 +2773,7 @@
 "The folder “%@” isn't there any more. Choose another in the Export dialog." = "找不到文件夹“%@”。请在导出窗口中选择其他文件夹。";
 "The frame number, and the film's name when the Base Look is a film stock" = "显示帧编号。基础外观为胶片时也会显示胶片名称";
 "The halves of raw and JPEG pairs the rule chosen for pairs would drop" = "按所选规则建议移除的 RAW 或 JPEG 配对文件";
+"The RAW file is incomplete. Copy it again from the original source." = "RAW 文件不完整，请从原始存储介质重新拷贝。";
 "The image could not be decoded: %@" = "无法解码图像：%@";
 "The import couldn't be rolled back: %@" = "无法撤销导入：%@";
 "The import couldn't start: %@" = "无法开始导入：%@";

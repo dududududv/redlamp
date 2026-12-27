@@ -287,3 +287,32 @@ struct RawDiagnosticsTests {
         }
     }
 }
+
+struct SonyTileDirectoryTests {
+    @Test func `a missing Sony tile fails before fallback even when the first tile uses an unknown encoding`() throws {
+        // Little-endian TIFF. Two adjacent tiles with their offsets and byte counts after the IFD.
+        var file = Data([73, 73, 42, 0, 8, 0, 0, 0, 8, 0])
+        func word(_ value: UInt32) {
+            withUnsafeBytes(of: value.littleEndian) { file.append(contentsOf: $0) }
+        }
+        for (tag, value): (UInt32, UInt32) in [
+            (256, 1024), (257, 512), (258, 14), (259, 7), (322, 512), (323, 512), (324, 110), (325, 118),
+        ] {
+            word(tag | (4 << 16))
+            word(tag >= 324 ? 2 : 1)
+            word(value)
+        }
+        word(0)
+        word(126)
+        word(126 + 65536)
+        word(65536)
+        word(65536)
+        file.append(Data(count: 2 * 65536))
+        #expect(try SonyTiles.unpack(file, width: 1024, height: 512) == nil)
+        for end in [file.count - 1, 126, 117] {
+            #expect(throws: EngineError.incompleteRaw) {
+                try SonyTiles.unpack(file.prefix(end), width: 1024, height: 512)
+            }
+        }
+    }
+}

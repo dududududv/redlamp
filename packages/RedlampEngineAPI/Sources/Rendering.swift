@@ -300,6 +300,7 @@ public enum EngineError: Error, LocalizedError, Codable, Sendable, Equatable {
     case noImageOpen
     case unsupportedFile(String)
     case decodeFailed(String)
+    case incompleteRaw
     /// A format Redlamp knows and plans to read, named in the plural ("JPEG XL mosaic DNGs"), with
     /// the tracker row that will add it.
     case notSupportedYet(String, tracker: String)
@@ -314,6 +315,7 @@ public enum EngineError: Error, LocalizedError, Codable, Sendable, Equatable {
         case .noImageOpen: String(localized: "No image is open.")
         case .imageChanged: String(localized: "Another photo was opened before this one could be rendered.")
         case let .unsupportedFile(name): String(localized: "\(String(describing: name)) is not a supported image.")
+        case .incompleteRaw: String(localized: "The RAW file is incomplete. Copy it again from the original source.")
         case let .decodeFailed(reason): String(
                 localized: "The image could not be decoded: \(String(describing: reason))",
             )
