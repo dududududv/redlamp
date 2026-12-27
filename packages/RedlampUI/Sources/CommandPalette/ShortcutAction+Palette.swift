@@ -145,6 +145,7 @@ extension ShortcutAction {
         .copySettingsAgain: ["sync", "settings", "copy edit", "last", "same"],
         .syncSettings: ["sync", "settings", "selection", "batch", "apply to all"],
         .syncSettingsAgain: ["sync", "settings", "selection", "batch", "last"],
+        .retryFailedSync: ["sync", "retry", "failed", "batch"],
         .undoSync: ["undo", "sync", "revert", "batch"],
         .toggleAutoSync: ["auto sync", "sync", "live", "selection", "batch"],
         .pasteSettings: ["sync", "settings", "paste edit"],
@@ -326,6 +327,7 @@ extension ShortcutAction {
         case .copySettings: "doc.on.doc"
         case .copySettingsAgain: "doc.on.doc.fill"
         case .syncSettings, .syncSettingsAgain: "arrow.triangle.2.circlepath"
+        case .retryFailedSync: "arrow.clockwise"
         case .undoSync: "arrow.uturn.backward"
         case .toggleAutoSync: "arrow.triangle.2.circlepath.circle"
         case .selectAllPhotos: "checklist.checked"

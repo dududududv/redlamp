@@ -429,6 +429,10 @@
                     }
                     try app.wait("the sync's undo to finish", timeout: 120) { $0.settingsSync.progress == nil }
                 })
+            case .retryFailedSync: ActionCheck(
+                    action: action,
+                    unavailable: "needs a failed batch: checked by sync.sync-and-auto",
+                )
             case .undoSync:
                 ActionCheck(action: action, setUp: { app in
                     try app.main { model in

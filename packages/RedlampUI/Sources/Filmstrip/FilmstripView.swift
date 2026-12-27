@@ -276,6 +276,14 @@ private struct FilmstripSync: View {
                 .controlSize(.mini)
                 .help(String(localized: "Every change to this photo repeats on the other selected photos (⌥⇧⌘A)"))
         }
+        if model.settingsSync.retryCount > 0 {
+            Button(String(localized: "Retry Failed (\(model.settingsSync.retryCount))")) {
+                model.perform(.retryFailedSync)
+            }
+            .buttonStyle(.link)
+            .fixedSize()
+            .automationIdentifier("filmstrip.retryFailed")
+        }
         if let report = model.settingsSync.report {
             Text(report)
                 .foregroundStyle(Theme.tertiaryLabel)

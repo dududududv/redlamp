@@ -136,6 +136,10 @@ public final class SettingsSync {
 
     /// How the last batch went, when there is something to say ("1 photo was left alone…").
     public private(set) var report: String?
+    /// Number of edits that actually landed, including retries of the same batch.
+    public private(set) var changedCount = 0
+    public private(set) var retryCount = 0
+    @ObservationIgnored private var pendingRetry: Job?
     public var canUndo: Bool {
         !written.isEmpty && progress == nil
     }
@@ -186,6 +190,8 @@ public final class SettingsSync {
         var title: String
         /// The step's title in each photo's history.
         var stepTitle: String
+        var retrying = false
+        var expected: [PhotoAddress: EditRecipe] = [:]
         var isAutoSync = false
         /// The run the batch belongs to, and the open photo's steps it carries.
         var session: UUID?
@@ -257,6 +263,8 @@ public final class SettingsSync {
 
     /// What a batch left alone, and why, for its report.
     private struct Tally {
+        var failures: [PhotoAddress] = []
+        var expected: [PhotoAddress: EditRecipe] = [:]
         var skipped = 0
         var editedSince = 0
         var changedMeanwhile = 0
@@ -314,6 +322,14 @@ public final class SettingsSync {
         }
         enqueue(job)
         return job.id
+    }
+
+    /// Keep the original command and undo group. Neither a changed selection nor
+    /// a second click may enqueue another copy. Never retain the editor callback.
+    func retryFailed(done: @escaping (PhotoAddress, EditRecipe) -> Void) {
+        guard progress == nil, var job = pendingRetry else { return }
+        job.done = done
+        start(job)
     }
 
     public func cancel() {
@@ -415,9 +431,14 @@ public final class SettingsSync {
         title = job.title
         lastBatch = job.id
         report = nil
-        before = [:]
-        written = [:]
-        made = [:]
+        pendingRetry = nil
+        retryCount = 0
+        if !job.retrying {
+            changedCount = 0
+            before = [:]
+            written = [:]
+            made = [:]
+        }
         task = Task { [weak self] in
             await self?.process(job)
         }
@@ -476,9 +497,9 @@ public final class SettingsSync {
         guard canUndo else { return }
         let (written, before, made) = (written, before, made)
         let title = String(localized: "Undo \(String(describing: title))")
-        self.written = [:]
-        self.before = [:]
-        self.made = [:]
+        pendingRetry = nil
+        retryCount = 0
+        changedCount = 0
         progress = Progress(title: title, done: 0, total: written.count)
         report = nil
         task = Task { [weak self] in
@@ -509,6 +530,13 @@ public final class SettingsSync {
                 Self.puttingBack(edits.filter { photos.contains($0.photo) }, made: made, for: url, in: store)
             }
             for edit in edits {
+                // Keep unreadable and not-yet-visited edits available for another Undo.
+                if case .unreadable? = landed.saved?[edit.photo] {
+                    unread += 1
+                    continue
+                }
+                self.written[edit.photo] = nil
+                self.before[edit.photo] = nil
                 switch landed.inEditor[edit.photo] {
                 case let .applied(recipe?)?, let .appliedBeside(recipe)?:
                     run?.photos[edit.photo] = nil
@@ -523,9 +551,7 @@ public final class SettingsSync {
                 case let .done(recipe)?:
                     run?.photos[edit.photo] = nil
                     done(edit.photo, recipe)
-                case .unreadable?:
-                    unread += 1
-                case .editedSince?, nil:
+                case .unreadable?, .editedSince?, nil:
                     continue
                 }
             }
@@ -537,6 +563,9 @@ public final class SettingsSync {
             unread > 0 ?
                 String(localized: "\(String(describing: photos)) couldn't be put back: the edit can't be read.") : nil,
         ].compactMap(\.self)
+        if self.written.isEmpty {
+            self.made = [:]
+        }
         report = parts.isEmpty ? nil : parts.joined(separator: " ")
         progress = nil
         if !queue.isEmpty {
@@ -563,6 +592,9 @@ public final class SettingsSync {
             }
             if edit.previous == nil, let made, sidecar.hasSameContent(as: made) {
                 store.delete(for: url)
+                if FileManager.default.fileExists(atPath: store.url(for: url).path) {
+                    return [edit.photo: .unreadable]
+                }
                 return [edit.photo: .done(EditRecipe())]
             }
             // Rated, say, since the sync made it: only the edit goes back.
@@ -571,7 +603,11 @@ public final class SettingsSync {
         }
         if results.values.contains(where: \.isDone) {
             sidecar.modified = Date()
-            try? store.saveOrRemove(sidecar, for: url)
+            do {
+                try store.saveOrRemove(sidecar, for: url)
+            } catch {
+                return results.mapValues { $0.isDone ? .unreadable : $0 }
+            }
         }
         return results
     }
@@ -615,6 +651,19 @@ public final class SettingsSync {
             failedMasks: tally.failedMasks, failedBalance: tally.failedBalance, preset: preset,
             cancelled: Task.isCancelled,
         )
+        if !tally.failures.isEmpty, job.session == nil, !job.isAutoSync, !job.isFollow {
+            var retry = job
+            retry.photos = SelectedPhotos(tally.failures)
+            retry.expected = tally.expected
+            retry.retrying = true
+            retry.done = { _, _ in }
+            pendingRetry = retry
+            retryCount = tally.failures.count
+        }
+        if Task.isCancelled || (report == nil && !tally.failures.isEmpty) || job.retrying {
+            let summary = String(localized: "Applied: \(changedCount). Failed: \(tally.failures.count).")
+            report = [summary, report].compactMap(\.self).joined(separator: " ")
+        }
         if tally.editedInRedlamp > 0 {
             let photos =
                 String(
@@ -644,6 +693,10 @@ public final class SettingsSync {
             // A large selection's photos aren't told from the run's before the batch reaches them.
             photos.removeAll { run?.photos[$0] == nil }
         }
+        if job.retrying, editor?.isOpen(url) == true {
+            tally.changedMeanwhile += photos.count
+            return
+        }
         if !job.isFollow, let editor, editor.isOpen(url) {
             var left: [PhotoAddress] = []
             for photo in photos {
@@ -669,6 +722,10 @@ public final class SettingsSync {
         }.value
         guard case let .success(existing)? = read else {
             tally.skipped += photos.count
+            tally.failures += photos
+            for photo in photos {
+                tally.expected[photo] = job.expected[photo]
+            }
             return
         }
         if case .convertLightroom = job.change, existing?.recipe.isPristine == false
@@ -686,6 +743,10 @@ public final class SettingsSync {
                 tally.changedMeanwhile += 1
                 continue
             }
+            if let expected = job.expected[photo], expected != original {
+                tally.changedMeanwhile += 1
+                continue
+            }
             let worked = await work(
                 job, on: photo, original: original, opened: existing != nil, inRun: inRun, engine: &engine,
                 tally: &tally,
@@ -697,6 +758,11 @@ public final class SettingsSync {
         }
         guard !writes.isEmpty else { return }
         await beforeWriting(url)
+        guard !Task.isCancelled else { return }
+        if job.retrying, editor?.isOpen(url) == true {
+            tally.changedMeanwhile += writes.count
+            return
+        }
         let changes = writes.map { write in
             (
                 write.photo,
@@ -748,10 +814,13 @@ public final class SettingsSync {
                 job.done(photo, write.next)
             case .unreadable?:
                 tally.skipped += 1
+                tally.failures.append(photo)
+                tally.expected[photo] = write.original
             case .editedSince?:
                 tally.changedMeanwhile += 1
             case .failed?, nil:
-                continue
+                tally.failures.append(photo)
+                tally.expected[photo] = write.original
             }
         }
         if !hadSidecar, let sidecar = landed.saved?.sidecar {
@@ -785,9 +854,16 @@ public final class SettingsSync {
         let next = applied.recipe
         tally.failedMasks += applied.failedMasks
         tally.failedBalance += applied.failedBalance
-        guard applied.failedMasks == 0, applied.failedBalance == 0 else { return nil }
+        guard applied.failedMasks == 0, applied.failedBalance == 0 else {
+            tally.failures.append(photo)
+            tally.expected[photo] = original
+            return nil
+        }
         switch applied.missedPreset {
-        case .notMade: tally.presetsNotMade += 1
+        case .notMade:
+            tally.presetsNotMade += 1
+            tally.failures.append(photo)
+            tally.expected[photo] = original
         case .full: tally.presetsFull += 1
         case nil: break
         }
@@ -851,6 +927,7 @@ public final class SettingsSync {
         run?.photos[photo] = nil
         switch outcome {
         case let .applied(recipe?), let .appliedBeside(recipe):
+            changedCount += 1
             job.done(photo, recipe)
         case .left where job.isFollow:
             tally.editedSince += 1
@@ -871,6 +948,7 @@ public final class SettingsSync {
             // updateValue: a photo without a sidecar keeps its nil (a subscript would drop the key).
             before.updateValue(original, forKey: photo)
         }
+        changedCount += 1
         written[photo] = recipe
         if inRun {
             run?.photos[photo] = AutoSyncRun.Member(

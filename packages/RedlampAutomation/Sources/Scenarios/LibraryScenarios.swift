@@ -415,6 +415,39 @@
             try app.expect(app.sidecarJSON(other).contains("vibrance"), "\(other) didn't get the synced Vibrance")
             try app.choose(.undoSync)
             try app.wait("Undo Sync", timeout: 180) { $0.settingsSync.progress == nil && !$0.settingsSync.canUndo }
+            // Simulate one unreadable edit in the isolated run. Only use an unused path.
+            let candidate = try app.main { model in
+                model.selectedPhotos.first { url in
+                    url != model.selection && !FileManager.default.fileExists(atPath: SidecarStore().url(for: url).path)
+                }
+            }
+            guard let candidate else { throw ScenarioFailure("No unused sidecar for retry") }
+            let unavailable = SidecarStore().url(for: candidate)
+            try Data("incomplete edit".utf8).write(to: unavailable, options: .withoutOverwriting)
+            try app.choose(.syncSettingsAgain)
+            try app.wait("one failure in the selection", timeout: 180) { $0.settingsSync.retryCount == 1 }
+            let prior = try app.main { $0.settingsSync.changedCount }
+            try FileManager.default.removeItem(at: unavailable)
+            let hidden = try app.main { model in
+                let original = model.filmstripHidesAutomatically
+                model.filmstripHidesAutomatically = false
+                return original
+            }
+            defer { try? app.main { $0.filmstripHidesAutomatically = hidden } }
+            try app.wait("retry button on filmstrip") { _ in
+                guard let window = Views.editorWindow else { return false }
+                return Views.find("filmstrip.retryFailed", in: window) != nil
+            }
+            try app.choose(.retryFailedSync)
+            try app.wait("only the failed edit added", timeout: 180) { model in
+                model.settingsSync.progress == nil && model.settingsSync.retryCount == 0 && model.settingsSync
+                    .changedCount == prior + 1
+            }
+            try app.expect(app.sidecarJSON(candidate.lastPathComponent).contains("vibrance"), "Retry failed")
+            try app.choose(.undoSync)
+            try app
+                .wait("undo across retry", timeout: 180) { $0.settingsSync.progress == nil && !$0.settingsSync.canUndo }
+            try app.expect(!app.sidecarJSON(candidate.lastPathComponent).contains("vibrance"), "Retry escaped Undo")
             try app.choose(.toggleAutoSync)
             try app.wait("Auto Sync on") { $0.settingsSync.isAutoSyncing }
             try app.set(.contrast, 12)

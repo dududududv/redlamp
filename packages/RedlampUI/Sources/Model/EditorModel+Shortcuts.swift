@@ -109,6 +109,7 @@ public extension EditorModel {
         case .copySettingsAgain: copySettings()
         case .syncSettings: chooseSettingsToSync()
         case .syncSettingsAgain: syncSettings()
+        case .retryFailedSync: settingsSync.retryFailed(done: written)
         case .undoSync: undoSync()
         case .toggleAutoSync: toggleAutoSync()
         case .selectAllPhotos: selectAllPhotos()
@@ -254,6 +255,7 @@ public extension EditorModel {
             return true
         case .selectAllPhotos: return photoSelection.count < items.count
         case .syncSettings, .syncSettingsAgain: return canSync
+        case .retryFailedSync: return settingsSync.retryCount > 0 && settingsSync.progress == nil
         case .undoSync: return settingsSync.canUndo
         case .toggleAutoSync: return true
         case .deselectOtherPhotos: return isMultiSelecting

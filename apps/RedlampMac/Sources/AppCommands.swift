@@ -133,6 +133,7 @@ struct AppCommands: Commands {
         item(.pastePrevious)
         item(.syncSettings)
         item(.syncSettingsAgain)
+        item(.retryFailedSync)
         item(.undoSync)
         toggle(.toggleAutoSync)
         Divider()

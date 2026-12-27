@@ -21,6 +21,79 @@ struct SettingsSyncTests {
         try await eventually { model.info?.url == url }
     }
 
+    @Test func `cancellation counts committed edits and retry only writes failures in the same undo group`(
+    ) async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = SidecarStore()
+        let photos = ["first", "broken", "stop", "unvisited"]
+            .map { PhotoAddress(url: folder.appending(path: $0 + ".ARW")) }
+        let broken = store.url(for: photos[1].url)
+        try Data("damaged".utf8).write(to: broken)
+        let sync = SettingsSync { nil }
+        var source = EditRecipe()
+        source[.contrast] = 25
+        var writes = [PhotoAddress]()
+        sync.beforeWriting = {
+            [weak sync] url in if url == photos[2].url {
+                sync?.cancel()
+            }
+        }
+        let batch = sync.run(.paste(source, .default), on: photos, title: "Sync") { photo, _ in writes.append(photo) }
+        await sync.idle()
+        #expect(writes == [photos[0]])
+        #expect(sync.changedCount == 1 && sync.retryCount == 1)
+        #expect(sync.report?.contains("Stopped") == true)
+        let first = store.loadHistory(for: photos[0].url)
+        try FileManager.default.removeItem(at: broken)
+        sync.retryFailed { photo, _ in writes.append(photo) }
+        sync.retryFailed { _, _ in Issue.record("Double retry") }
+        await sync.idle()
+        #expect(sync.lastBatch == batch)
+        #expect(sync.changedCount == 2 && sync.retryCount == 0)
+        #expect(writes == Array(photos.prefix(2)))
+        #expect(store.loadHistory(for: photos[0].url) == first)
+        #expect(photos.compactMap { store.load(for: $0.url)?.recipe[.contrast] } == [25, 25])
+        sync.beforeWriting = { [weak sync] _ in sync?.cancel() }
+        sync.undo { _, _ in }
+        await sync.idle()
+        #expect(sync.canUndo)
+        sync.beforeWriting = { _ in }
+        sync.undo { _, _ in }
+        await sync.idle()
+        #expect(!sync.canUndo)
+        #expect(photos.allSatisfy { store.load(for: $0.url) == nil })
+    }
+
+    @Test func `a failed save is retryable but cannot replace a later manual edit`() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = SidecarStore()
+        let target = PhotoAddress(url: folder.appending(path: "offline/image.ARW"))
+        let sync = SettingsSync { nil }
+        var source = EditRecipe()
+        source[.exposure] = 1
+        sync
+            .run(.paste(source, .default), on: [target], title: "Sync") { _, _ in
+                Issue.record("Save in missing folder")
+            }
+        await sync.idle()
+        #expect(sync.retryCount == 1 && sync.changedCount == 0)
+        try FileManager.default.createDirectory(
+            at: target.url.deletingLastPathComponent(),
+            withIntermediateDirectories: true,
+        )
+        var custom = EditRecipe()
+        custom[.exposure] = -1
+        try store.save(Sidecar(recipe: custom), for: target.url)
+        sync.retryFailed { _, _ in Issue.record("Overwritten") }
+        await sync.idle()
+        #expect(sync.changedCount == 0 && sync.retryCount == 0)
+        #expect(store.load(for: target.url)?.recipe == custom)
+    }
+
     @Test func `an unchanged selection or failed target analysis never writes another photo's values`() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

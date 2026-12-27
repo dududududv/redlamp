@@ -159,7 +159,7 @@ public enum ShortcutAction: String, CaseIterable, Sendable, Identifiable {
 
     // Develop
     case undo, redo, copySettings, copySettingsAgain, pasteSettings, pastePrevious, resetAll
-    case syncSettings, syncSettingsAgain, undoSync, toggleAutoSync
+    case syncSettings, syncSettingsAgain, retryFailedSync, undoSync, toggleAutoSync
     case autoTone, autoWhiteBalance, toggleBlackAndWhite, whiteBalanceSelector, calibrateFromTarget
     case newSnapshot, newPreset, createVersion
     case previousSetting, nextSetting, increaseSetting, decreaseSetting, findAdjustment
@@ -225,7 +225,7 @@ public enum ShortcutAction: String, CaseIterable, Sendable, Identifiable {
              .previousGroup, .nextGroup:
             .navigation
         case .undo, .redo, .copySettings, .copySettingsAgain, .pasteSettings, .pastePrevious, .resetAll, .autoTone,
-             .syncSettings, .syncSettingsAgain, .undoSync, .toggleAutoSync,
+             .syncSettings, .syncSettingsAgain, .retryFailedSync, .undoSync, .toggleAutoSync,
              .autoWhiteBalance, .toggleBlackAndWhite, .whiteBalanceSelector, .calibrateFromTarget, .newSnapshot,
              .newPreset, .createVersion, .previousSetting, .nextSetting, .increaseSetting, .decreaseSetting,
              .findAdjustment:
@@ -374,6 +374,7 @@ public enum ShortcutAction: String, CaseIterable, Sendable, Identifiable {
         case .copySettingsAgain: String(localized: "Copy Settings with Last Choice")
         case .syncSettings: String(localized: "Sync Settings…")
         case .syncSettingsAgain: String(localized: "Sync Settings with Last Choice")
+        case .retryFailedSync: String(localized: "Retry Failed Sync Items")
         case .undoSync: String(localized: "Undo Sync Settings")
         case .toggleAutoSync: String(localized: "Auto Sync")
         case .selectAllPhotos: String(localized: "Select All Photos")
@@ -562,7 +563,7 @@ public enum ShortcutAction: String, CaseIterable, Sendable, Identifiable {
         case .copySettingsAgain: [.char("c", shift: true, option: true, command: true)]
         case .syncSettings: [.char("s", shift: true, command: true)]
         case .syncSettingsAgain: [.char("s", shift: true, option: true, command: true)]
-        case .undoSync: []
+        case .retryFailedSync, .undoSync: []
         case .toggleAutoSync: [.char("a", shift: true, option: true, command: true)]
         // Lightroom's ⌘A and ⌘D with Option, which their menu items carry: the Edit menu's Select All carries ⌘A, and
         // keeps it for text fields. ⌘A is Select All Photos' as well wherever else the editor has the keys

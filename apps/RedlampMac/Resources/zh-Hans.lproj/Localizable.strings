@@ -3812,3 +3812,6 @@
 "Not measured" = "未测量";
 
 "Auto white balance unavailable. Photos left unchanged: %lld." = "自动白平衡不可用，已保留 %lld 张照片的原有设置。";
+"Applied: %lld. Failed: %lld." = "已应用 %lld 项，失败 %lld 项。";
+"Retry Failed (%lld)" = "重试失败项（%lld）";
+"Retry Failed Sync Items" = "重试同步失败的项目";
