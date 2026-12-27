@@ -511,6 +511,35 @@ struct StaleResultTests {
         }
     }
 
+    @Test func `one undo restores all five tone controls after repeated auto`() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        engine.autoToneValues = [.exposure: 0.19, .highlights: -30, .shadows: 4, .whites: -3, .blacks: -2]
+        let run = try await startOnA(.autoTone)
+        let before = model.recipe
+        let steps = model.history.count
+        try await release(run) { model.history.count > steps }
+        for (key, value) in engine.autoToneValues {
+            #expect(model.recipe[key] == value)
+        }
+        engine.gate.hold()
+        let again = Analysis.autoTone.start(model)
+        try await eventually { engine.gate.arrived > 0 }
+        try await release(again)
+        #expect(model.history.count == steps + 1)
+        model.undo()
+        #expect(model.recipe == before)
+    }
+
+    @Test(arguments: [Analysis.autoWhiteBalance, .whiteBalanceSelector])
+    func `a manual white balance wins over delayed metering`(_ analysis: Analysis) async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let run = try await startOnA(analysis)
+        model.setWhiteBalanceMode(.daylight)
+        let manual = EditorState(model)
+        try await release(run)
+        #expect(EditorState(model) == manual)
+    }
+
     @Test func `auto tone respects edits made while metering`() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let run = try await startOnA(.autoTone)

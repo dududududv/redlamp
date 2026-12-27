@@ -2177,8 +2177,9 @@ public final class EditorModel {
             applyWhiteBalance(wb, mode: .asShot)
         case .auto:
             guard let visit = currentVisit else { return }
+            let input = recipe
             Task {
-                if let wb = await engine.autoWhiteBalance(), currentVisit == visit {
+                if let wb = await engine.autoWhiteBalance(), currentVisit == visit, recipe == input {
                     applyWhiteBalance(wb, mode: .auto)
                 }
             }
@@ -2195,10 +2196,11 @@ public final class EditorModel {
 
     public func sampleWhiteBalance(at point: CGPoint) {
         guard let visit = currentVisit else { return }
+        let input = recipe
         Task {
             guard let photoPoint = imagePoint(forCanvas: point) else { return }
             let wb = await engine.whiteBalance(sampledAt: photoPoint)
-            guard currentVisit == visit else { return }
+            guard currentVisit == visit, recipe == input else { return }
             if let wb {
                 applyWhiteBalance(wb, mode: .custom, selector: true)
             }
