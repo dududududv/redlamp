@@ -94,7 +94,7 @@ footer~p{text-align:center;font-size:12px}#white:empty{display:none}#ev.high{col
 RGB 表示各通道达到 254 或 255 的像素占比。相机 JPEG 的裁边、镜头修正和曲线可能不同。</p>
 <script>
 const rows=DATA_HERE, $=s=>document.querySelector(s), menu=$('nav')
-let index=0, compareEdits=!!rows[0].before, preferred=compareEdits?'matching':'default'
+let index=0, compareEdits=!!rows[0].before, preferred=compareEdits&&!rows[0].paired?'matching':'default'
 $('#baseline').hidden=!compareEdits
 $('#baseline').onclick=()=>{compareEdits=!compareEdits;show(index)}
 rows.forEach(({key,variants},i)=>{

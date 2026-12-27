@@ -120,6 +120,16 @@ enum DevelopParameters {
         p.setCameraToWorking(Calibration.matrix(recipe).map { $0.floatMatrix * cameraToWorking } ?? cameraToWorking)
         let shoulder: Float = recipe.processVersion >= 22 && session.usesFullSizeSony7M5 ? 0.06 : 0
         p.calibration = SIMD4(Float(recipe[.calibrationShadowsTint] / 100), shoulder, 0, 0)
+        if recipe.processVersion >= 24, session.panasonicHighlightWeight > 0 {
+            let color = BuiltInBaseLook(reference: recipe.baseLook) == .color
+            let standard = profile?.isPanasonicStandard == true && baseLook.table != nil && !baseLook.amountInTable
+            if color || standard {
+                let weight = session.panasonicHighlightWeight
+                p.calibration.y = 0.22 * weight
+                p.calibration.z = weight
+                p.calibration.w = standard ? 1 : 0
+            }
+        }
         if let profile {
             if let maps = profile.maps {
                 p.hueSat = SIMD4(1, profile.hueSatWeight(for: recipe, session: session), maps.srgbValues ? 1 : 0, 0)

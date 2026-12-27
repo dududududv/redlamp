@@ -1183,7 +1183,22 @@ kernel void rl_develop(
     if (splitCount > 0) {
         scene = max(scene + splitDelta * whitePoint, 0.0f);
     }
-    float3 display = toneCurve(scene / whitePoint);
+    float3 input = scene / whitePoint;
+    float3 tableInput = input;
+    if (p.calibration.z > 0.0f) {
+        // Scale RGB together before the look. The lift tapers off at both ends.
+        // Camera Standard already lifts midtones and reaches white earlier than
+        // the filmic curve. Roll its input off separately so Amount blends both.
+        float peak = max3(input.r, input.g, input.b);
+        float mid = smoothstep(0.0f, 0.07f, peak) * (1.0f - smoothstep(0.13f, 0.35f, peak));
+        float excess = max(peak - 0.35f, 0.0f);
+        float roll = p.calibration.z * excess * (excess / max(peak, 1e-6f));
+        input *= 1.0f + 0.14f * mid * p.calibration.z - 0.85f * roll / (0.65f + excess);
+        if (p.calibration.w > 0.0f) {
+            tableInput *= 1.0f - 0.98f * roll / (0.65f + excess);
+        }
+    }
+    float3 display = toneCurve(input);
     // Redlamp Reproduction leaves the curve out, so each tone keeps its scene value up to white.
     if (p.lookTable.w > 0.0f) {
         display = p.lookTable.w < 1.0f ? mix(display, scene / whitePoint, p.lookTable.w) : scene / whitePoint;
@@ -1191,7 +1206,7 @@ kernel void rl_develop(
 
     // A scene-referred Base Look (a film model) takes the place of the tone curve.
     if (p.lookTable.x > 0.0f && p.lookTable.z > 0.5f) {
-        float3 film = sampleLookTable(lookTable, sceneLogEncode3(scene / whitePoint), p.lookTable.y);
+        float3 film = sampleLookTable(lookTable, sceneLogEncode3(tableInput), p.lookTable.y);
         display = max(mix(display, srgbDecode3(max(film, 0.0f)), p.lookTable.x), 0.0f);
     }
     // A display-referred Base Look's table, on the tone curve's output, under every user color control.

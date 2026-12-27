@@ -25,10 +25,12 @@ final class ProfileCalibration: @unchecked Sendable {
     let color: DNGColorCalibration
     let maps: HueSatMaps?
     let hasSonyStandardCurve: Bool
+    let isPanasonicStandard: Bool
 
     init(_ dcp: DCPProfile, device: any MTLDevice) {
         hasSonyStandardCurve = dcp.name == "Camera ST" && dcp.cameraModel.uppercased().hasPrefix("SONY ")
             && dcp.profile.toneCurve != nil
+        isPanasonicStandard = dcp.name == "Camera Standard" && dcp.cameraModel.uppercased().hasPrefix("PANASONIC ")
         color = dcp.color
         maps = HueSatMaps(profile: dcp.profile, device: device)
     }

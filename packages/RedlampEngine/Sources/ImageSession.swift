@@ -34,6 +34,9 @@ final class ImageSession: @unchecked Sendable {
     let baselineExposure: Double
     /// A small CPU copy of the pyramid (camera RGB) for white-balance and tone analysis.
     let analysis: AnalysisImage
+    /// Meter the original sensor frame once. Cropping, retouching and moving a slider
+    /// must not change how much highlight headroom the base curve reserves.
+    let panasonicHighlightWeight: Float
     /// Sensor noise in pyramid units (after the balance multipliers).
     let noise: NoiseModel
     let sensor: SensorKind
@@ -174,6 +177,7 @@ final class ImageSession: @unchecked Sendable {
         self.balanceMultipliers = balanceMultipliers
         baselineExposure = decoded.baselineExposure
         self.analysis = analysis
+        panasonicHighlightWeight = analysis.panasonicHighlightWeight(info: info)
         chromaticAberration = LateralChromaticAberration.Cache()
         retouchedFrom = nil
         variantOf = nil
@@ -205,6 +209,7 @@ final class ImageSession: @unchecked Sendable {
         balanceMultipliers = photo.balanceMultipliers
         baselineExposure = photo.baselineExposure
         analysis = maps.analysis
+        panasonicHighlightWeight = photo.panasonicHighlightWeight
         self.noise = noise.scaled(by: SIMD3<Float>(photo.balanceMultipliers))
         sensor = photo.sensor
         repairedPixels = photo.repairedPixels
@@ -251,6 +256,7 @@ final class ImageSession: @unchecked Sendable {
         balanceMultipliers = original.balanceMultipliers
         baselineExposure = original.baselineExposure
         analysis = maps.analysis
+        panasonicHighlightWeight = original.panasonicHighlightWeight
         noise = original.noise
         sensor = original.sensor
         repairedPixels = original.repairedPixels
@@ -443,6 +449,24 @@ struct AnalysisImage: Sendable {
         self.width = width
         self.height = height
         self.pixels = PackedRGB(pixels)
+    }
+
+    /// A bright sky or reflection occupies a broad area. Ignore isolated lamps and
+    /// specular points, and feather both thresholds to avoid jumps across a burst.
+    func panasonicHighlightWeight(info: ImageInfo) -> Float {
+        guard info.isRaw, info.make == "Panasonic", info.model == "DC-S5" || info.model == "DC-S5M2X",
+              info.diagnostics?.identity.format.uppercased() == "RW2", width > 0, height > 0 else { return 0 }
+        func ramp(_ x: Float) -> Float {
+            let t = min(max(x, 0), 1)
+            return t * t * (3 - 2 * t)
+        }
+        var sum = 0.0
+        for i in 0 ..< width * height {
+            let y = simd_dot(pixels[i], SIMD3<Float>(0.25, 0.5, 0.25))
+            sum += Double(ramp((y - 0.3) / 0.3))
+        }
+        let share = Float(sum / Double(width * height))
+        return ramp((share - 0.01) / 0.05)
     }
 
     func pixel(x: Int, y: Int) -> SIMD3<Float> {

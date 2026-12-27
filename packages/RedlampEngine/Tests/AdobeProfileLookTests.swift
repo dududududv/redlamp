@@ -184,7 +184,7 @@ struct AdobeProfileLookTests {
     func session(
         _ colors: [SIMD3<Float>],
         model: String = "EOS R5",
-        sony: RawFileIdentity? = nil,
+        identity: RawFileIdentity? = nil,
     ) throws -> ImageSession {
         let size = Self.patchSize
         let (width, height) = (size * colors.count, size)
@@ -202,12 +202,12 @@ struct AdobeProfileLookTests {
             url: URL(fileURLWithPath: "/patches.cr3"), pixelSize: PixelSize(width: width, height: height), isRaw: true,
             sensorDescription: "synthetic",
         )
-        info.make = sony == nil ? "Canon" : "Sony"
-        info.model = sony?.model ?? model
-        if let sony {
-            info.url = URL(fileURLWithPath: "/patches.ARW")
+        info.make = identity?.make ?? (identity == nil ? "Canon" : "Sony")
+        info.model = identity?.model ?? model
+        if let identity {
+            info.url = URL(fileURLWithPath: "/patches.\(identity.format)")
             info.diagnostics = DecodeDiagnostics(
-                identity: sony, measurements: DecodeMeasurements(black: 512, nominalWhite: 16383, white: 16383),
+                identity: identity, measurements: DecodeMeasurements(black: 512, nominalWhite: 16383, white: 16383),
             )
         }
         let decoded = DecodedImage(
@@ -218,8 +218,12 @@ struct AdobeProfileLookTests {
         return try SessionBuilder(device: device, queue: queue, kernels: kernels).build(decoded)
     }
 
-    func render(_ session: ImageSession, look: BaseLookReference, engine: RedlampEngine) throws -> [SIMD3<Float>] {
+    func render(
+        _ session: ImageSession, look: BaseLookReference, engine: RedlampEngine,
+        process: Int = EditRecipe.currentProcessVersion,
+    ) throws -> [SIMD3<Float>] {
         var recipe = EditRecipe()
+        recipe.processVersion = process
         recipe.baseLook = look
         let frame = try engine.renderFrame(
             RenderRequest(recipe: recipe, targetSize: session.orientedSize, generation: 0), session: session,
@@ -258,7 +262,7 @@ struct AdobeProfileLookTests {
         let dcp = try #require(DCPProfile(data: data))
         let (engine, root) = try engine(with: ["CameraProfiles/Camera ST.dcp": data])
         defer { try? FileManager.default.removeItem(at: root) }
-        let photo = try session(Self.patches, sony: RawFileIdentity(model: "ILCE-6700", format: "ARW"))
+        let photo = try session(Self.patches, identity: RawFileIdentity(model: "ILCE-6700", format: "ARW"))
         let ref = BaseLookReference(
             id: BaseLookReference.adobeIDPrefix + dcp.identity, version: ProfileLookBake.version, name: "Camera ST",
         )
@@ -282,12 +286,94 @@ struct AdobeProfileLookTests {
         #expect(photo.baseExposure(for: edit, baseLook: look) == normal)
     }
 
+    @Test func `S5 broad highlights preserve midtone and warm highlight separation in process 24`() throws {
+        let engine = try RedlampEngine(stillTile: 2048)
+        let identity = RawFileIdentity(make: "Panasonic", model: "DC-S5", format: "RW2")
+        let ramp: [SIMD3<Float>] = [
+            .zero, SIMD3(repeating: 0.09), SIMD3(repeating: 0.12),
+            SIMD3(0.8, 0.55, 0.4), SIMD3(1, 0.7, 0.5), SIMD3(repeating: 1),
+        ]
+        let photo = try session(ramp, identity: identity)
+        #expect(photo.panasonicHighlightWeight == 1)
+        let look = BuiltInBaseLook.color.reference
+        let old = try render(photo, look: look, engine: engine, process: 23)
+        let result = try render(photo, look: look, engine: engine, process: 24)
+        #expect(result[0] == old[0])
+        #expect(result[1].y > old[1].y)
+        #expect(result[2].y > result[1].y)
+        #expect(result[3].x < result[4].x)
+        #expect(result[4].x < old[4].x)
+        #expect(result[4].x > result[4].y && result[4].y > result[4].z)
+        #expect(result[5].max() - result[5].min() < 0.002)
+        let linear = BuiltInBaseLook.reproduction.reference
+        let reference = try render(photo, look: linear, engine: engine, process: 23)
+        #expect(try render(photo, look: linear, engine: engine, process: 24) == reference)
+    }
+
+    @Test func `Panasonic Standard rolls off the standalone profile without changing XMP looks`() throws {
+        let data = Synthetic.dcp(
+            name: "Camera Standard", camera: "Panasonic DC-S5M2X", colorMatrices: [Self.colorMatrix], illuminants: [21],
+            forwardMatrices: [Self.forward], toneCurve: [SIMD2(0, 0), SIMD2(0.5, 0.62), SIMD2(1, 1)],
+        )
+        let dcp = try #require(DCPProfile(data: data))
+        let (engine, root) = try engine(with: ["CameraProfiles/Camera Standard.dcp": data])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let identity = RawFileIdentity(make: "Panasonic", model: "DC-S5M2X", format: "RW2")
+        let photo = try session([SIMD3(repeating: 0.9), SIMD3(repeating: 1)], identity: identity)
+        var recipe = EditRecipe()
+        recipe.baseLook = BaseLookReference(
+            id: BaseLookReference.adobeIDPrefix + dcp.identity, version: ProfileLookBake.version,
+            name: "Camera Standard",
+        )
+        var look = engine.resolveBaseLook(recipe.baseLook, session: photo)
+        func weight() -> Float {
+            DevelopParameters.make(
+                recipe: recipe, session: photo, baseLook: look, outputSize: photo.orientedSize,
+                encoding: .sRGB, showClipping: false,
+            ).params.calibration.w
+        }
+        #expect(weight() == 1)
+        recipe.processVersion = 23
+        #expect(weight() == 0)
+        recipe.processVersion = 24
+        look.amountInTable = true
+        #expect(weight() == 0)
+        look.amountInTable = false
+        look.table = nil
+        #expect(weight() == 0)
+    }
+
+    @Test func `small lamps and unrelated RAW formats keep the original response`() {
+        let size = PixelSize(width: 100, height: 1)
+        var info = ImageInfo(
+            url: URL(fileURLWithPath: "/test.RW2"), pixelSize: size, isRaw: true, sensorDescription: "synthetic",
+        )
+        info.make = "Panasonic"
+        info.model = "DC-S5M2X"
+        info.diagnostics = DecodeDiagnostics(
+            identity: RawFileIdentity(make: info.make, model: info.model, format: "RW2"),
+            measurements: DecodeMeasurements(black: 512, nominalWhite: 16383, white: 16383),
+        )
+        func weight(_ count: Int) -> Float {
+            let pixels = (0 ..< 100).map { SIMD3<Float>(repeating: $0 < count ? 1 : 0.02) }
+            return AnalysisImage(width: 100, height: 1, pixels: pixels).panasonicHighlightWeight(info: info)
+        }
+        #expect(weight(1) == 0)
+        #expect(weight(3) > 0 && weight(3) < 1)
+        #expect(weight(10) == 1)
+        info.model = "DC-S1"
+        #expect(weight(10) == 0)
+        info.model = "DC-S5"
+        info.diagnostics?.identity.format = "DNG"
+        #expect(weight(10) == 0)
+    }
+
     @Test func `Sony 7M5 lossless mode keeps target anchors and legacy rendering`() throws {
         var identity = RawFileIdentity(
             model: "ILCE-7M5", format: "ARW", decoder: "sony_ljpeg_load_raw",
             imageSize: PixelSize(width: 7028, height: 4688),
         )
-        let photo = try session(Self.patches, sony: identity)
+        let photo = try session(Self.patches, identity: identity)
         func shoulder(_ photo: ImageSession, _ edit: EditRecipe) -> Float {
             DevelopParameters.make(
                 recipe: edit, session: photo, outputSize: photo.orientedSize, encoding: .sRGB, showClipping: false,
@@ -310,12 +396,12 @@ struct AdobeProfileLookTests {
         #expect(photo.baseExposure(for: edit) == estimate.stops - lift)
         edit.exposureAnchor = nil
         identity.decoder = "sony_arw6_load_raw"
-        let reduced = try session(Self.patches, sony: identity)
+        let reduced = try session(Self.patches, identity: identity)
         #expect(reduced.baseExposure(for: edit) == estimate.stops - lift)
         #expect(shoulder(reduced, edit) == 0)
         identity.decoder = "sony_ljpeg_load_raw"
         identity.imageSize = PixelSize(width: 4640, height: 3088)
-        #expect(try !session(Self.patches, sony: identity).usesFullSizeSony7M5)
+        #expect(try !session(Self.patches, identity: identity).usesFullSizeSony7M5)
     }
 
     @Test func `an Adobe look renders with its profile's matrices and HueSatMap`() throws {

@@ -493,8 +493,9 @@ Each step after the first stores its edit as a patch to the JSON of the step bef
 | 21 | Saturation, Vibrance, the Color Mixer's Saturation, Point Color and a mask's Saturation raise bright colours' saturation as they raise darker ones'. A bright saturated colour, such as a yellow or red in daylight, is often brighter than the output can show at its saturation. Each boost had room only up to the output's white at the colour's lightness, so it found none and left the colour as it was, and the final gamut map rendered it pale whatever the sliders said (#517). A boost now has room up to the most saturated colour of its hue the output can show, and the final gamut map brings what passes white back down at its hue, keeping its darkest channel, so the colour comes out more saturated and a little darker, as it would a stop darker. Only edits that raise saturation change, Redlamp Vivid's and Redlamp Landscape's included, and only in colours lighter than the most saturated colour of their hue the output can show; darker colours render as before. |
 | 22 | Sony Camera ST supplies its own tone lift at full Amount. Full-size lossless Sony ILCE-7M5 ARWs use the Sony ARW family estimate in place of the reduced-size estimate and ease coloured highlights into the output gamut. Target calibrations still take priority. |
 | 23 | A white balance with the same temperature and tint as As Shot keeps the camera's original gains and the same matrix and HueSatMap interpolation, even after switching to Custom. |
+| 24 | Panasonic DC-S5 and DC-S5M2X RW2 highlights roll off more gently in Redlamp Color and Camera Standard. Redlamp Color also opens the midtones in scenes with broad highlights. |
 
-New edits get the current version, 23. An edit keeps its version until the user updates it (the Process control in the Calibration panel), so every edit keeps rendering as it did when it was made.
+New edits get the current version, 24. An edit keeps its version until the user updates it (the Process control in the Calibration panel), so every edit keeps rendering as it did when it was made.
 
 ## Versions and compatibility
 
