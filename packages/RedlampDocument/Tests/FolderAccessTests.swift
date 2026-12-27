@@ -112,10 +112,14 @@ struct FolderAccessTests {
     @Test func `a folder whose permissions keep it from being read is refused, unlike one that isn't there`() throws {
         defer { cleanUp() }
         let url = try folder("Shut")
+        let saved = WorkingFolder.make(for: url)
         #expect(FolderAccess.reach(url.path) == .listable)
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: url.path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path) }
         #expect(FolderAccess.reach(url.path) == .refused)
+        #expect(saved.resolve() == nil)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        #expect(saved.resolve()?.folder.id == saved.id)
         #expect(FolderAccess.reach(root.appending(path: "Nothing").path) == .absent)
     }
 

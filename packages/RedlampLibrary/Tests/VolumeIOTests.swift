@@ -368,4 +368,24 @@ struct VolumeIOTests {
         #expect(io.isReachable)
         #expect(try await io.read(file, range: 0 ..< 10).count == 10)
     }
+
+    @Test func `a returning mount must match the original volume before readers resume`() async throws {
+        let folder = try TemporaryFolder()
+        let fs = SimulatedFileSystem(profile: .nas)
+        let original = UUID().uuidString
+        fs.mount(folder.url, uuid: original, name: "Archive")
+        let io = try VolumeIO(
+            volume: fs.volume(of: folder.url), fileSystem: fs, probe: folder.url,
+            timeout: .seconds(1), probeIntervals: .milliseconds(20) ... .milliseconds(60),
+        )
+        fs.mount(folder.url, uuid: UUID().uuidString, name: "Archive")
+        io.markUnreachable()
+        try await Task.sleep(for: .milliseconds(250))
+        #expect(!io.isReachable)
+        fs.mount(folder.url, uuid: original, name: "Archive")
+        for _ in 0 ..< 100 where !io.isReachable {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(io.isReachable)
+    }
 }

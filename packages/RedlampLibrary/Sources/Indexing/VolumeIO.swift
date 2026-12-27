@@ -485,8 +485,13 @@ extension VolumeIO {
         let found = Mutex(false)
         let fileSystem = fileSystem
         let probe = probe
+        let expected = volume.uuid.flatMap(UUID.init(uuidString:))
         DispatchQueue.global(qos: .utility).async {
-            let reached = (try? fileSystem.attributes(of: probe)) != nil
+            var reached = (try? fileSystem.attributes(of: probe)) != nil
+            if reached, let expected {
+                let current = try? fileSystem.volume(of: probe).uuid
+                reached = current.flatMap(UUID.init(uuidString:)) == expected
+            }
             found.withLock { $0 = reached }
             answered.signal()
         }

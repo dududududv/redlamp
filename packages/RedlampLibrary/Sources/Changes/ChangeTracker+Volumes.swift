@@ -7,6 +7,7 @@ extension ChangeTracker {
     /// Finds the volumes of `roots` and follows each, while `session` lasts. Roots whose volumes can't be
     /// found have their photos marked offline, and are looked for again with backoff.
     func follow(_ roots: [String], in session: UInt64) async {
+        guard let identities = try? await indexer.index.read({ try $0.rootVolumeIDs() }) else { return }
         var found: [String: (io: VolumeIO, roots: [String])] = [:]
         var missing: [String] = []
         for root in roots {
@@ -16,12 +17,16 @@ extension ChangeTracker {
                 continue
             }
             let key = VolumeIORegistry.key(for: info, probe: url)
+            if let saved = identities[root], UUID(uuidString: key) != saved {
+                missing.append(root)
+                continue
+            }
             let io = found[key]?.io ?? indexer.volumes.io(for: info, probe: url)
             found[key, default: (io, [])].roots.append(root)
         }
         if !missing.isEmpty {
             await markOffline(missing, except: Set(found.keys))
-            look(for: missing, in: session)
+            look(for: missing, identities: identities, in: session)
         }
         for (key, entry) in found.sorted(by: { $0.key < $1.key }) {
             await follow(Followed(key: key, io: entry.io, roots: entry.roots, session: session), after: nil)
@@ -198,7 +203,7 @@ extension ChangeTracker {
 
     /// Looks for the volumes of `roots` again, with the readers' probe backoff, and follows those
     /// found, while `session` lasts.
-    private func look(for roots: [String], in session: UInt64) {
+    private func look(for roots: [String], identities: [String: UUID], in session: UInt64) {
         let intervals = indexer.volumes.configuration.probeIntervals
         let task = Task { [weak self] in
             var waiting = roots
@@ -215,6 +220,10 @@ extension ChangeTracker {
                         continue
                     }
                     let key = VolumeIORegistry.key(for: info, probe: url)
+                    if let saved = identities[root], UUID(uuidString: key) != saved {
+                        missing.append(root)
+                        continue
+                    }
                     let io = found[key]?.io ?? indexer.volumes.io(for: info, probe: url)
                     found[key, default: (io, [])].roots.append(root)
                 }

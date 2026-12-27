@@ -606,4 +606,27 @@ extension LibraryIndexerTests {
         ) }
         #expect(stillOffline == 0 && count == 300)
     }
+
+    @Test func `another volume at the same path cannot take ownership of an indexed root`() async throws {
+        let sandbox = try await IndexerSandbox.make(.init(photos: 5, seed: 29, shapes: []))
+        defer { sandbox.remove() }
+        let fs = SimulatedFileSystem(profile: .nas)
+        let first = UUID().uuidString
+        fs.mount(sandbox.root, uuid: first, name: "Archive")
+        let indexer = LibraryIndexer(index: sandbox.index, volumes: VolumeIORegistry(fileSystem: fs))
+        _ = await IndexerRun.collect(indexer.index([sandbox.root]))
+        let path = sandbox.rootPath
+        let before = try await sandbox.index.read { try $0.root(path: path) }
+        #expect(before != nil)
+        fs.mount(sandbox.root, uuid: UUID().uuidString, name: "Archive")
+        let run = await IndexerRun.collect(indexer.index([sandbox.root]))
+        #expect(run.summary?.offlineVolumes == [first])
+        #expect(try await sandbox.index.read { try $0.root(path: path) } == before)
+        #expect(try await sandbox.index.read { try $0.photoCount(withState: .offline) } == 5)
+        fs.mount(sandbox.root, uuid: first, name: "Archive")
+        let again = await IndexerRun.collect(indexer.index([sandbox.root]))
+        #expect(again.events.contains(.volumeOnline(first)))
+        #expect(try await sandbox.index.read { try $0.photoCount(withState: .offline) } == 0)
+        #expect(try await sandbox.index.read { try $0.photoCount() } == 5)
+    }
 }

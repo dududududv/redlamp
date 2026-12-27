@@ -148,8 +148,13 @@ extension LibraryIndexer {
         /// loads their folders, clears the offline mark of those that answer again, and queues the
         /// first folders to list.
         private func prepare(_ request: Request) async throws -> [VolumeWork] {
-            let (settings, merged, applePhotos) = try await indexer.index.read { reader in
-                try (XMPSettings(reader), XMPMergeRecord.exist(in: reader), reader.applePhotosRoot()?.path)
+            let (settings, merged, applePhotos, identities) = try await indexer.index.read { reader in
+                try (
+                    XMPSettings(reader),
+                    XMPMergeRecord.exist(in: reader),
+                    reader.applePhotosRoot()?.path,
+                    reader.rootVolumeIDs(),
+                )
             }
             state.withLock { state in
                 state.conventions = settings.conventions
@@ -180,6 +185,12 @@ extension LibraryIndexer {
                     continue
                 }
                 let key = VolumeIORegistry.key(for: info, probe: url)
+                // Never let a newly attached disk inherit an existing root's
+                // photos, sidecar policy and bookmark just by taking its path.
+                if let saved = identities[root], UUID(uuidString: key) != saved {
+                    try await markOffline(root: root, error: CocoaError(.fileReadNoSuchFile))
+                    continue
+                }
                 let io = byVolume[key]?.io ?? indexer.volumes.io(for: info, probe: url)
                 byVolume[key, default: (info, io, [])].roots.append(root)
             }

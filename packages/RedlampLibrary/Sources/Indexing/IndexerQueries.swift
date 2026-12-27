@@ -3,6 +3,19 @@ import Foundation
 // The queries and writes indexing and change tracking need beyond the index's own (LIB-07, LIB-08).
 
 public extension IndexQueries {
+    /// Persistent volume IDs only. A generated name or mount key isn't a disk identity.
+    internal func rootVolumeIDs() throws -> [String: UUID] {
+        let statement = try database
+            .cached("SELECT roots.path, volumes.uuid FROM roots JOIN volumes ON volumes.id = roots.volume")
+        var ids = [String: UUID]()
+        try statement.forEachRow { row in
+            if let path = row.string(at: 0), let uuid = row.string(at: 1) {
+                ids[path] = UUID(uuidString: uuid)
+            }
+        }
+        return ids
+    }
+
     /// Every folder of `root`, by path.
     func folders(inRoot root: Int64) throws -> [FolderRecord] {
         let statement = try database.cached("SELECT \(IndexColumns.folder) FROM folders WHERE root = ? ORDER BY path")

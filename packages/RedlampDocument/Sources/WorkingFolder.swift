@@ -34,7 +34,7 @@ public struct WorkingFolder: Sendable, Hashable, Identifiable {
     }
 
     /// Where the folder is now, and the URL that reaches it: wherever its bookmark leads (a folder
-    /// renamed or moved), else its last known path while a folder is there. The URL is the one the
+    /// renamed or moved), else its last known readable local path on the same volume. The URL is the one the
     /// bookmark resolved to, whose access the App Sandbox needs started. A bookmark that's plain,
     /// stale, missing or leads nowhere is made again. Nil when the folder can't be found, as when
     /// its volume isn't mounted. Never mounts a volume or asks the user. Reads the file system:
@@ -48,10 +48,12 @@ public struct WorkingFolder: Sendable, Hashable, Identifiable {
                     FolderAccess.stop(found.url)
                 }
             }
-            if Self.isDirectory(found.url.path) {
+            guard matchesVolume(found.url) else { return nil }
+            if FolderAccess.reach(found.url.path) == .listable {
                 var moved = self
                 // A bookmark resolves to the folder's real path; one added through a symbolic link keeps its own.
-                if !Self.isSame(path, as: found.url) {
+                let remounted = path.hasPrefix("/Volumes/") && path != found.url.standardizedFileURL.path
+                if remounted || !Self.isSame(path, as: found.url) {
                     moved.path = found.url.standardizedFileURL.path
                 }
                 let folder = found.isStale || !isSecurityScoped
@@ -59,8 +61,24 @@ public struct WorkingFolder: Sendable, Hashable, Identifiable {
                 return (folder, found.url)
             }
         }
-        guard Self.isDirectory(path) else { return nil }
+        // Don't probe a different share just because it reused the mount point.
+        if bookmark != nil, path.hasPrefix("/Volumes/") {
+            return nil
+        }
+        guard matchesVolume(url), FolderAccess.reach(path) == .listable else { return nil }
         return (bookmarked(at: url), url)
+    }
+
+    /// A bookmark can resolve by path on the wrong disk. Read the ID from
+    /// the saved bookmark, then check a fresh URL without cached resource values.
+    private func matchesVolume(_ candidate: URL) -> Bool {
+        guard let bookmark else { return true }
+        let keys: [URLResourceKey] = [.volumeUUIDStringKey]
+        let values = NSURL.resourceValues(forKeys: keys, fromBookmarkData: bookmark)
+        guard let saved = values?[.volumeUUIDStringKey] as? String, !saved.isEmpty else { return true }
+        let current = URL(fileURLWithPath: candidate.path, isDirectory: true)
+        let uuid = try? current.resourceValues(forKeys: Set(keys)).volumeUUIDString
+        return uuid?.caseInsensitiveCompare(saved) == .orderedSame
     }
 
     /// This folder with a security-scoped bookmark to `url` made now. Where none can be made, it
@@ -75,11 +93,6 @@ public struct WorkingFolder: Sendable, Hashable, Identifiable {
             folder.isSecurityScoped = false
         }
         return folder
-    }
-
-    private static func isDirectory(_ path: String) -> Bool {
-        var isDirectory: ObjCBool = false
-        return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
     }
 
     /// Whether `path` leads to the folder at `url`.
