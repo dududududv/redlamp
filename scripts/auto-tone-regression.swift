@@ -55,7 +55,7 @@ for line in try String(contentsOfFile: args[1], encoding: .utf8).split(separator
     }
     let end = try await proof(recipe, f[0] + "-auto")
     let next = await engine.autoTone(for: recipe)
-    let stable = next.allSatisfy { recipe[$0.key] == $0.value }
+    let stable = !auto.isEmpty && next == auto
     let values = ids.map { recipe[$0] } + [start.0, end.0, start.1, end.1]
     print((Array(f.prefix(3)) + values.map { String(format: "%.5f", $0) } + [String(stable)]).joined(separator: "\t"))
 }

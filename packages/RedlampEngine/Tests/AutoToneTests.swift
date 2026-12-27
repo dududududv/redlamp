@@ -133,6 +133,50 @@ struct AutoToneTests {
         #expect(await engine.autoTone(for: edit) == first)
     }
 
+    @Test func `subject metering follows the cropped image and ignores invalid boxes`() throws {
+        // Top right is the dark subject. Vision coordinates start at bottom left.
+        let width = 80, height = 60
+        var pixels = [UInt16]()
+        for y in 0 ..< height {
+            for x in 0 ..< width {
+                let v: UInt16 = y < height / 2 && x >= width / 2 ? 12000 : 40000
+                pixels += [v, v, v, 65535]
+            }
+        }
+        let data = pixels.withUnsafeBytes { Data($0) }
+        let provider = try #require(CGDataProvider(data: data as CFData))
+        let image = try #require(CGImage(
+            width: width,
+            height: height,
+            bitsPerComponent: 16,
+            bitsPerPixel: 64,
+            bytesPerRow: width * 8,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue)
+                .union(.byteOrder16Little),
+            provider: provider,
+            decode: nil,
+            shouldInterpolate: false,
+            intent: .defaultIntent,
+        ))
+        let all = try #require(ToneReading(image))
+        let portrait = try #require(ToneReading(
+            image,
+            attention: CGRect(x: 0.5, y: 0.5, width: 0.5, height: 0.5),
+            face: true,
+        ))
+        let outside = try #require(ToneReading(
+            image,
+            attention: CGRect(x: 2, y: 1, width: 0.5, height: 0.5),
+            face: true,
+        ))
+        #expect(outside.subject == nil && !outside.face)
+        #expect(outside.proposal(raw: [:]) == all.proposal(raw: [:]))
+        #expect(abs((portrait.subject ?? 1) - 12000.0 / 65535) < 0.001)
+        #expect(try #require(portrait.proposal(raw: [:])[.exposure]) > 0)
+        #expect(try #require(all.proposal(raw: [:])[.exposure]) < 0)
+    }
+
     /// The samples' skies clipped after Auto: the X-T5 (the X-T50's sensor, as in #325) 1.6% of
     /// the photo, the Z 8 9.8%, where the camera's exposure clipped none.
     static let skies = ["Fujifilm_X-T5.RAF", "Nikon_Z-8.NEF"]

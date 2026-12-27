@@ -887,30 +887,59 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
             guard let image = try? await renderStill(request), currentSession() === current else { return nil }
             return image
         }
-        guard let image = await preview(meter), let baseline = ToneReading(image) else { return [:] }
+        guard let image = await preview(meter) else { return [:] }
+        let attention = ToneReading.attention(in: image)
+        guard let baseline = ToneReading(image, attention: attention.box, face: attention.face) else { return [:] }
         var proposal = baseline.proposal(raw: prior)
         guard !proposal.isEmpty else { return [:] }
-        // Test the actual developed pixels. Retain highlight recovery when the
-        // subject asks for more exposure than the brightest channel allows.
-        for _ in 0 ..< 5 {
+        if !current.isRaw {
+            // A rendered JPEG has no RAW highlight recovery. Keep its headroom
+            // limit and lift a backlit subject only if shadows are untouched.
+            let bitmap = ImageAnalysis.autoTone(preview: image, recipe: meter)
+            guard let limit = bitmap[.exposure] else { return [:] }
+            if limit >= 0 {
+                proposal[.exposure] = min(limit, proposal[.exposure] ?? 0)
+            }
+            proposal[.shadows] = bitmap[.shadows]
+        }
+        // Rank different balances of global gain and local tone recovery.
+        // Never let a model score override the strongest-channel clipping limit.
+        var best: (settings: [ParameterID: Double], score: Float)?
+        var evaluated = 0
+        for _ in 0 ..< 6 {
             var trial = meter
             for (id, value) in proposal {
                 trial[id] = value
             }
             guard let rendered = await preview(trial), let output = ToneReading(rendered) else { return [:] }
             if output.clipping <= baseline.clipping + 0.0005 {
-                return proposal
+                let rating = ToneReading.score(rendered)
+                guard currentSession() === current, !Task.isCancelled else { return [:] }
+                guard let score = rating else { return best?.settings ?? proposal }
+                if best == nil || score > (best?.score ?? -1) + 0.001 {
+                    best = (proposal, score)
+                }
+                evaluated += 1
+                if evaluated == 3 {
+                    break
+                }
             }
+            let previous = proposal
             let exposure = proposal[.exposure] ?? 0
-            proposal[.exposure] = ParameterID.exposure.spec.quantize(exposure > 0.06 ? exposure * 0.5 : min(
-                0,
-                exposure,
-            ))
+            proposal[.exposure] = ParameterID.exposure.spec.quantize(abs(exposure) > 0.06 ? exposure * 0.5 : 0)
             if let shadows = proposal[.shadows] {
                 proposal[.shadows] = ParameterID.shadows.spec.quantize(shadows * 0.5)
             }
+            // Start easing highlight recovery only after finding a safe exposure.
+            if evaluated > 0, let high = proposal[.highlights] {
+                proposal[.highlights] = ParameterID.highlights.spec.quantize(high * 0.6)
+            }
+            if proposal == previous {
+                break
+            }
         }
-        return [:]
+        guard currentSession() === current, !Task.isCancelled else { return [:] }
+        return best?.settings ?? [:]
     }
 
     public func detectLines() async -> [DetectedLine] {

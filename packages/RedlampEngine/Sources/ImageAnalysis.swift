@@ -3,6 +3,7 @@ import Foundation
 import RedlampColor
 import RedlampEngineAPI
 import simd
+import Vision
 
 /// CPU-side image statistics over the session's analysis copy.
 enum ImageAnalysis {
@@ -75,11 +76,14 @@ enum ImageAnalysis {
         return model.whiteBalance(forCameraNeutral: SIMD3<Double>(average))
     }
 
-    /// Meter the engine's 8-bit Display P3 preview. Keep separate histograms for perceived
+    /// Meter a Display P3 preview for bitmap headroom. Keep separate histograms for perceived
     /// brightness and the strongest channel so saturated colours also limit the exposure.
     static func autoTone(preview: CGImage, recipe: EditRecipe) -> [ParameterID: Double] {
-        guard preview.bitsPerComponent == 8, preview.bitsPerPixel == 32,
-              let data = preview.dataProvider?.data as Data?
+        let bytesPerChannel = preview.bitsPerComponent / 8
+        guard preview.bitsPerComponent == 8 || preview.bitsPerComponent == 16,
+              preview.bitsPerPixel == preview.bitsPerComponent * 4,
+              let data = preview.dataProvider?.data as Data?,
+              data.count >= preview.bytesPerRow * preview.height
         else { return [:] }
         var brightness = [Int](repeating: 0, count: 256)
         var peaks = brightness
@@ -87,8 +91,11 @@ enum ImageAnalysis {
             let bytes = raw.bindMemory(to: UInt8.self)
             for y in 0 ..< preview.height {
                 for x in 0 ..< preview.width {
-                    let offset = y * preview.bytesPerRow + x * 4
-                    let r = Int(bytes[offset]), g = Int(bytes[offset + 1]), b = Int(bytes[offset + 2])
+                    // The engine delivers little-endian UInt16. Bin the most significant byte.
+                    let offset = y * preview.bytesPerRow + (x * 4 + 1) * bytesPerChannel - 1
+                    let r = Int(bytes[offset])
+                    let g = Int(bytes[offset + bytesPerChannel])
+                    let b = Int(bytes[offset + 2 * bytesPerChannel])
                     brightness[(229 * r + 692 * g + 79 * b + 500) / 1000] += 1
                     peaks[max(r, g, b)] += 1
                 }
@@ -239,6 +246,41 @@ struct ToneReading {
     let peak: Double
     let subject: Double?
     let face: Bool
+
+    /// Score only safe, fully developed candidates. Utility photos and
+    /// unsupported images can use the deterministic metering result.
+    static func score(_ image: CGImage) -> Float? {
+        let request = VNCalculateImageAestheticsScoresRequest()
+        do {
+            try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+            guard let result = request.results?.first, !result.isUtility,
+                  result.overallScore.isFinite else { return nil }
+            return result.overallScore
+        } catch {
+            return nil
+        }
+    }
+
+    /// Run Apple's attention network in output coordinates, after orientation,
+    /// crop, lens correction and the active profile. A small or missing response
+    /// should not turn the centre of a landscape into an invented subject.
+    static func attention(in image: CGImage) -> (box: CGRect?, face: Bool) {
+        let handler = VNImageRequestHandler(cgImage: image, options: [:])
+        let faces = VNDetectFaceRectanglesRequest()
+        let attention = VNGenerateAttentionBasedSaliencyImageRequest()
+        let area: (CGRect) -> CGFloat = { $0.width * $0.height }
+        if (try? handler.perform([faces])) != nil,
+           let portrait = faces.results?.filter({ $0.confidence >= 0.6 && area($0.boundingBox) >= 0.002 })
+           .max(by: { area($0.boundingBox) < area($1.boundingBox) }) {
+            return (portrait.boundingBox, true)
+        }
+        if (try? handler.perform([attention])) != nil,
+           let region = attention.results?.first?.salientObjects?.first?.boundingBox,
+           (0.005 ... 0.75).contains(area(region)) {
+            return (region, false)
+        }
+        return (nil, false)
+    }
 
     init?(_ image: CGImage, attention: CGRect? = nil, face: Bool = false) {
         guard image.width > 0, image.height > 0, image.bitsPerComponent == 16, image.bitsPerPixel == 64,
