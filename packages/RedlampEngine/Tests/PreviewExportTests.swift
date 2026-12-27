@@ -25,6 +25,63 @@ struct PreviewExportTests {
         0.2290 * r + 0.6917 * g + 0.0793 * b
     }
 
+    private static func encode(_ linear: Double) -> Double {
+        let c = min(max(linear, 0), 1)
+        return 255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * pow(c, 1 / 2.4) - 0.055)
+    }
+
+    /// B020. Straddle the 2048-pixel export tile seam with a non-aligned canvas region.
+    /// Keep the recipe uncropped so the preview cache and export use different work areas.
+    @Test(.enabled(if: EngineSmokeTests.canRender))
+    func `balanced sharpening matches the full export at one to one`() async throws {
+        let url = try #require(EngineSmokeTests.fixtures.first { $0.lastPathComponent == "DSC_0750.NEF" })
+        let engine = try RedlampEngine()
+        let photo = try await engine.open(url)
+        let size = PixelSize(width: 384, height: 256)
+        let x = 1847
+        let y = 1931
+        let width = Double(photo.pixelSize.width)
+        let height = Double(photo.pixelSize.height)
+        let region = ImageRect(
+            x: Double(x) / width, y: Double(y) / height,
+            width: Double(size.width) / width, height: Double(size.height) / height,
+        )
+        var recipe = EditRecipe()
+        recipe[.noiseLuminance] = 35
+        recipe[.noiseColor] = 45
+        recipe.balanceSharpening()
+        var iterator = engine.frames().makeAsyncIterator()
+        engine.render(RenderRequest(recipe: recipe, targetSize: size, region: region, generation: 1))
+        let frame = try #require(await iterator.next())
+        try #require(frame.size == size && frame.generation == 1)
+        let full = try await engine.renderStill(StillRequest(
+            recipe: recipe, colorSpace: .displayP3, bitsPerComponent: 16, purpose: .export,
+        ))
+        try #require(full.width >= x + size.width && full.height >= y + size.height && full.bitsPerPixel == 64)
+        let data = try #require(full.dataProvider?.data)
+        let bytes = try #require(CFDataGetBytePtr(data))
+        let surface = frame.surface
+        try #require(IOSurfaceLock(surface, .readOnly, nil) == 0)
+        defer { IOSurfaceUnlock(surface, .readOnly, nil) }
+        var total = 0.0
+        var peak = 0.0
+        for row in 0 ..< size.height {
+            let start = IOSurfaceGetBaseAddress(surface) + row * IOSurfaceGetBytesPerRow(surface)
+            let linear = start.assumingMemoryBound(to: Float16.self)
+            let offset = (y + row) * full.bytesPerRow + x * 8
+            for i in 0 ..< size.width * 4 where i % 4 != 3 {
+                let index = offset + i * 2
+                let exported = Double(Int(bytes[index]) + 256 * Int(bytes[index + 1])) / 257
+                let error = abs(Self.encode(Double(linear[i])) - exported)
+                total += error
+                peak = max(peak, error)
+            }
+        }
+        // Half-float linear vs encoded unorm, in 8-bit display code values.
+        #expect(total / Double(size.width * size.height * 3) < 0.05)
+        #expect(peak < 2)
+    }
+
     @Test(.enabled(if: EngineSmokeTests.canRender), arguments: [
         ("Texture", ParameterID.texture, 60.0), ("Texture", .texture, -60), ("Clarity", .clarity, 60),
         ("Dehaze", .dehaze, 50),
