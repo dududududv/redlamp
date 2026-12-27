@@ -130,8 +130,9 @@ public struct EditRecipe: Sendable, Hashable {
     /// they left it as it was and the final gamut map rendered it pale.
     /// 22: Sony Camera ST uses its own tone lift. Full-size lossless Sony 7M5 ARWs
     /// use the maker's exposure estimate and a soft shoulder for coloured highlights.
+    /// 23: matching the exact As Shot controls keeps the native gains, matrix and HueSatMap.
     /// A new version records its references for the process-stability gate (`ProcessStabilityTests`).
-    public static let currentProcessVersion = 22
+    public static let currentProcessVersion = 23
     public static let linearPointCurve = [CurvePoint(x: 0, y: 0), CurvePoint(x: 1, y: 1)]
 
     /// Sidecars written before process versions existed are version 1.

@@ -345,10 +345,20 @@ final class ImageSession: @unchecked Sendable {
         return stops - (1 - min(max(recipe.baseLook.amount / 100, 0), 1)) * lift
     }
 
+    /// The UI copies the shot's temperature and tint into Custom. Keep the original
+    /// gains and illuminant at that exact point, avoiding a lossy round trip through xy.
+    func usesAsShotBalance(for recipe: EditRecipe) -> Bool {
+        if recipe.whiteBalanceMode == .asShot {
+            return true
+        }
+        guard recipe.processVersion >= 23, let shot = info.asShotWhiteBalance else { return false }
+        return recipe[.temperature] == shot.temperature && recipe[.tint] == shot.tint
+    }
+
     /// Per-channel gains that move the as-shot balance to the requested white balance. An edit made
     /// before its camera had a colour matrix keeps the as-shot balance, as it rendered without one.
     func whiteBalanceRatio(for recipe: EditRecipe) -> SIMD3<Double> {
-        guard isRaw, recipe.whiteBalanceMode != .asShot, recipe.rawRevision >= colorMatrixRevision, let colorModel
+        guard isRaw, !usesAsShotBalance(for: recipe), recipe.rawRevision >= colorMatrixRevision, let colorModel
         else { return SIMD3(1, 1, 1) }
         let target = colorModel.multipliers(for: WhiteBalanceValue(
             temperature: recipe[.temperature],
@@ -374,7 +384,7 @@ final class ImageSession: @unchecked Sendable {
     /// Balanced camera RGB to linear Rec. 2020 for the recipe's white balance: DNG calibrations
     /// are interpolated by its colour temperature; other files have one matrix.
     func cameraToWorking(for recipe: EditRecipe) -> simd_float3x3 {
-        guard let dngColor, recipe.whiteBalanceMode != .asShot else { return cameraToWorking }
+        guard let dngColor, !usesAsShotBalance(for: recipe) else { return cameraToWorking }
         return dngColor.cameraToWorking(temperature: recipe[.temperature])
     }
 
@@ -388,7 +398,7 @@ final class ImageSession: @unchecked Sendable {
     /// How much of the coolest HueSatMap to use, interpolated as the matrices are.
     func hueSatWeight(for recipe: EditRecipe) -> Float {
         guard let dngColor else { return 1 }
-        return Float(dngColor.weight(recipe.whiteBalanceMode == .asShot ? asShotTemperature : recipe[.temperature]))
+        return Float(dngColor.weight(usesAsShotBalance(for: recipe) ? asShotTemperature : recipe[.temperature]))
     }
 }
 

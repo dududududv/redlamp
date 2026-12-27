@@ -51,6 +51,71 @@ struct InCameraBalanceTests {
         #expect(abs(auto.tint - asShot.tint) < 1, "\(auto), as shot \(asShot)")
     }
 
+    @Test func `coloured light and a single bright patch cannot set a global white`() throws {
+        let amber = SIMD3<Float>(0.75, 0.30, 0.08)
+        let photo = try session(amber, balancedInCamera: true)
+        let model = try #require(photo.colorModel)
+        let shot = try #require(photo.info.asShotWhiteBalance)
+        #expect(ImageAnalysis.autoWhiteBalance(session: photo, model: model) == shot)
+        var pixels = [SIMD3<Float>](repeating: amber, count: 64)
+        pixels[1] = SIMD3(0.34, 0.33, 0.31)
+        pixels[2] = SIMD3(repeating: 1)
+        pixels[3] = SIMD3(repeating: 0.01)
+        let frame = AnalysisImage(width: 8, height: 8, pixels: pixels)
+        #expect(ImageAnalysis.neutralEstimate(frame) == nil)
+    }
+
+    @Test func `distributed neutral patches beat brightly coloured paint`() throws {
+        let card = SIMD3<Float>(0.324, 0.3, 0.285)
+        let pixels = (0 ..< 64).map { $0 % 4 == 0 ? card : SIMD3<Float>(0.85, 0.23, 0.04) }
+        let frame = AnalysisImage(width: 8, height: 8, pixels: pixels)
+        let estimate = try #require(ImageAnalysis.neutralEstimate(frame))
+        #expect(abs(estimate - SIMD3<Double>(1.08, 1, 0.95)).max() < 1e-5)
+        let photo = try session(card, balancedInCamera: true)
+        let model = try #require(photo.colorModel)
+        let auto = ImageAnalysis.autoWhiteBalance(session: photo, model: model)
+        let result = SIMD3<Double>(card) * model.multipliers(for: auto) / Self.asShot
+        #expect(result.max() - result.min() < 0.001)
+    }
+
+    @Test func `competing illuminants preserve the original balance`() throws {
+        func split(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> AnalysisImage {
+            AnalysisImage(width: 8, height: 8, pixels: (0 ..< 64).map { $0.isMultiple(of: 2) ? a : b })
+        }
+        // The deep casts do not qualify as neutrals at all.
+        let strong = split(SIMD3(0.33, 0.30, 0.27), SIMD3(0.27, 0.30, 0.33))
+        #expect(ImageAnalysis.neutralEstimate(strong) == nil)
+        // The milder casts qualify separately, yet neither agrees with the midpoint.
+        let warm = SIMD3<Float>(0.324, 0.30, 0.282)
+        let cool = SIMD3<Float>(0.282, 0.30, 0.32)
+        #expect(try #require(ImageAnalysis.neutralEstimate(split(warm, warm))).x > 1)
+        #expect(try #require(ImageAnalysis.neutralEstimate(split(cool, cool))).x < 1)
+        let mixed = try #require(ImageAnalysis.neutralEstimate(split(warm, cool)))
+        #expect(mixed == SIMD3(repeating: 1))
+    }
+
+    @Test func `switching to Custom keeps native gains until a control moves`() throws {
+        let photo = try session(Self.card, balancedInCamera: false)
+        let shot = try #require(photo.info.asShotWhiteBalance)
+        var edit = EditRecipe()
+        edit.whiteBalanceMode = .custom
+        edit[.temperature] = shot.temperature
+        edit[.tint] = shot.tint
+        let identity = SIMD3<Double>(repeating: 1)
+        #expect(photo.whiteBalanceRatio(for: edit) == identity)
+        edit.processVersion = 22
+        #expect(!photo.usesAsShotBalance(for: edit))
+        let model = try #require(photo.colorModel)
+        #expect(photo.whiteBalanceRatio(for: edit) == model.multipliers(for: shot) / Self.asShot)
+        edit.processVersion = 23
+        edit[.temperature] += 50
+        let warm = photo.whiteBalanceRatio(for: edit)
+        #expect(warm.x > warm.z)
+        edit[.temperature] = shot.temperature
+        edit[.tint] += 1
+        #expect(photo.whiteBalanceRatio(for: edit) != identity)
+    }
+
     // MARK: - Edits made before process 18
 
     /// The photo opens at the current revision and keeps its raw source, so an edit at process 17

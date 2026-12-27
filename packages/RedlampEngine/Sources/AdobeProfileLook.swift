@@ -44,7 +44,7 @@ final class ProfileCalibration: @unchecked Sendable {
 
     /// The edit's colour temperature, by the profile's matrices when the edit keeps the camera's white balance.
     func temperature(for recipe: EditRecipe, session: ImageSession) -> Double {
-        guard recipe.whiteBalanceMode == .asShot else { return recipe[.temperature] }
+        guard session.usesAsShotBalance(for: recipe) else { return recipe[.temperature] }
         let neutral = 1 / session.asShotMultipliers
         return color(for: session).temperature(ofNeutral: neutral / neutral.y)
     }

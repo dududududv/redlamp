@@ -6,19 +6,52 @@ import simd
 
 /// CPU-side image statistics over the session's analysis copy.
 enum ImageAnalysis {
-    /// Gray-world estimate over well-exposed pixels, blended with a bright-neutral estimate.
+    /// Find neutral surfaces in the already as-shot-balanced camera RGB. Limit each
+    /// region to one vote so a large coloured object cannot set the whole scene's white.
     static func autoWhiteBalance(session: ImageSession, model: CameraColorModel) -> WhiteBalanceValue {
-        let balance = SIMD3<Float>(session.balanceMultipliers)
-        var sum = SIMD3<Double>(repeating: 0)
-        var count = 0.0
-        for pixel in session.analysis.pixels {
-            let peak = pixel.max()
-            guard peak > 0.02, peak < 0.95 else { continue }
-            sum += SIMD3<Double>(pixel / balance)
-            count += 1
+        let shot = model.whiteBalance(forMultipliers: session.asShotMultipliers)
+        guard let neutral = neutralEstimate(session.analysis) else { return shot }
+        let camera = neutral / session.balanceMultipliers
+        return model.whiteBalance(forCameraNeutral: camera)
+    }
+
+    /// A bounded, spatially distributed sample. Reject clipped highlights, noisy shadows
+    /// and saturated colours. A smooth taper favours the least coloured diffuse whites.
+    static func neutralEstimate(_ image: AnalysisImage) -> SIMD3<Double>? {
+        let stride = max(1, max(image.width, image.height) / 256)
+        let columns = min(8, image.width)
+        let rows = min(8, image.height)
+        var cells = [SIMD3<Double>](repeating: .zero, count: columns * rows)
+        var samples = 0
+        for y in Swift.stride(from: stride / 2, to: image.height, by: stride) {
+            let row = y * rows / image.height
+            for x in Swift.stride(from: stride / 2, to: image.width, by: stride) {
+                samples += 1
+                let pixel = image.pixel(x: x, y: y)
+                let peak = pixel.max()
+                guard peak > 0.06, peak < 0.9, pixel.min() > 0.8 * peak else { continue }
+                let proximity = Double((pixel.min() / peak - 0.8) / 0.2)
+                let weight = proximity * proximity * min(1, Double(peak - 0.06) / 0.3)
+                cells[row * columns + x * columns / image.width] += SIMD3<Double>(pixel / pixel.y) * weight
+            }
         }
-        guard count > 0 else { return model.whiteBalance(forMultipliers: session.asShotMultipliers) }
-        return model.whiteBalance(forCameraNeutral: sum / count)
+
+        // The green component contains the accumulated weight. Require support in
+        // several cells and use the median ratios to resist stray patches of colour.
+        guard samples > 0, !cells.isEmpty else { return nil }
+        let area = Double(samples) / Double(cells.count)
+        let votes = cells.filter { $0.y > 0.01 * area }.map { $0 / $0.y }
+        guard votes.count >= min(cells.count, 4) else { return nil }
+        func median(_ channel: Int) -> Double {
+            let values = votes.map { $0[channel] }.sorted()
+            return (values[(values.count - 1) / 2] + values[values.count / 2]) / 2
+        }
+        let estimate = SIMD3(median(0), 1, median(2))
+        // Keep a weak or divided estimate close to the photographer's white balance.
+        let agreeing = votes.filter { abs($0 - estimate).max() < 0.05 }.count
+        let support = min(1, 4 * Double(agreeing) / Double(cells.count))
+        let agreement = Double(agreeing) / Double(votes.count)
+        return 1 + (estimate - 1) * (support * agreement)
     }
 
     /// The white balance that neutralises a small area around `point` (oriented, 0...1).
