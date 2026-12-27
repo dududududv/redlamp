@@ -13,7 +13,13 @@ struct Capture: Codable {
     let raw: String
     let camera: RawFileIdentity
     let style: String?
-    let embeddedSize: PixelSize
+    let embeddedSize: PixelSize?
+    let pairedJPEG: String?
+    let pairedDigest: String?
+    let pairedSize: PixelSize?
+    let pairedLens: String?
+    let asShot: WhiteBalanceValue?
+    let automatic: WhiteBalanceValue?
     let measurements: DecodeMeasurements
     let recipeVersion: Int
 }
@@ -23,7 +29,7 @@ struct Run: Codable {
     var captures: [Capture] = []
 }
 
-enum Problem: Error { case invalidRaw, duplicate, preview, export, arguments }
+enum Problem: Error { case invalidRaw, duplicate, preview, export, arguments, missingJPEG, mismatchedJPEG }
 
 /// Sony TIFF MakerNote Creative Style (0xb020). Only read the little-endian
 /// layout observed on the A6700. Unknown formats leave this field empty.
@@ -66,6 +72,7 @@ func digest(_ raw: URL) throws -> String {
 struct Frame {
     let mid: [Double]
     let highlights: [Double]
+    let white: Double
 
     /// Preserve framing by using the same upright normalized coordinates in both
     /// exports. Average linear luminance per 32 px tile to limit edge misalignment.
@@ -103,6 +110,7 @@ struct Frame {
             return x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4)
         }
         var tiles = [Double](repeating: 0, count: width * height / (side * side))
+        var fullWhite = 0
         var peak = [Int](repeating: 0, count: 3)
         for y in 0 ..< height {
             for x in 0 ..< width {
@@ -110,11 +118,15 @@ struct Frame {
                 let luma = 0.2126 * linear[Int(bytes[i])] + 0.7152 * linear[Int(bytes[i + 1])] + 0.0722 *
                     linear[Int(bytes[i + 2])]
                 tiles[y / side * (width / side) + x / side] += luma / Double(side * side)
+                if bytes[i] == 255, bytes[i + 1] == 255, bytes[i + 2] == 255 {
+                    fullWhite += 1
+                }
                 for k in 0 ..< 3 where bytes[i + k] >= 254 {
                     peak[k] += 1
                 }
             }
         }
+        white = 100 * Double(fullWhite) / Double(width * height)
         mid = tiles
         highlights = peak.map { 100 * Double($0) / Double(width * height) }
     }
@@ -126,13 +138,65 @@ struct Frame {
         }.sorted()
         let n = stops.count
         let median = n < 8 ? "NA" : String(format: "%.3f", (stops[(n - 1) / 2] + stops[n / 2]) / 2)
-        return ([key, name, String(n), median] + highlights.map { String(format: "%.4f", $0) }).joined(separator: "\t")
+        return ([key, name, String(n), median] + (highlights + [white]).map { String(format: "%.4f", $0) })
+            .joined(separator: "\t")
     }
 }
 
-func reference(_ raw: URL, out: URL, key: String) throws -> (Frame, PixelSize) {
-    guard let jpg = Thumbnails.cameraPreview(of: raw, maxPixelSize: 10000),
-          max(jpg.width, jpg.height) >= 1536 else { throw Problem.preview }
+/// The paired run never substitutes a preview for a missing or mismatched JPEG.
+/// Keep upright landscapes only, as Frame uses a fixed 3:2 comparison grid.
+struct CaptureID: Equatable {
+    let model: String
+    let time: String
+    let iso: [Int]
+    let subsecond: String?
+    // ImageIO can return e.g. 6.3000001907 in the RW2 and 6.3 in the paired JPEG.
+    let exposure: Float
+    let aperture: Float
+
+    init(_ source: CGImageSource) throws {
+        guard let metadata = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as NSDictionary?,
+              metadata[kCGImagePropertyOrientation] as? Int == 1,
+              let tiff = metadata[kCGImagePropertyTIFFDictionary] as? NSDictionary,
+              let name = tiff[kCGImagePropertyTIFFModel] as? String,
+              let exif = metadata[kCGImagePropertyExifDictionary] as? NSDictionary,
+              let date = exif[kCGImagePropertyExifDateTimeOriginal] as? String,
+              let sensitivity = exif[kCGImagePropertyExifISOSpeedRatings] as? [Int],
+              let seconds = exif[kCGImagePropertyExifExposureTime] as? Double,
+              let fNumber = exif[kCGImagePropertyExifFNumber] as? Double else { throw Problem.mismatchedJPEG }
+        model = name
+        time = date
+        iso = sensitivity
+        subsecond = exif[kCGImagePropertyExifSubsecTimeOriginal] as? String
+        exposure = Float(seconds)
+        aperture = Float(fNumber)
+    }
+}
+
+func pairedJPEG(for raw: URL) throws -> (url: URL, lens: String?) {
+    let stem = raw.deletingPathExtension()
+    guard let url = ["JPG", "jpg", "JPEG", "jpeg"].map({ stem.appendingPathExtension($0) })
+        .first(where: { FileManager.default.fileExists(atPath: $0.path) }) else { throw Problem.missingJPEG }
+    guard let source = CGImageSourceCreateWithURL(raw as CFURL, nil),
+          let reference = CGImageSourceCreateWithURL(url as CFURL, nil),
+          CGImageSourceGetType(reference) as String? == "public.jpeg",
+          try CaptureID(source) == CaptureID(reference) else { throw Problem.mismatchedJPEG }
+    let properties = CGImageSourceCopyPropertiesAtIndex(reference, 0, nil) as NSDictionary?
+    let exif = properties?[kCGImagePropertyExifDictionary] as? NSDictionary
+    return (url, exif?[kCGImagePropertyExifLensModel] as? String)
+}
+
+func reference(_ raw: URL, paired: URL?, out: URL, key: String) throws -> (Frame, PixelSize) {
+    let jpg: CGImage
+    if let paired {
+        guard let source = CGImageSourceCreateWithURL(paired as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { throw Problem.preview }
+        jpg = image
+    } else {
+        guard let image = Thumbnails.cameraPreview(of: raw, maxPixelSize: 10000) else { throw Problem.preview }
+        jpg = image
+    }
+    guard jpg.width >= 1536 else { throw Problem.preview }
     return try (
         Frame(jpg, destination: out.appending(path: key + "-camera.jpg")),
         PixelSize(width: jpg.width, height: jpg.height),
@@ -143,37 +207,58 @@ do {
     guard CommandLine.arguments.count >= 3 else { throw Problem.arguments }
     let out = URL(fileURLWithPath: CommandLine.arguments[1])
     var run = Run(decoder: ImageDecoder.rawDecoderVersion)
-    var lines = ["sample\tprofile\tmidTiles\tmedianEV\tR254pct\tG254pct\tB254pct"]
+    var lines = ["sample\tprofile\tmidTiles\tmedianEV\tR254pct\tG254pct\tB254pct\twhite255pct"]
     let engine = try RedlampEngine(decoder: InProcessDecoder(), cameraProfiles: .user)
-    for (index, path) in CommandLine.arguments.dropFirst(2).enumerated() {
+    let paired = CommandLine.arguments[2] == "--paired"
+    let paths = CommandLine.arguments.dropFirst(paired ? 3 : 2)
+    guard !paths.isEmpty else { throw Problem.arguments }
+    for (index, path) in paths.enumerated() {
         let raw = URL(fileURLWithPath: path).standardizedFileURL
-        let key = String(format: "S%02d", index + 1)
-        guard raw.pathExtension.lowercased() == "arw" else { throw Problem.invalidRaw }
+        let key = String(format: paired ? "C%02d" : "S%02d", index + 1)
+        let sony = raw.pathExtension.lowercased() == "arw"
+        guard sony || (paired && raw.pathExtension.lowercased() == "rw2") else { throw Problem.invalidRaw }
+        let pair = paired ? try pairedJPEG(for: raw) : nil
+        let jpeg = pair?.url
         let hash = try digest(raw)
         guard !run.captures.contains(where: { $0.digest == hash }) else { throw Problem.duplicate }
-        let (ref, size) = try autoreleasepool { try reference(raw, out: out, key: key) }
+        let (ref, size) = try autoreleasepool { try reference(raw, paired: jpeg, out: out, key: key) }
         let info = try await engine.open(raw)
         guard info.isRaw, let diagnostics = info.diagnostics,
               diagnostics.identity.refusal == nil else { throw Problem.invalidRaw }
-        let entry = Capture(
+        let automatic = paired ? await engine.autoWhiteBalance() : nil
+        let entry = try Capture(
             key: key,
             digest: hash,
             raw: raw.path,
             camera: diagnostics.identity,
-            style: creativeStyle(raw),
-            embeddedSize: size,
+            style: sony ? creativeStyle(raw) : nil,
+            embeddedSize: paired ? nil : size,
+            pairedJPEG: jpeg?.path,
+            pairedDigest: jpeg.map(digest),
+            pairedSize: paired ? size : nil,
+            pairedLens: pair?.lens,
+            asShot: info.asShotWhiteBalance,
+            automatic: automatic,
             measurements: diagnostics.measurements,
             recipeVersion: EditRecipe.currentProcessVersion,
         )
         run.captures.append(entry)
         lines.append(ref.row(key, "camera", versus: ref))
         var variants = [("default", EditRecipe())]
-        if entry.style == "Standard",
+        let profile = sony ? "Camera ST" : "Camera Standard"
+        if !sony || entry.style == "Standard",
            let match = await engine.cameraProfileLooks()
-           .first(where: { $0.group == .cameraMatching && $0.reference.name == "Camera ST" }) {
+           .first(where: { $0.group == .cameraMatching && $0.reference.name == profile }) {
             var edit = EditRecipe()
             edit.baseLook = match.reference
-            variants.append(("Camera ST", edit))
+            variants.append((profile, edit))
+        }
+        if let automatic {
+            var edit = EditRecipe()
+            edit.whiteBalanceMode = .auto
+            edit[.temperature] = automatic.temperature
+            edit[.tint] = automatic.tint
+            variants.append(("autoWB", edit))
         }
         for (label, edit) in variants {
             let image = try await engine.renderStill(StillRequest(
@@ -199,7 +284,10 @@ do {
         )
         print(key, entry.camera.model ?? "?", variants.count)
     }
+} catch let problem as Problem {
+    FileHandle.standardError.write(Data("Check RAW inputs and JPEG references (\(problem)).\n".utf8))
+    exit(1)
 } catch {
-    FileHandle.standardError.write(Data("Check ARW inputs, embedded JPEGs and renderer. \(type(of: error))\n".utf8))
+    FileHandle.standardError.write(Data("Failed to read or render a sample (\(type(of: error))).\n".utf8))
     exit(1)
 }

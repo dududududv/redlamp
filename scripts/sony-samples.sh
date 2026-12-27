@@ -4,8 +4,8 @@ set -euo pipefail
 umask 077
 root=$(cd "$(dirname "$0")/.." && pwd)
 products="$root/build/DerivedData/Build/Products/Release"
-if [[ $# -lt 2 || ! "$1" =~ ^[A-Za-z0-9_-]+$ ]]; then
-    echo 'Usage: scripts/sony-samples.sh run-name RAW [RAW ...]' >&2
+if [[ $# -lt 2 || ! "$1" =~ ^[A-Za-z0-9_-]+$ || ( "$2" == --paired && $# -lt 3 ) ]]; then
+    echo 'Usage: scripts/sony-samples.sh run-name [--paired] RAW [RAW ...]' >&2
     exit 2
 fi
 out="$root/build/sony/$1"

@@ -11,15 +11,19 @@ def collect(root, baseline=None):
     captures = json.loads((root / "captures.json").read_text())["captures"]
     if baseline is not None:
         previous = json.loads((baseline / "captures.json").read_text())["captures"]
-        if [c["digest"] for c in captures] != [c["digest"] for c in previous]:
-            raise ValueError("Baseline RAWs or order differ")
+        def sources(items):
+            return [(c["digest"], c.get("pairedDigest")) for c in items]
+
+        if sources(captures) != sources(previous):
+            raise ValueError("Baseline RAWs, paired JPEGs or order differ")
         before = collect(baseline)
     with (root / "metrics.tsv").open() as stream:
         measurements = list(csv.DictReader(stream, delimiter="\t"))
     records = []
     for i, capture in enumerate(captures, 1):
         key = capture["key"]
-        if key != f"S{i:02d}":
+        prefix = "C" if capture.get("pairedDigest") else "S"
+        if key != f"{prefix}{i:02d}":
             raise ValueError("Unexpected sample sequence")
         camera = capture["camera"]
         variants = {}
@@ -27,23 +31,27 @@ def collect(root, baseline=None):
             if row["sample"] != key:
                 continue
             name = row["profile"]
-            if name not in ("camera", "default", "Camera ST"):
+            if name not in ("camera", "default", "Camera ST", "Camera Standard", "autoWB"):
                 raise ValueError("Unexpected profile")
             file = root / (key + "-" + name.replace(" ", "-") + ".jpg")
             variants[name] = dict(
                 src="data:image/jpeg;base64," + base64.b64encode(file.read_bytes()).decode(),
                 ev=row["medianEV"], tiles=int(row["midTiles"]),
+                white=row.get("white255pct"),
                 rgb=[round(float(row[c + "254pct"]), 3) for c in "RGB"],
             )
         if not {"default", "camera"}.issubset(variants):
             raise ValueError("Incomplete comparison")
-        records.append(dict(key=key, variants=variants, model=camera["model"],
-                            lens=camera.get("lens", "—"), iso=camera.get("iso", "—"),
+        records.append(dict(key=key, variants=variants, model=camera["model"], paired=prefix == "C",
+                            shot=capture.get("asShot"), auto=capture.get("automatic"),
+                            lens=camera.get("lens") or capture.get("pairedLens") or "—", iso=camera.get("iso", "—"),
                             f=camera.get("aperture", 0), mm=camera.get("focalLength", 0),
                             seconds=camera.get("exposureTime", 0)))
         if baseline is not None:
             old = before[i - 1]["variants"]
-            if old.keys() != variants.keys() or old["camera"] != variants["camera"]:
+            # Earlier B009 runs did not count all-white pixels.
+            same_reference = all(old["camera"][k] == variants["camera"][k] for k in ("src", "ev", "tiles", "rgb"))
+            if old.keys() != variants.keys() or not same_reference:
                 raise ValueError(f"Baseline profiles or camera JPEG differ for {key}")
             records[-1]["before"] = {k: v for k, v in old.items() if k != "camera"}
     if not records:
@@ -72,21 +80,21 @@ background:#121214bf;padding:7px 12px;border-radius:20px;font-size:12px;pointer-
 nav button{padding:3px;border-radius:8px;position:relative}nav img{width:clamp(55px,12vw,110px);
 display:block;border-radius:6px}nav small{position:absolute;left:5px;bottom:5px;background:#0009;border-radius:5px;
 padding:1px 4px;color:white}footer{justify-content:center;color:#bbb;gap:22px}strong{color:white;font-weight:540}
-footer+p{text-align:center;font-size:12px}#ev.high{color:#ffbf78}
+footer~p{text-align:center;font-size:12px}#white:empty{display:none}#ev.high{color:#ffbf78}
 </style>
 <header><h1>Redlamp　/　实拍对照</h1><button id="baseline" hidden>修复前后</button><button id="normal">默认外观</button>
-<button id="st">Camera ST</button></header><p id="caption"></p>
+<button id="st">Camera ST</button><button id="wb" hidden>自动白平衡</button></header><p id="caption"></p>
 <main><img id="left" alt="相机内嵌 JPEG"><img id="right" alt="Redlamp 输出">
 <span id="reference">相机内嵌 JPEG</span><span id="profile"></span>
 <input type="range" min="0" max="100" value="50" aria-label="拖动比较左右两侧照片"></main>
 <nav aria-label="选择样片"></nav>
 <footer><div>中间调差异　<strong id="ev"></strong></div>
 <div><span id="source">相机</span> R / G / B　<strong id="ref"></strong></div><div>Redlamp R / G / B　<strong id="out"></strong></div></footer>
-<p>拖动分界线比较同一张照片。中间调差异以机内 JPEG 为基准，橙色表示超过 0.3 EV。<br>
+<p id="white"></p><p>拖动分界线比较同一张照片。中间调差异以机内 JPEG 为基准，橙色表示超过 0.3 EV。<br>
 RGB 表示各通道达到 254 或 255 的像素占比。相机 JPEG 的裁边、镜头修正和曲线可能不同。</p>
 <script>
 const rows=DATA_HERE, $=s=>document.querySelector(s), menu=$('nav')
-let index=0, compareEdits=!!rows[0].before, preferred=compareEdits?'Camera ST':'default'
+let index=0, compareEdits=!!rows[0].before, preferred=compareEdits?'matching':'default'
 $('#baseline').hidden=!compareEdits
 $('#baseline').onclick=()=>{compareEdits=!compareEdits;show(index)}
 rows.forEach(({key,variants},i)=>{
@@ -96,26 +104,36 @@ rows.forEach(({key,variants},i)=>{
 })
 function show(i){
   index=i
-  const r=rows[i], variants=r.variants, name=variants[preferred]?preferred:'default', current=variants[name]
+  const r=rows[i], variants=r.variants, profile=variants['Camera Standard']?'Camera Standard':'Camera ST'
+  const wanted=preferred==='matching'?profile:preferred
+  const name=variants[wanted]?wanted:'default', current=variants[name]
+  const wb=name==='autoWB'?r.auto:r.shot
   $('#caption').textContent=[r.key,r.model,r.lens,Math.round(r.mm)+' mm','ƒ/'+Number(r.f.toFixed(1)),
-    r.seconds>0?'1/'+Math.round(1/r.seconds)+' s':'—','ISO '+r.iso,current.tiles+' 个中间调样区'].join('　·　')
+    r.seconds>=0.5?Number(r.seconds.toFixed(3))+' s':r.seconds>0?'1/'+Math.round(1/r.seconds)+' s':'—','ISO '+r.iso,
+    wb?Math.round(wb.temperature)+' K · 色调 '+wb.tint.toFixed(1):null,current.tiles+' 个中间调样区'].filter(Boolean).join('　·　')
   const ref=compareEdits?r.before[name]:variants.camera
   $('#baseline').setAttribute('aria-pressed',compareEdits)
   $('#source').textContent=compareEdits?'修复前':'相机'
-  $('#reference').textContent=$('#left').alt=compareEdits?'修复前':'相机内嵌 JPEG'
+  $('#reference').textContent=$('#left').alt=compareEdits?'修复前':r.paired?'同拍 JPG':'相机内嵌 JPEG'
   $('#left').src=ref.src;$('#right').src=current.src
-  $('#profile').textContent=(compareEdits?'修复后 · ':'')+(name==='default'?'Redlamp 默认':name)
-  $('#st').disabled=!variants['Camera ST']
-  $('#normal').setAttribute('aria-pressed',name==='default');$('#st').setAttribute('aria-pressed',name==='Camera ST')
+  $('#profile').textContent=(compareEdits?'修复后 · ':'')+(name==='default'?'Redlamp 默认':name==='autoWB'?'默认 · 自动白平衡':name)
+  $('#st').textContent=profile
+  $('#st').disabled=!variants[profile]
+  $('#wb').hidden=!variants.autoWB
+  $('#wb').setAttribute('aria-pressed',name==='autoWB')
+  $('#normal').setAttribute('aria-pressed',name==='default');$('#st').setAttribute('aria-pressed',name===profile)
   const value=Number(current.ev)
   const ev=v=>Number.isFinite(v)?(v>0?'+':'')+v.toFixed(3)+' EV':'样区不足'
   $('#ev').textContent=(compareEdits?ev(Number(ref.ev))+' → ':'')+ev(value)
+  $('#white').textContent=current.white&&ref.white?
+    '三通道均为 255 的像素占比　'+ref.white+' %　→　'+current.white+' %':''
   $('#ev').classList.toggle('high',Math.abs(value)>0.3)
   $('#ref').textContent=ref.rgb.join(' / ')+' %';$('#out').textContent=current.rgb.join(' / ')+' %'
   Array.from(menu.children).forEach((b,n)=>b.setAttribute('aria-pressed',i===n))
 }
+$('#wb').onclick=()=>{preferred='autoWB';show(index)}
 $('#normal').onclick=()=>{preferred='default';show(index)}
-$('#st').onclick=()=>{preferred='Camera ST';show(index)}
+$('#st').onclick=()=>{preferred='matching';show(index)}
 $('input').oninput=e=>$('main').style.setProperty('--p',e.target.value+'%')
 show(0)
 </script></html>"""
