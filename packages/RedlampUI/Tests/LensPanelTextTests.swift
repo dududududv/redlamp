@@ -14,6 +14,31 @@ struct LensPanelTextTests {
         )
     }
 
+    @Test func `the status identifies the source and explains why another profile is not layered on`() {
+        var info = ImageInfo(
+            url: URL(fileURLWithPath: "/test.arw"),
+            pixelSize: .zero,
+            isRaw: true,
+            sensorDescription: "Bayer",
+        )
+        let embedded = Self.correction(.sony)
+        var external = Self.correction(.profile, name: "Example")
+        external.profileFolder = .lensfun
+        #expect(LensPanelText.status(info, lens: external, enabled: true, loading: false, manual: true)
+            == "Lensfun · Manual · Applied")
+        #expect(LensPanelText.sourceHelp(info, lens: external, applies: true, manual: true).contains("replaces"))
+        #expect(LensPanelText.sourceHelp(info, lens: embedded, applies: true, manual: false).contains("priority"))
+        external.profileFolder = .cameraRaw
+        #expect(LensPanelText.status(info, lens: external, enabled: false, loading: false)
+            == "Camera Raw LCP · Auto · Not applied")
+        #expect(LensPanelText.status(info, lens: nil, enabled: false, loading: false) == "No profile applied")
+        info.isRaw = false
+        info.recordedLensProfile = "Previous profile"
+        #expect(LensPanelText.status(info, lens: nil, enabled: false, loading: false)
+            == "XMP records lens corrections · Not reapplied")
+        #expect(LensPanelText.sourceHelp(info, lens: nil, applies: false, manual: false).contains("Previous profile"))
+    }
+
     @Test func `a profile's correction names its lens`() throws {
         let lens = Self.correction(.profile, name: "Nikon NIKKOR Z 24-70mm f/4 S")
         #expect(LensPanelText.help(lens, applies: true) == """

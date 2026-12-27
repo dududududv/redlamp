@@ -153,13 +153,19 @@ struct ProfileCorrectionsToggle: View {
                     .font(Theme.labelFont.weight(.medium))
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
+                let manual = model.lensProfileSetup == .custom && model.usesNamedLensProfile
                 let status = LensPanelText.status(
                     info, lens: lens, enabled: Self.isOn(in: model) && model.isOn(.lens),
-                    loading: model.lensProfileOptions == nil,
+                    loading: model.lensProfileOptions == nil, manual: manual,
                 )
                 HStack(spacing: 5) {
                     LensSourceMenu(status: status)
-                        .help(info.recordedLensProfile ?? LensPanelText.help(lens, applies: Self.applies(in: model)))
+                        .help(LensPanelText.sourceHelp(
+                            info,
+                            lens: lens,
+                            applies: Self.applies(in: model),
+                            manual: manual,
+                        ))
                     Spacer(minLength: 0)
                     LensCompareButton()
                 }
@@ -208,7 +214,13 @@ struct ProfileCorrectionsToggle: View {
 
 /// What the Lens panel says about the photo's lens correction and the user's lens profiles.
 enum LensPanelText {
-    static func status(_ info: ImageInfo, lens: LensCorrection?, enabled: Bool, loading: Bool) -> String {
+    static func status(
+        _ info: ImageInfo,
+        lens: LensCorrection?,
+        enabled: Bool,
+        loading: Bool,
+        manual: Bool = false,
+    ) -> String {
         guard info.isRaw else {
             return info.recordedLensProfile == nil
                 ? String(localized: "Rendered image · Manual corrections only")
@@ -217,10 +229,36 @@ enum LensPanelText {
         guard let lens else {
             return loading ? String(localized: "Looking for a profile…") : String(localized: "No profile applied")
         }
-        let origin = lens.source == .profile ? (lens.profileFolder ?? .redlamp).shortName
-            : lens.source.name + " " + String(localized: "Embedded profile")
+        let origin: String
+        if lens.source == .profile {
+            let folder = lens.profileFolder ?? .redlamp
+            let source = folder == .lensfun ? folder.shortName : folder.shortName + " LCP"
+            origin = source + " · " + (manual ? String(localized: "Manual") : String(localized: "Auto"))
+        } else {
+            origin = lens.source.name + " " + String(localized: "Embedded profile")
+        }
         let state = enabled ? String(localized: "Applied") : String(localized: "Not applied")
         return origin + " · " + state
+    }
+
+    static func sourceHelp(_ info: ImageInfo, lens: LensCorrection?, applies: Bool, manual: Bool) -> String {
+        guard info.isRaw else {
+            return [info.recordedLensProfile, String(localized: "Rendered images use manual corrections only.")]
+                .compactMap(\.self).joined(separator: "\n")
+        }
+        guard let lens else {
+            return String(localized: "No automatic correction is active. Choose a compatible profile to apply it.")
+        }
+        let detail = help(lens, applies: applies)
+        guard applies else { return detail }
+        let reason = if lens.source != .profile {
+            String(localized: "The correction embedded in this RAW takes priority over automatic matches.")
+        } else if manual {
+            String(localized: "The selected profile replaces automatic and embedded corrections.")
+        } else {
+            String(localized: "This profile matches the camera and lens. Only one profile is used.")
+        }
+        return reason + "\n" + detail
     }
 
     struct Note: Equatable {

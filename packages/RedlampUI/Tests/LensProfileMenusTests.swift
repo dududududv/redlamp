@@ -42,6 +42,39 @@ struct LensProfileMenusTests {
         #expect(!model.canPreviewLens)
     }
 
+    @Test func `the menus show the effective automatic source and disambiguate same-folder names`() async throws {
+        let (model, cleanup) = try await openEditor()
+        defer { cleanup() }
+        var request = Self.options[0].choice
+        request.setup = .auto
+        model.setLensProfileChoice(request)
+        #expect(model.lensCorrection?.source == .sony)
+        #expect(model.shownLensProfile == nil)
+        model.setLensProfileSetup(.custom)
+        #expect(model.lensProfileChoice?.namesProfile == false)
+        var duplicate = Self.options[1]
+        duplicate.fileName = "Second.lcp"
+        model.lensProfileOptions = [Self.options[1], duplicate]
+        model.chooseLensProfile(duplicate)
+        let profiles = LensProfilePicker.items(.profile, in: model)
+        #expect(profiles.count == 2)
+        #expect(profiles[0].title.contains("Helios.lcp"))
+        #expect(profiles[1].title.contains("Second.lcp"))
+        #expect(model.shownLensProfile == duplicate)
+    }
+
+    @Test func `a fallback LCP is not labelled as a manual match during discovery`() async throws {
+        var lens = LensPanelTextTests.correction(.profile, name: "Helios")
+        lens.profileFileName = "Helios.lcp"
+        let (model, cleanup) = try await openEditor(lens: lens)
+        defer { cleanup() }
+        model.lensProfileOptions = nil
+        model.setLensProfileChoice(.init(setup: .custom, fileName: "missing.lcp"))
+        #expect(!model.usesNamedLensProfile)
+        model.setLensProfileChoice(.init(setup: .custom, fileName: "HELIOS.LCP"))
+        #expect(model.usesNamedLensProfile)
+    }
+
     @Test func `a matched profile applies in one undo step`() async throws {
         let (model, cleanup) = try await openEditor()
         defer { cleanup() }
@@ -61,11 +94,12 @@ struct LensProfileMenusTests {
         #expect(model.recipe == prior)
     }
 
-    private func openEditor() async throws -> (EditorModel, () -> Void) {
+    private func openEditor(lens: LensCorrection = LensPanelTextTests
+        .correction(.sony)) async throws -> (EditorModel, () -> Void) {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let engine = StubEngine()
-        engine.lensCorrection = LensPanelTextTests.correction(.sony)
+        engine.lensCorrection = lens
         let model = EditorModel(engine: engine)
         model.select(folder.appending(path: "IMG_0001.ARW"))
         for _ in 0 ..< 200 where model.info == nil {

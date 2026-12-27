@@ -3780,3 +3780,9 @@
 "Missing base DCP" = "缺少基础 DCP";
 "Full parameter support" = "参数完整";
 "Partial support" = "部分支持";
+
+"Rendered images use manual corrections only." = "已渲染的照片仅支持手动校正，不会再套用镜头配置。";
+"No automatic correction is active. Choose a compatible profile to apply it." = "当前未自动校正。可选择兼容的镜头配置。";
+"The correction embedded in this RAW takes priority over automatic matches." = "优先使用 RAW 内嵌校正，不叠加自动匹配的配置。";
+"The selected profile replaces automatic and embedded corrections." = "手选配置取代自动匹配或内嵌校正，只应用一次。";
+"This profile matches the camera and lens. Only one profile is used." = "已按机身和镜头匹配，只使用这一份配置。";

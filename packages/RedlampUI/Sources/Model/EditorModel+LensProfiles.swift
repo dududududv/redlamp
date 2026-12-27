@@ -57,13 +57,20 @@ public extension EditorModel {
         lensProfileChoice?.setup ?? .defaults
     }
 
-    /// The profile the menus show: the one the edit names, else the one its correction came from.
+    /// Automatic choices can carry an imported name that the engine ignored.
+    /// Only Custom shows a requested profile instead of the effective source.
     var shownLensProfile: LensProfileOption? {
         let options = lensProfileOptions ?? []
-        if let choice = lensProfileChoice, choice.namesProfile {
+        let actual = lensCorrection?.profileFileName.flatMap { fileName in
+            options.first { $0.fileName.caseInsensitiveCompare(fileName) == .orderedSame }
+        }
+        if let choice = lensProfileChoice, choice.setup == .custom, choice.namesProfile {
+            if let actual, Self.option(actual, isNamedBy: choice) {
+                return actual
+            }
             return options.first { Self.option($0, isNamedBy: choice) }
         }
-        return lensCorrection?.profileFileName.flatMap { fileName in options.first { $0.fileName == fileName } }
+        return actual
     }
 
     /// Sets the Setup, as Lightroom's menu does: Default and Auto forget a profile chosen by hand
@@ -103,6 +110,18 @@ public extension EditorModel {
         }
     }
 
+    /// A custom request may have fallen back to a different LCP, including
+    /// while the list of compatible profiles is still loading.
+    internal var usesNamedLensProfile: Bool {
+        guard let choice = lensProfileChoice, let actual = lensCorrection?.profileFileName else { return false }
+        if let file = choice.fileName {
+            return file.caseInsensitiveCompare(actual) == .orderedSame
+        }
+        return (lensProfileOptions ?? []).contains {
+            $0.fileName.caseInsensitiveCompare(actual) == .orderedSame && Self.option($0, isNamedBy: choice)
+        }
+    }
+
     /// What the panel says when the profile the edit names isn't on this Mac, and what stands in
     /// for it; nil when it's used, when Default or Auto passed it over for the photo's own lens's,
     /// or when the edit names none. Nothing is said until the photo's profiles have been found.
@@ -110,12 +129,9 @@ public extension EditorModel {
         guard let choice = lensProfileChoice, choice.namesProfile, info?.isRaw == true,
               let options = lensProfileOptions
         else { return nil }
-        let correction = lensCorrection
-        let used = options.contains { Self.option($0, isNamedBy: choice) && $0.fileName == correction?.profileFileName }
-            || choice.fileName.map { correction?.profileFileName?.caseInsensitiveCompare($0) == .orderedSame } == true
         let onMac = options.contains { Self.option($0, isNamedBy: choice) }
-        guard !used, choice.setup == .custom || !onMac else { return nil }
-        return LensPanelText.missing(choice, onMac: onMac, standIn: correction)
+        guard !usesNamedLensProfile, choice.setup == .custom || !onMac else { return nil }
+        return LensPanelText.missing(choice, onMac: onMac, standIn: lensCorrection)
     }
 
     /// What the panel says of a named profile it can't use, for the regression suite.

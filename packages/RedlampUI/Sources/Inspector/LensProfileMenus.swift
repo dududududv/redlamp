@@ -48,8 +48,13 @@ struct LensProfilePicker: View {
         case .model: unique(options.filter { $0.make == shown?.make }.map(\.model))
         case .profile:
             options.filter { $0.make == shown?.make && $0.model == shown?.model }.map { option in
-                let sameName = options.filter { $0.name == option.name && $0.model == option.model }.count > 1
-                return (option.fileName, option.name + (sameName ? " (\(option.folder.shortName))" : ""))
+                let same = options.filter {
+                    $0.make == option.make && $0.model == option.model && $0.name == option.name
+                }
+                guard same.count > 1 else { return (option.fileName, option.name) }
+                let duplicate = same.filter { $0.folder == option.folder }.count > 1
+                let suffix = duplicate ? option.fileName : option.folder.shortName
+                return (option.fileName, option.name + " (\(suffix))")
             }
         }
         return shown == nil ? [("", String(localized: "None"))] + items : items
@@ -126,7 +131,8 @@ struct LensSourceMenu: View {
         let matches = model.matchedLensProfiles
         let current = model.lensCorrection?.profileFileName
         let available = !matches.isEmpty && model.lensCorrection == nil
-        let caption = Text(available ? String(localized: "Choose matched profile") : status)
+        let sources = matches.map(\.folder.shortName).joined(separator: " / ")
+        let caption = Text(available ? sources + " · " + String(localized: "Choose matched profile") : status)
             .font(Theme.captionFont)
             .foregroundStyle(.secondary)
             .lineLimit(2)
