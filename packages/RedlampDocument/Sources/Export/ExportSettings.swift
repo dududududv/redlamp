@@ -260,6 +260,7 @@ public struct ExportSettings: Sendable, Hashable {
             bitsPerComponent: outputICC == nil ? bitsPerComponent : 16,
             purpose: .export,
         )
+        request.workingGamutForICC = outputICC != nil
         request.outputSharpening = sharpening
         request.sharpeningMedium = sharpeningMedium
         request.source = source

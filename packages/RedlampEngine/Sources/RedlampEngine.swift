@@ -874,7 +874,8 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
         if request.purpose == .export, size != developed, request.maskOverlay == nil {
             try developDownscaled(request, session: session, into: texture, size: size, cacheDetail: isOpen)
         } else {
-            let encoding: OutputEncoding = request.colorSpace == .sRGB ? .sRGB : .displayP3
+            let encoding: OutputEncoding = request
+                .workingGamutForICC ? .workingRGB : (request.colorSpace == .sRGB ? .sRGB : .displayP3)
             try developStill(
                 request.recipe, session: session, into: texture, size: size, encoding: encoding,
                 maskOverlay: request.maskOverlay, maskOverlayStyle: request.maskOverlayStyle, cacheDetail: isOpen,
@@ -890,7 +891,8 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
                 from: MTLRegionMake2D(0, 0, size.width, size.height), mipmapLevel: 0,
             )
         }
-        let colorSpaceName = request.colorSpace == .sRGB ? CGColorSpace.sRGB : CGColorSpace.displayP3
+        let colorSpaceName = request.workingGamutForICC ? CGColorSpace
+            .itur_2020_sRGBGamma : (request.colorSpace == .sRGB ? CGColorSpace.sRGB : CGColorSpace.displayP3)
         let bitmapInfo = CGImageAlphaInfo.noneSkipLast.rawValue
             | (sixteenBit ? CGImageByteOrderInfo.order16Little.rawValue : 0)
         guard let colorSpace = CGColorSpace(name: colorSpaceName),
@@ -1206,7 +1208,8 @@ extension RedlampEngine {
             return texture
         }
         let fullTexture = try linearTexture(full)
-        let encoding: OutputEncoding = request.colorSpace == .sRGB ? .linearSRGB : .linear
+        let encoding: OutputEncoding = request
+            .workingGamutForICC ? .linearWorkingRGB : (request.colorSpace == .sRGB ? .linearSRGB : .linear)
         try developStill(
             request.recipe, session: session, into: fullTexture, size: full, encoding: encoding,
             cacheDetail: cacheDetail,
@@ -1219,7 +1222,7 @@ extension RedlampEngine {
         )
         try OutputSharpen.encode(
             scaled, into: texture, sharpening: request.outputSharpening, medium: request.sharpeningMedium,
-            colorSpace: request.colorSpace,
+            colorSpace: request.colorSpace, workingGamut: request.workingGamutForICC,
             kernels: kernels, commands: commands,
         )
         try finish(commands)

@@ -14,7 +14,7 @@
 | 领域 | 已有能力 | 还缺什么 |
 | --- | --- | --- |
 | 专业选片与交付 | [B031 连拍评分](docs/roadmap/B031.md)、[B034 同步重试](docs/roadmap/B034.md)、[B036 十万张基准](docs/roadmap/B036.md)、[B048 比赛演练](docs/roadmap/B048.md)。516 张测分，16 张分别交付网页和印刷文件 | [多尺度选片](docs/roadmap/B090.md) 命中 14/25，留出 4/9，仍需摄影师盲审。[整窗压测](docs/roadmap/B094.md) 为 732 张实拍扩充至十万份，独立内容有限 |
-| 色彩和预设 | [B040 软打样](docs/roadmap/B040.md)、[B041 ICC 导出](docs/roadmap/B041.md)、[B043 水印](docs/roadmap/B043.md)、[B045 兼容报告](docs/roadmap/B045.md)、[B046 影调](docs/roadmap/B046.md)、[B047 配置联用](docs/roadmap/B047.md) | 实体打样、P3 以外原始色域、Lightroom 单滑块独立渲染对照待补 |
+| 色彩和预设 | [B040 软打样](docs/roadmap/B040.md)、[B041 ICC 导出](docs/roadmap/B041.md)、[B043 水印](docs/roadmap/B043.md)、[B045 兼容报告](docs/roadmap/B045.md)、[B046 影调](docs/roadmap/B046.md)、[B047 配置联用](docs/roadmap/B047.md) | [宽色域导出](docs/roadmap/B095.md) 保留 Rec.2020 内可表示的颜色。实体打样和 [Lightroom 单滑块独立渲染](docs/roadmap/B091.md) 待补 |
 | 界面与图库 | 简体中文、检查器、高清预览、比较与筛选。[B021 双屏验收](docs/roadmap/B021.md) 通过，101 张实拍逐张匹配 | 两块屏幕均为 2×，手势通过 AppKit 注入。混合倍率与实体触控板手感待验证 |
 | Lightroom 配置文件 | B001–008 已完成。[配置扫描](docs/roadmap/B001.md)与[余项](docs/roadmap/B006.md)覆盖 66 款 RAW、50 款位图。9 款完成 [Lightroom 实拍对照](docs/roadmap/B008.md) | B&W 02、Modern 03 仍部分支持。Adaptive 两款不可选。[B010](docs/roadmap/B010.md) 已复核一张 Camera ST，Landscape 和 Modern 04 的整图误差仍需检查 |
 | RAW 与自动调整 | [B009 六张对照](docs/roadmap/B009.md)经 [B010 修正](docs/roadmap/B010.md) 后中间调偏差均在 ±0.3 EV 内。[B011](docs/roadmap/B011.md) 已修正赛车、落日自动白平衡偏蓝和切换自定义时的微小跳色。[B009 松下七组复测](docs/roadmap/B009.md#process24)已修正阴天偏暗和逆光红通道大面积接近饱和，21 份输出的中间调偏差均在 ±0.3 EV 内。[自动影调](docs/roadmap/B013.md) 结合 Vision 人脸、视觉关注区域和候选评分。20 张实拍新增剪切超标从 11 张降到 0 张 | [B011 人像补验](docs/roadmap/B011.md) 已覆盖三对松下 RW2 和 JPG。[B016](docs/roadmap/B013.md) 覆盖五张同场人像，仍需独立拍摄的混光近景。Sony S04 红通道高码值仍多 1.37 个百分点。[A6700 新增 4 组独立同拍 JPG](docs/roadmap/B009.md#a6700-public)，跨机型已有三组室外夜景。仍缺标准灰卡和 A6700 每类三组的完整覆盖。新版在逆光人像与展馆里有时偏保守 |
@@ -162,7 +162,7 @@
 | B092 | W29 | 待办 | B047 | Lightroom 创意外观缺项 | 验证相对白平衡、裁后暗角及强度，保留旧配方，依赖缺失时提示 |
 | B093 | W29 | 完成 | B048 | 灰度 JPEG 峰值 | 4000 × 3000 基线低于 1.5 份样本内存，像素一致并复核耗时 |
 | B094 | W30 | 完成 | B036 | 十万张真实照片全窗口压力 | 统计真实原片与独立内容，记录实际窗口打开、滚动、筛选、切图、回落和峰值，区分压测与真实数据 |
-| B095 | W30 | 待办 | B041 | 保留 P3 以外的有效色彩 | 线性工作色到宽色域目标的端到端色块与嵌入 ICC 验证，旧输出不变 |
+| B095 | W30 | 完成 | B041 | 保留 P3 以外的有效色彩 | 线性工作色到宽色域目标的端到端色块与嵌入 ICC 验证，旧输出不变 |
 
 <a id="p2"></a>
 ## P2 · 高级工具
@@ -453,3 +453,6 @@ python3 scripts/roadmap.py done B083 "<提交号或报告位置、验收结果�
 | 2026-12-28 | B094 | 进行中 | Codex | 本机独立 APFS 副本压测，按内容单列不同实拍数量 |
 | 2026-12-28 | B094 | 待验收 | Codex | 十万张实拍副本全窗口压测 |
 | 2026-12-28 | B094 | 完成 | Codex | 见[十万张实拍副本全窗口压测](docs/roadmap/B094.md)。 |
+| 2026-12-28 | B095 | 进行中 | Codex | 保留工作色域到最终 ICC 转换并验收宽色域色块 |
+| 2026-12-28 | B095 | 待验收 | Codex | 保留 P3 之外的色彩 |
+| 2026-12-28 | B095 | 完成 | Codex | 见[保留 P3 之外的色彩](docs/roadmap/B095.md)。 |

@@ -207,6 +207,9 @@ public struct StillRequest: Sendable, Hashable {
     /// Applied only to an export that is reduced; a full-size export and previews are left as they are.
     public var sharpeningMedium: SharpeningMedium = .screen
     public var outputSharpening: OutputSharpening = .off
+    /// Intermediate for a subsequent ICC transform. Keep all working primaries
+    /// in the returned tagged image, including colours outside Display P3.
+    public var workingGamutForICC = false
 
     public init(
         recipe: EditRecipe,

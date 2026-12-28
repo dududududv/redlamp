@@ -14,6 +14,7 @@ enum OutputSharpen {
         sharpening: OutputSharpening,
         medium: SharpeningMedium = .screen,
         colorSpace: OutputColorSpace,
+        workingGamut: Bool = false,
         kernels: KernelLibrary,
         commands: any MTLCommandBuffer,
     ) throws {
@@ -36,7 +37,7 @@ enum OutputSharpen {
             var params = OutputSharpenParams(
                 size: SIMD4(Int32(output.width), Int32(output.height), 0, 0),
                 shape: SIMD4(sharpening.amount * gain, 1 / total, side / total, side * side / total),
-                luma: lumaWeights(colorSpace),
+                luma: workingGamut ? SIMD4(Luma.rec2020, 0) : lumaWeights(colorSpace),
             )
             encoder.setComputePipelineState(kernels.encodeSRGBSharpened)
             encoder.setTexture(linear, index: 0)

@@ -319,6 +319,10 @@ enum DevelopParameters {
             recipe.masks, aspect: full.aspectRatio, overlay: maskOverlay, masks: masks,
             detailLevel: detailLevel(session),
         )
+        if encoding == .workingRGB || encoding == .linearWorkingRGB {
+            // Reuse the existing transfer functions but do not map to a monitor first.
+            p.setDisplayToOutput(matrix_identity_float3x3)
+        }
         if encoding == .okLab {
             // A guide: Rec.2020 output, and no grain for range masks to speckle on.
             p.setDisplayToOutput(matrix_identity_float3x3)

@@ -698,4 +698,8 @@ public enum OutputEncoding: Float {
     /// As `linear`, with the light the tone controls receive (linear Rec. 2020 luminance, after
     /// Exposure and a mask's exposure) in alpha: the histogram readout's stops.
     case readout = 6
+    /// Working primaries with sRGB transfer for the ColorSync intermediate.
+    case workingRGB = 7
+    /// The same primaries, still linear for resampling.
+    case linearWorkingRGB = 8
 }

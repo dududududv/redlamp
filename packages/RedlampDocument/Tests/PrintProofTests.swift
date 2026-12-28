@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import RedlampEngineAPI
 import Testing
 @testable import RedlampDocument
 
@@ -62,6 +63,29 @@ struct PrintProofTests {
 }
 
 struct ExportICCTests {
+    @Test func `only a final ICC transform requests a tagged working gamut intermediate`() {
+        var settings = ExportSettings()
+        settings.setFormat(.png)
+        settings.colorSpace = .sRGB
+        settings.bitDepth = 8
+        func request() -> StillRequest {
+            settings.stillRequest(
+                recipe: EditRecipe(),
+                source: URL(filePath: "/sample"),
+                size: PixelSize(width: 960, height: 320),
+            )
+        }
+        #expect(!request().workingGamutForICC)
+        #expect(request().bitsPerComponent == 8)
+        for destination in [ExportICC.adobeRGB, .proPhoto] {
+            settings.outputICC = destination
+            #expect(request().workingGamutForICC)
+            #expect(request().bitsPerComponent == 16)
+        }
+        settings.outputICC = nil
+        #expect(!request().workingGamutForICC && request().colorSpace == .sRGB)
+    }
+
     @Test func `16 bit output transforms primaries and retains its profile`() throws {
         let src = try #require(CGColorSpace(name: CGColorSpace.sRGB))
         let ctx = try #require(CGContext(

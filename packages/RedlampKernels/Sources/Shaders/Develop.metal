@@ -734,7 +734,7 @@ kernel void rl_border(
     encoded = srgbEncode3(gamutMap(rec2020, p));
     int encoding = int(p.geometry.z);
     float3 result = encoding == 4 ? rec2020ToOKLab(rec2020)
-        : encoding == 0 || encoding == 3 || encoding == 6 ? srgbDecode3(encoded) : encoded;
+        : encoding == 0 || encoding == 3 || encoding == 6 || encoding == 8 ? srgbDecode3(encoded) : encoded;
     out.write(float4(result, 1.0f), gid);
 }
 
@@ -944,7 +944,23 @@ kernel void rl_develop(
     }
     // From raw revision 3, values below black reach this far, so noise reduction and the pyramid's
     // levels average them to their own level (DN-12); nothing after this takes them.
-    camera = max(camera, 0.0f);
+    // Wide-gamut bitmaps are stored in extended linear sRGB. Negative
+    // components carry real colour until the transform to working primaries.
+    // Preserve them only on the ICC export path, never for RAW noise.
+    if (p.render.x > 0.5f && (p.geometry.z == 7.0f || p.geometry.z == 8.0f)) {
+        if (p.denoised.z > 0.0f) {
+            // Noise reduction / sharpening reconstruct nonnegative camera
+            // channels. Carry the signed remainder around that stage.
+            float3 original = source.sample(linearSampler, sourceUV, level(p.geometry.y)).rgb;
+            if (p.lensProfile.w > 0.5f) {
+                original.r = source.sample(linearSampler, orient(redUV, int(p.geometry.x)), level(p.geometry.y)).r;
+                original.b = source.sample(linearSampler, orient(blueUV, int(p.geometry.x)), level(p.geometry.y)).b;
+            }
+            camera = select(camera, original, original < 0.0f);
+        }
+    } else {
+        camera = max(camera, 0.0f);
+    }
     // What AI mask edges are guided by (process 13), before any correction.
     float maskEV = maskEdgeEV(camera);
     // Edge-aware tone's detail (process 7, `ToneBase`): this pixel's log luminance above its
@@ -1491,7 +1507,7 @@ kernel void rl_develop(
     // Where rotation or Transform leaves no photo, the frame is white, as Lightroom's is.
     if (outsideImage) encoded = float3(1.0f);
     float3 result = encoding == 4 ? rec2020ToOKLab(srgbDecode3(encoded))
-        : encoding == 0 || encoding == 3 || encoding == 6 ? srgbDecode3(encoded) : encoded;
+        : encoding == 0 || encoding == 3 || encoding == 6 || encoding == 8 ? srgbDecode3(encoded) : encoded;
     out.write(float4(result, encoding == 6 ? luma : 1.0f), gid + uint2(p.outputOrigin.xy));
 }
 
