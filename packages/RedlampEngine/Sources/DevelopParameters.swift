@@ -166,7 +166,11 @@ enum DevelopParameters {
         let shift = SIMD3<Float>(
             Float(pow(2, 0.3 * recipe[.wbShiftRed] / 100)), 1, Float(pow(2, 0.3 * recipe[.wbShiftBlue] / 100)),
         )
-        p.wbRatio = SIMD4(SIMD3<Float>(session.whiteBalanceRatio(for: recipe)) * shift, 0)
+        p.wbRatio = SIMD4(
+            SIMD3<Float>(session.whiteBalanceRatio(for: recipe)) * shift * baseLook
+                .relativeBalance(amount: recipe.baseLook.amount),
+            0,
+        )
 
         let exposure = recipe[.exposure] + session.baseExposure(for: recipe, baseLook: baseLook)
         let contrast = recipe[.contrast] / 100 * 0.32 + (look.contrast - 1) * 0.6

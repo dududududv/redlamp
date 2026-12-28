@@ -27,13 +27,31 @@ final class BaseLookRegistry: @unchecked Sendable {
         }
 
         var adjustments: [ParameterID: Double] = [:]
+        var balanceOffset = SIMD2<Double>.zero
+        var vignette: [ParameterID: Double] = [:]
+
+        /// Use the same logarithmic axes as local temperature and tint.
+        /// Multiplication preserves the original as-shot or custom gains.
+        func relativeBalance(amount: Double) -> SIMD3<Float> {
+            let offset = balanceOffset * (amount.rounded() / 10000)
+            return SIMD3(Float(exp2(0.6 * offset.x)), Float(exp2(-0.4 * offset.y)), Float(exp2(-0.6 * offset.x)))
+        }
 
         /// Apply to a temporary rendering copy, never the edit, history or synced settings.
         func applyingProfile(to edit: EditRecipe) -> EditRecipe {
-            guard !adjustments.isEmpty else { return edit }
+            guard !adjustments.isEmpty || !vignette.isEmpty else { return edit }
             let strength = edit.baseLook.amount.rounded() / 100
             guard strength > 0 else { return edit }
             var result = edit
+            for (parameter, value) in vignette {
+                // Strength changes the darkness, not the geometry. Preserve
+                // the shape of an existing user vignette.
+                if parameter == .vignetteAmount {
+                    result[parameter] = edit[parameter] + value * strength
+                } else if edit[.vignetteAmount] == 0 {
+                    result[parameter] = value
+                }
+            }
             for (parameter, adjustment) in adjustments {
                 switch parameter {
                 case .gradeShadowsHue, .gradeShadowsSaturation, .gradeHighlightsHue, .gradeHighlightsSaturation:
@@ -280,7 +298,9 @@ final class BaseLookRegistry: @unchecked Sendable {
         var resolved = Resolved(
             parameters: look.parameters, table: nil, tableSize: 0, isAvailable: true, tableSpace: look.bake.space,
             calibration: look.calibration, amountInTable: look.amountInTable,
-            adjustments: look.reference.version == 2 ? look.bake.look?.adjustments ?? [:] : [:],
+            adjustments: look.reference.version >= 2 ? look.bake.look?.adjustments ?? [:] : [:],
+            balanceOffset: look.reference.version == 3 ? look.bake.look?.balanceOffset ?? .zero : .zero,
+            vignette: look.reference.version == 3 ? look.bake.look?.vignette ?? [:] : [:],
         )
         guard look.bake.hasTable else { return resolved }
         lock.lock()

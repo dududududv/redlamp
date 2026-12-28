@@ -481,6 +481,62 @@ struct AdobeProfileLookTests {
         #expect(HueSatMapTests.worst(double, full) > 0.005)
     }
 
+    @Test func `relative balance and crop vignette compose on a rendering copy and keep both older looks`() throws {
+        let dcp = Synthetic.dcp(
+            name: "Adobe Standard",
+            camera: "Canon EOS R5",
+            colorMatrices: [Self.colorMatrix],
+            illuminants: [21],
+            forwardMatrices: [Self.forward],
+        )
+        func data(_ extra: [String: String]) -> Data {
+            Synthetic.xmpLook(name: "Creative", lookTable: .uniform(shift: SIMD3(0, 1, 1)), settings: extra)
+        }
+        let xml = data([
+            "Exposure2012": "0.25",
+            "IncrementalTemperature": "+51",
+            "IncrementalTint": "+34",
+            "PostCropVignetteStyle": "1",
+            "PostCropVignetteAmount": "-8",
+            "PostCropVignetteFeather": "70",
+            "PostCropVignetteMidpoint": "45",
+        ])
+        let look = try AdobeLook(xmp: xml)
+        #expect(look.leftOut.isEmpty)
+        let v1 = try AdobeLook(xmp: data([:]))
+        let v2 = try AdobeLook(xmp: data(["Exposure2012": "0.25"]))
+        #expect(look.legacyIdentity == v1.identity)
+        #expect(look.priorSettingsIdentity == v2.identity)
+        let (engine, root) = try engine(with: ["CameraProfiles/Standard.dcp": dcp, "Settings/Creative.xmp": xml])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let photo = try session(Array(repeating: SIMD3<Float>(repeating: 0.18), count: 12))
+        let prefix = try BaseLookReference.adobeIDPrefix + #require(DCPProfile(data: dcp)).identity + "/"
+        func reference(_ parsed: AdobeLook, _ version: Int) -> BaseLookReference {
+            BaseLookReference(id: prefix + parsed.identity, version: version, name: parsed.name)
+        }
+        let current = reference(look, 3)
+        let profile = engine.resolveBaseLook(current, session: photo)
+        #expect(profile.isAvailable)
+        let old = engine.resolveBaseLook(reference(v2, 2), session: photo)
+        #expect(old.isAvailable && old.balanceOffset == .zero && old.vignette.isEmpty)
+        #expect(old.adjustments[.exposure] == 0.25)
+        let first = engine.resolveBaseLook(reference(v1, 1), session: photo)
+        #expect(first.isAvailable && first.adjustments.isEmpty && first.vignette.isEmpty)
+        let pixels = try render(photo, look: current, engine: engine)
+        let previous = try render(photo, look: reference(v2, 2), engine: engine)
+        #expect(HueSatMapTests.worst(pixels, previous) > 0.001)
+        #expect(profile.relativeBalance(amount: 0) == SIMD3<Float>(repeating: 1))
+        let gains = profile.relativeBalance(amount: 100)
+        #expect(gains.x > 1 && gains.y < 1 && gains.z < 1)
+        var edit = EditRecipe()
+        edit.baseLook = current.withAmount(50)
+        let copy = profile.applyingProfile(to: edit)
+        #expect(copy[.vignetteAmount] == -4 && copy[.vignetteFeather] == 70 && copy[.vignetteMidpoint] == 45)
+        #expect(edit[.vignetteAmount] == 0 && edit[.vignetteFeather] == 50)
+        let unsupported = try AdobeLook(xmp: data(["PostCropVignetteStyle": "2", "PostCropVignetteAmount": "-8"]))
+        #expect(!unsupported.leftOut.isEmpty && unsupported.vignette.isEmpty)
+    }
+
     @Test func `profile tone settings move a grey ramp without touching saved sliders or old looks`() throws {
         let dcp = Synthetic.dcp(
             name: "Adobe Standard",

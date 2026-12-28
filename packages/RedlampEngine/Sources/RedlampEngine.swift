@@ -1121,7 +1121,7 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
         baseLooks.unregister(gone)
         for entry in entries {
             baseLooks.register(entry.look)
-            if let legacy = entry.legacy {
+            for legacy in entry.previous {
                 baseLooks.register(legacy)
             }
         }
@@ -1138,7 +1138,7 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
         let current = entries.first { $0.look.reference.isSameLook(as: reference) }
             ?? entries.first { $0.look.reference.isSameAdobeLook(as: reference) }
         guard let own = current?.look.reference
-            ?? entries.compactMap(\.descriptor.legacyReference).first(where: { $0.isSameAdobeLook(as: reference) })
+            ?? entries.flatMap(\.descriptor.previousReferences).first(where: { $0.isSameAdobeLook(as: reference) })
         else {
             let standIn = reference.adobeStandIn ?? .color
             return BaseLookRegistry.Resolved(
@@ -1167,7 +1167,7 @@ extension RedlampEngine {
         cacheDetail: Bool,
     ) throws {
         // A profile can enable clarity even when the user's detail sliders are neutral.
-        let spatialRecipe = recipe.baseLook.isAdobeProfile && recipe.baseLook.version == 2
+        let spatialRecipe = recipe.baseLook.isAdobeProfile && recipe.baseLook.version >= 2
             ? resolveBaseLook(recipe.baseLook, session: session).applyingProfile(to: recipe) : recipe
         if DetailStage.isActive(spatialRecipe) {
             try renderTiles(

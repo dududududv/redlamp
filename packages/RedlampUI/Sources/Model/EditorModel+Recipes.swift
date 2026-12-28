@@ -191,8 +191,8 @@ public extension EditorModel {
         if baseLook.isAdobeProfile {
             return cameraProfilesPhoto == info?.url
                 && !cameraProfileLooks.contains {
-                    $0.reference.isSameAdobeLook(as: baseLook) || $0.legacyReference?
-                        .isSameAdobeLook(as: baseLook) == true
+                    $0.reference.isSameAdobeLook(as: baseLook) || $0.previousReferences
+                        .contains { $0.isSameAdobeLook(as: baseLook) }
                 }
         }
         return !recipes.isAvailable(baseLook)

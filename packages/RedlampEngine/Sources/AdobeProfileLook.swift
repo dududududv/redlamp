@@ -321,11 +321,12 @@ final class CameraProfileLooks: @unchecked Sendable {
         let look: AdobeProfileLook
         let descriptor: CameraProfileLook
 
-        var legacy: AdobeProfileLook? {
-            guard let reference = descriptor.legacyReference else { return nil }
-            var value = look
-            value.reference = reference
-            return value
+        var previous: [AdobeProfileLook] {
+            descriptor.previousReferences.map { reference in
+                var value = look
+                value.reference = reference
+                return value
+            }
         }
     }
 
@@ -369,8 +370,8 @@ final class CameraProfileLooks: @unchecked Sendable {
             defer { cameras[key] = (revision, entries) }
             return cameras[key]?.entries ?? []
         }
-        let ids = Set(entries.map(\.look.reference.id) + entries.compactMap(\.descriptor.legacyReference?.id))
-        let previous = before.map(\.look.reference) + before.compactMap(\.descriptor.legacyReference)
+        let ids = Set(entries.map(\.look.reference.id) + entries.flatMap(\.descriptor.previousReferences).map(\.id))
+        let previous = before.map(\.look.reference) + before.flatMap(\.descriptor.previousReferences)
         return (entries, previous.filter { !ids.contains($0.id) })
     }
 
@@ -412,8 +413,12 @@ final class CameraProfileLooks: @unchecked Sendable {
             let baseID = base?.identity ?? "bitmap"
             let reference = BaseLookReference(
                 id: BaseLookReference.adobeIDPrefix + baseID + "/" + look.identity,
-                version: look.legacyIdentity == nil ? ProfileLookBake.version : 2, name: look.name,
+                version: look.balanceOffset != .zero || !look.vignette
+                    .isEmpty ? 3 : (look.legacyIdentity == nil ? ProfileLookBake.version : 2), name: look.name,
             )
+            let prior = look.priorSettingsIdentity.map {
+                BaseLookReference(id: BaseLookReference.adobeIDPrefix + baseID + "/" + $0, version: 2, name: look.name)
+            }
             let legacy = look.legacyIdentity.map {
                 BaseLookReference(id: BaseLookReference.adobeIDPrefix + baseID + "/" + $0, version: 1, name: look.name)
             }
@@ -427,7 +432,7 @@ final class CameraProfileLooks: @unchecked Sendable {
                 descriptor: CameraProfileLook(
                     reference: reference, group: Self.group(item.source, look: look),
                     summary: Self.summary(item, base: base), isMonochrome: look.convertsToGrayscale,
-                    leftOut: look.leftOut, legacyReference: legacy,
+                    leftOut: look.leftOut, legacyReference: legacy, priorSettingsReference: prior,
                 ),
             ))
         }

@@ -74,6 +74,11 @@ public struct CameraProfileLook: Sendable, Hashable, Identifiable {
     public var reference: BaseLookReference
     /// Reference for existing table-only edits. Never listed as a second choice.
     public var legacyReference: BaseLookReference?
+    public var priorSettingsReference: BaseLookReference?
+    public var previousReferences: [BaseLookReference] {
+        [legacyReference, priorSettingsReference].compactMap(\.self)
+    }
+
     public var group: Group
     /// Where it came from, and what of it Redlamp leaves out, for the menu's help.
     public var summary: String
@@ -92,6 +97,7 @@ public struct CameraProfileLook: Sendable, Hashable, Identifiable {
         summary: String,
         isMonochrome: Bool = false,
         leftOut: [String] = [], legacyReference: BaseLookReference? = nil,
+        priorSettingsReference: BaseLookReference? = nil,
     ) {
         self.reference = reference
         self.group = group
@@ -99,6 +105,7 @@ public struct CameraProfileLook: Sendable, Hashable, Identifiable {
         self.isMonochrome = isMonochrome
         self.leftOut = leftOut
         self.legacyReference = legacyReference
+        self.priorSettingsReference = priorSettingsReference
     }
 }
 

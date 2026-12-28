@@ -47,6 +47,18 @@ public struct AdobeLook: Sendable, Hashable {
     /// Profile-only adjustments. They never enter the saved slider values.
     public private(set) var adjustments: [ParameterID: Double] = [:]
     public private(set) var legacyIdentity: String?
+    public private(set) var priorSettingsIdentity: String?
+    /// Relative to the photo's current balance, not an absolute Kelvin value.
+    public private(set) var balanceOffset = SIMD2<Double>.zero
+    public private(set) var vignette: [ParameterID: Double] = [:]
+
+    private static let vignetteFields: [String: ParameterID] = [
+        "PostCropVignetteAmount": .vignetteAmount,
+        "PostCropVignetteMidpoint": .vignetteMidpoint,
+        "PostCropVignetteFeather": .vignetteFeather,
+        "PostCropVignetteRoundness": .vignetteRoundness,
+        "PostCropVignetteHighlightContrast": .vignetteHighlights,
+    ]
     private static let fields: [String: ParameterID] = {
         var result: [String: ParameterID] = [
             "Saturation": .saturation,
@@ -192,6 +204,31 @@ public struct AdobeLook: Sendable, Hashable {
                 continue
             }
             if case let .literal(value) = property.value {
+                if name == "IncrementalTemperature" || name == "IncrementalTint" {
+                    guard let number = Double(value), number.isFinite else { throw .invalid(name) }
+                    if (-100 ... 100).contains(number) {
+                        balanceOffset[name == "IncrementalTemperature" ? 0 : 1] = number
+                    } else {
+                        omitted.append((name, Self.words(name)))
+                    }
+                    continue
+                }
+                // Only the highlight-priority variant is implemented. Keep
+                // unsupported styles visible rather than applying the wrong one.
+                if name.hasPrefix("PostCropVignette"), (text("PostCropVignetteStyle") ?? "1") == "1" {
+                    if name == "PostCropVignetteStyle" {
+                        continue
+                    }
+                    if let parameter = Self.vignetteFields[name] {
+                        guard let number = Double(value), number.isFinite else { throw .invalid(name) }
+                        if parameter.spec.clamp(number) == number {
+                            vignette[parameter] = number
+                        } else {
+                            omitted.append((name, Self.words(name)))
+                        }
+                        continue
+                    }
+                }
                 // Gray Mixer controls lightness before the monochrome conversion.
                 // Never let an inactive mixer overwrite the active one in XML order.
                 if let field = Self.fields[name],
@@ -258,6 +295,24 @@ public struct AdobeLook: Sendable, Hashable {
                 versioned.add(value)
             }
             self.identity = versioned.digest
+        }
+        if vignette[.vignetteAmount, default: 0] == 0 {
+            vignette.removeAll()
+        }
+        if balanceOffset != .zero || !vignette.isEmpty {
+            if legacyIdentity == nil {
+                legacyIdentity = self.identity
+            } else {
+                priorSettingsIdentity = self.identity
+            }
+            var next = ProfileIdentity("profile-settings-v3")
+            next.add(self.identity)
+            next.add([balanceOffset.x, balanceOffset.y])
+            for (field, value) in vignette.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
+                next.add(field.rawValue)
+                next.add(value)
+            }
+            self.identity = next.digest
         }
     }
 
