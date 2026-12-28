@@ -1,12 +1,15 @@
 #!/bin/bash
 # Export BENCH_SIGN_IDENTITY with your Apple Development certificate SHA-1.
 # Run a signed Release editor window behind other apps, in its own bundle and
-# on disposable copies. Args: stages|cycle|edit|batch|cancel|speed, source directory, count.
+# on disposable copies. Args: stages|cycle|edit|batch|cancel|speed|library, source directory, count.
 set -euo pipefail
-[[ $# == 3 && "$1" =~ ^(stages|cycle|edit|batch|cancel|speed)$ && "$3" =~ ^[1-9][0-9]*$ && -d "$2" ]] || exit 2
+[[ $# == 3 && "$1" =~ ^(stages|cycle|edit|batch|cancel|speed|library)$ && "$3" =~ ^[1-9][0-9]*$ && -d "$2" ]] || exit 2
 root="$(cd "$(dirname "$0")/.." && pwd)"
 products="$root/build/DerivedData/Build/Products/Release"
 flags=(-parse-as-library)
+if [[ "$1" == library && -n "${LIBRARY_BENCH_PRODUCTS:-}" ]]; then
+    products="$LIBRARY_BENCH_PRODUCTS"
+fi
 if [[ -n "${B083_PRODUCTS:-}" ]]; then
     [[ "$1" == speed ]] || exit 2
     products="$B083_PRODUCTS"
@@ -18,11 +21,14 @@ prepare_bench
 folder=$(mktemp -d "$root/build/window-bench.XXXXXX")
 # The shell creates every input and target below this fresh directory.
 # Leave only the log after a run, even on early failure.
-trap 'rm -rf "$folder/inputs" "$folder/exports" "$folder/WindowBench.app"' EXIT
+trap 'rm -rf "$folder/inputs" "$folder/exports" "$folder/WindowBench.app" "$folder/catalog" "$folder/home"' EXIT
 echo "run $folder"
 mkdir "$folder"/{inputs,exports}
 # No symlinks, sidecars, catalog files or nested folders. COPYFILE_CLONE
 # makes fresh files even when APFS can share their contents.
+if [[ "$1" == library ]]; then
+    python3 "$root/scripts/bench-library-copies.py" "$2" "$folder/inputs" "$3"
+else
 python3 - "$2" "$folder/inputs" "$3" <<'PY'
 from pathlib import Path
 from shutil import copyfile
@@ -44,6 +50,7 @@ for index, photo in enumerate(photos[:count]):
     else:
         copyfile(photo, target)
 PY
+fi
 bundle="$folder/WindowBench.app"
 mkdir -p "$bundle/Contents/MacOS"
 ditto "$app/Contents/XPCServices" "$bundle/Contents/XPCServices"
@@ -61,4 +68,8 @@ xcrun swiftc -O "${flags[@]}" -target arm64-apple-macos26.0 -F "$products" -I "$
   "$root/scripts/memory-footprint.swift" "$root/scripts/window-memory-bench.swift" -o "$bundle/Contents/MacOS/WindowBench"
 codesign --sign "$BENCH_SIGN_IDENTITY" "$bundle"
 check_bench_identity "$bundle"
+if [[ "$1" == library ]]; then
+    mkdir "$folder/home"
+    export CFFIXED_USER_HOME="$folder/home"
+fi
 "$bundle/Contents/MacOS/WindowBench" "$1" "$3" | tee "$folder/run.log"

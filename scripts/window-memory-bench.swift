@@ -76,7 +76,20 @@ import RedlampServices
         timer.setEventHandler { sample() }
         timer.resume()
         let primary = try engine()
-        let model = EditorModel(engine: primary)
+        let library = FolderLibrary()
+        if mode == "library" {
+            let service = LibraryService(
+                paths: LibraryPaths(root: root.deletingLastPathComponent().appending(
+                    path: "catalog",
+                    directoryHint: .isDirectory,
+                )),
+                sidecars: library.sidecars,
+            ) { url, size in
+                primary.decodeThumbnail(for: url, maxPixelSize: size)
+            }
+            library.attach(service)
+        }
+        let model = EditorModel(engine: primary, library: library)
         func stats() {
             #if !B083
                 print("cache", primary.sessionStatistics, "thumbs", model.thumbnailLoader.memoryUsed)
@@ -84,7 +97,11 @@ import RedlampServices
         }
         model.makeWorkerEngine = { try? engine(worker: true) }
         model.editRenders.makeEngine = { try? engine(worker: true) }
-        model.showModule(.develop)
+        if mode == "library" {
+            model.showLibrary(.grid)
+        } else {
+            model.showModule(.develop)
+        }
         let wc = EditorWindowController(
             model: model,
             theme: ThemeSettings(),
@@ -98,9 +115,12 @@ import RedlampServices
         w.contentView?.layoutSubtreeIfNeeded()
         print("pid", getpid())
         print("window", w.frame, w.isVisible, NSApp.isActive)
+        let started = Date()
         model.open([root])
-        try await wait("load") { model.library.count >= count && model.hasFrame && !model.isLoading }
-        let urls = Array(model.items.prefix(count).map(\.url))
+        try await wait("load") {
+            model.library.count >= count && (mode == "library" || model.hasFrame && !model.isLoading)
+        }
+        var urls = Array(model.items.prefix(count).map(\.url))
         check(urls.count == count && Set(urls).count == count, "missing or repeated URLs")
         if mode == "speed" {
             check(count > 1, "speed needs multiple images")
@@ -150,6 +170,80 @@ import RedlampServices
                 times.append((ProcessInfo.processInfo.systemUptime - t) * 1000)
             }
             print("probe", stage, times.sorted()[12], times.sorted()[23], times)
+        }
+        if mode == "library" {
+            urls.removeAll()
+            print("first list seconds", -started.timeIntervalSinceNow)
+            guard let service = model.library.service else { throw EngineError.decodeFailed("library") }
+            try await wait("grid") {
+                LibraryGridViews.grid(in: w).map { LibraryGridViews.items(in: $0) == count } == true
+            }
+            let list = LibraryGridViews.grid(in: w)!
+            var times = [Double]()
+            for step in 0 ..< 40 {
+                let target = Double(step) / 39
+                let time = Date()
+                LibraryGridViews.scroll(list, to: target)
+                w.contentView?.layoutSubtreeIfNeeded()
+                w.displayIfNeeded()
+                try await wait("visible row") {
+                    guard let pos = LibraryGridViews.position(of: list) else { return false }
+                    return abs(pos.fraction - target) <= pos.row
+                }
+                times.append(-time.timeIntervalSinceNow * 1000)
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            print("grid cell p50/p95 ms", times.sorted()[19], times.sorted()[37])
+            while await !(service.canShow(root, includingSubfolders: true)) {
+                check(-started.timeIntervalSinceNow < 2400, "index timed out")
+                try await Task.sleep(for: .seconds(1))
+            }
+            print("indexed seconds", -started.timeIntervalSinceNow)
+            let filterTime = Date()
+            service.filters.setText("name:shot000")
+            try await wait("filter") { model.library.count == 100 }
+            check(model.items.allSatisfy { $0.url.lastPathComponent.hasPrefix("shot000") }, "filter contents")
+            print("filter seconds", -filterTime.timeIntervalSinceNow)
+            service.filters.setText("")
+            try await wait("clear filter") { model.library.count == count }
+            print("clear cumulative", -filterTime.timeIntervalSinceNow)
+            try await Task.sleep(for: .seconds(1))
+            model.showModule(.develop)
+            try await wait("editor ready") { model.hasFrame && !model.isLoading }
+            // Capture-time neighbours can be clones. Sample across the
+            // indexed source, requesting sparse rows just as the grid does.
+            // Copy N came from SHA-distinct source N % sourceCount.
+            let manifest = root.deletingLastPathComponent().appending(path: "source-count")
+            guard let sourceCount = try Int(String(contentsOf: manifest, encoding: .utf8)), sourceCount >= 26 else {
+                throw EngineError.decodeFailed("missing source count")
+            }
+            func sourceID(_ url: URL) -> Int {
+                Int(url.deletingPathExtension().lastPathComponent.dropFirst(4))! % sourceCount
+            }
+            var seen: Set<Int> = [sourceID(model.selection!)]
+            var targets = [URL]()
+            var switches = [Double]()
+            _ = model.perform(.openAllStacks)
+            for n in 0 ..< count {
+                let row = (n % 25 * count / 25 + n / 25 + 1) % count
+                let start = Date()
+                model.library.askForRows(at: [row])
+                try await wait("visible target") { model.items.row(row) != nil }
+                let target = model.items.row(row)!.url
+                guard seen.insert(sourceID(target)).inserted else { continue }
+                print("select", row, target.lastPathComponent)
+                try await select(target)
+                switches.append(-start.timeIntervalSinceNow * 1000)
+                targets.append(target)
+                if targets.count == 25 {
+                    break
+                }
+            }
+            check(targets.count == 25, "distinct sources")
+            print("switch p50/p95 ms", switches.sorted()[12], switches.sorted()[23])
+            print("selected copies", targets.map(\.lastPathComponent))
+
+            try await detail()
         }
         if mode == "stages" {
             for (name, v) in [("jpg", "jpg"), ("raw", "arw")] {
@@ -253,7 +347,7 @@ import RedlampServices
                     check(SidecarStore().load(for: urls[0])?.recipe[.exposure] == 0.35, "lost concurrent edit")
                 }
             #endif
-        } else if mode != "stages" {
+        } else if mode != "stages", mode != "library" {
             for r in 1 ... rounds {
                 var times = [Double]()
                 for (i, u) in urls.enumerated() {
