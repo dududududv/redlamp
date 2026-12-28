@@ -52,7 +52,7 @@ def parse(text):
         if not reading_batches or row.startswith("| --- "):
             continue
         fields = [cell.strip() for cell in row.strip("| ").split("|")]
-        if len(fields) != 6 or not all(fields) or not re.fullmatch(r"B\d{3}", fields[0]):
+        if len(fields) != 6 or not all(fields) or not re.fullmatch(r"[BR]\d{3}", fields[0]):
             raise ValueError(f"第 {line + 1} 行格式有误")
         b = Batch(line, *fields)
         if b.key in items:

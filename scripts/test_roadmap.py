@@ -63,10 +63,25 @@ class RoadmapTests(unittest.TestCase):
         self.run_cli("start", "B001", "退回补证据")
         self.assertIn("退回补证据", self.run_cli("status"))
 
+    def test_native_batches_share_the_queue(self):
+        text = self.path.read_text(encoding="utf-8").replace("B002", "R001")
+        self.path.write_text(text.replace("待办 | — | 测量", "待办 | R001 | 测量"), encoding="utf-8")
+        self.reject("start", "R001")
+        self.run_cli("start", "B001")
+        self.run_cli("review", "B001", "有报告")
+        self.assertIn("R001", self.run_cli("done", "B001", "已验收"))
+        self.assertIn("R001", self.run_cli("week", "W01"))
+        self.run_cli("start", "R001")
+        self.reject("start", "B003")
+        self.run_cli("review", "R001", "有对照")
+        self.assertIn("B003", self.run_cli("done", "R001", "已验收"))
+        self.assertIn("2/3", self.run_cli("status"))
+
     def test_invalid_schedule(self):
         text = self.path.read_text(encoding="utf-8")
         for old, new in [("B003", "B001"), ("W02", "W01"), ("待办 | B001", "待办 | B999"),
-                         ("待办 | B001", "待办 | B003"), ("待办", "完成")]:
+                         ("待办 | B001", "待办 | B003"), ("待办", "完成"),
+                         ("B003", "R02"), ("B003", "X003")]:
             with self.subTest(old=old, new=new), self.assertRaises(ValueError):
                 roadmap.parse(text.replace(old, new))
 
