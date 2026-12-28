@@ -13,7 +13,7 @@
 
 | 领域 | 已有能力 | 还缺什么 |
 | --- | --- | --- |
-| 专业选片与交付 | [B031 连拍评分](docs/roadmap/B031.md)、[B034 同步重试](docs/roadmap/B034.md)、[B036 十万张基准](docs/roadmap/B036.md)、[B048 比赛演练](docs/roadmap/B048.md)。516 张测分，16 张分别交付网页和印刷文件 | [多尺度选片](docs/roadmap/B090.md) 命中 14/25，留出 4/9，仍需摄影师盲审。[整窗压测](docs/roadmap/B094.md) 为 732 张实拍扩充至十万份，独立内容有限 |
+| 专业选片与交付 | [B031 连拍评分](docs/roadmap/B031.md)、[B034 同步重试](docs/roadmap/B034.md)、[B036 十万张基准](docs/roadmap/B036.md)、[B048 比赛演练](docs/roadmap/B048.md)。516 张测分，16 张分别交付网页和印刷文件 | [多尺度选片](docs/roadmap/B090.md) 命中 14/25，留出 4/9，仍需摄影师盲审。[整窗压测](docs/roadmap/B094.md) 为 732 张实拍扩充至十万份。两种负载下网格 30 秒为 418 / 542 MiB，尚未稳定低于 500 MiB |
 | 色彩和预设 | [B040 软打样](docs/roadmap/B040.md)、[B041 ICC 导出](docs/roadmap/B041.md)、[B043 水印](docs/roadmap/B043.md)、[B045 兼容报告](docs/roadmap/B045.md)、[B046 影调](docs/roadmap/B046.md)、[B047 配置联用](docs/roadmap/B047.md) | [宽色域导出](docs/roadmap/B095.md) 保留 Rec.2020 内可表示的颜色。实体打样和 [Lightroom 单滑块独立渲染](docs/roadmap/B091.md) 待补 |
 | 界面与图库 | 简体中文、检查器、高清预览、比较与筛选。[B021 双屏验收](docs/roadmap/B021.md) 通过，101 张实拍逐张匹配 | 两块屏幕均为 2×，手势通过 AppKit 注入。混合倍率与实体触控板手感待验证 |
 | Lightroom 配置文件 | B001–008 已完成。[配置扫描](docs/roadmap/B001.md)与[余项](docs/roadmap/B006.md)覆盖 66 款 RAW、50 款位图。9 款完成 [Lightroom 实拍对照](docs/roadmap/B008.md) | [B&W 02 和 Modern 03](docs/roadmap/B092.md) 已接入缺项，相对白平衡和暗角曲线为近似。Adaptive 两款不可选。[B010](docs/roadmap/B010.md) 已复核一张 Camera ST，Landscape 和 Modern 04 的整图误差仍需检查 |
@@ -23,7 +23,7 @@
 | 局部蒙版 | [B029 主体和天空](docs/roadmap/B029.md) 验收六张 RAW，检查车轮、栅栏、细枝、秋叶、飞机和山脊。[B030 人物局部修边](docs/roadmap/B030.md) 验收逆光发丝和双人交界，重开后蒙版与成图一致。 | 密集树冠的小亮隙仍有残差。可选模型、原尺寸导出与人物编号重排另测。 |
 | 日常主力版 | [B024 综合验收](docs/roadmap/B024.md) 101 张实拍断连重开后重新交付，文件哈希全部一致。两张截断 RAW 被拦截，同秒保存的版本可找回 | 本机磁盘映像通过。实体盘、真实 NAS 待复验，自动影调仅检查流程和一致性 |
 | 交付与存储 | [B022 导出验收](docs/roadmap/B022.md) 72 份实拍回读通过。[B023 本机映像验收](docs/roadmap/B023.md) 覆盖同名卷、离线旁车、权限拒绝和缓存重建 | 实体外接盘及真实 NAS 待复验，含无稳定 UUID、网络断连、服务端排他写入及同签名升级授权 |
-| 测试 | 本轮引擎 468 项通过、20 项按条件跳过，配置读取 15 项、编辑器 35 项通过 | [大灰度 JPEG](docs/roadmap/B093.md) 降低解码峰值，耗时上升。解码样片清单仍有缺口。保留缺测记录，不把跳过视为通过 |
+| 测试 | 2026-12-28 全工作区回归 4,387 项，4,276 项通过、111 项跳过、0 失败 | [大灰度 JPEG](docs/roadmap/B093.md) 降低解码峰值，耗时上升。解码样片清单仍有缺口。保留缺测记录，不把跳过视为通过 |
 
 <a id="calendar"></a>
 ## 时间表
