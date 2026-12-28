@@ -101,10 +101,28 @@ struct DecodeMemoryTests {
         #expect(CGImageDestinationFinalize(destination))
         let bytes = width * height * 8
         let held = try Self.peak(of: Self.footprint) { _ = try BitmapDecoder.decode(url) }
-        withKnownIssue("macOS 27 holds about one more copy of the samples (ARC-19)") {
-            #expect(held < bytes * 3 / 2, "held \(held >> 20) MB for \(bytes >> 20) MB of samples")
-        } when: {
-            ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27
-        }
+        #expect(held < bytes * 3 / 2, "held \(held >> 20) MB for \(bytes >> 20) MB of samples")
+        let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+        let image = try #require(CGImageSourceCreateImageAtIndex(
+            source,
+            0,
+            [kCGImageSourceShouldCache: false] as CFDictionary,
+        ))
+        let linear = try #require(CGColorSpace(name: CGColorSpace.extendedLinearSRGB))
+        let full = try #require(CGContext(
+            data: nil,
+            width: width,
+            height: height,
+            bitsPerComponent: 16,
+            bytesPerRow: width * 8,
+            space: linear,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.floatComponents
+                .rawValue | CGImageByteOrderInfo.order16Little.rawValue,
+        ))
+        full.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let reference = try #require(full.data)
+        let decoded = try BitmapDecoder.decode(url)
+        let matches = decoded.samples.withUnsafeBytes { memcmp($0.baseAddress!, reference, bytes) == 0 }
+        #expect(matches)
     }
 }

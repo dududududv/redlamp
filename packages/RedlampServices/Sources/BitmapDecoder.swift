@@ -30,7 +30,7 @@ enum BitmapDecoder {
         let image = try bitmap(source, url: url)
         let metadata = describe(image, source: source, url: url, samples: [], bytes: data)
         return try metadata.archive(sampleCount: image.width * image.height * 4) { pixels in
-            try draw(image, into: pixels.baseAddress)
+            try draw(image, source: source, into: pixels.baseAddress)
         }
     }
 
@@ -39,7 +39,7 @@ enum BitmapDecoder {
         let samples = try [UInt16](unsafeUninitializedCapacity: image.width * image.height * 4) { buffer, count in
             buffer.initialize(repeating: 0)
             count = buffer.count
-            try draw(image, into: buffer.baseAddress)
+            try draw(image, source: source, into: buffer.baseAddress)
         }
         return describe(image, source: source, url: url, samples: samples, bytes: bytes)
     }
@@ -55,7 +55,33 @@ enum BitmapDecoder {
         return image
     }
 
-    private static func draw(_ image: CGImage, into destination: UnsafeMutableRawPointer?) throws {
+    private static func draw(
+        _ image: CGImage,
+        source: CGImageSource,
+        into destination: UnsafeMutableRawPointer?,
+    ) throws {
+        let width = image.width, height = image.height
+        // On macOS 27 the full monochrome JPEG draw can allocate an extra
+        // full-size half-float surface. Clip the same lazy image instead of
+        // cropping it: ImageIO takes a different IDCT path for subimages.
+        var rows = height
+        if #available(macOS 27, *), image.colorSpace?.model == .monochrome, image.bitsPerPixel == 8,
+           CGImageSourceGetType(source) as String? == "public.jpeg", width * height >= 4_000_000 {
+            rows = min(height, max(1, 512_000 / width))
+        }
+        for y in stride(from: 0, to: height, by: rows) {
+            try autoreleasepool {
+                try drawBand(image, y: y, rows: min(rows, height - y), into: destination?.advanced(by: y * width * 8))
+            }
+        }
+    }
+
+    private static func drawBand(
+        _ image: CGImage,
+        y: Int,
+        rows: Int,
+        into destination: UnsafeMutableRawPointer?,
+    ) throws {
         let width = image.width, height = image.height
         guard let colorSpace = CGColorSpace(name: CGColorSpace.extendedLinearSRGB) else {
             throw EngineError.decodeFailed("could not allocate a float bitmap")
@@ -63,7 +89,7 @@ enum BitmapDecoder {
         guard let context = CGContext(
             data: destination,
             width: width,
-            height: height,
+            height: rows,
             bitsPerComponent: 16,
             bytesPerRow: width * 8,
             space: colorSpace,
@@ -73,7 +99,7 @@ enum BitmapDecoder {
         ) else {
             throw EngineError.decodeFailed("could not allocate a float bitmap")
         }
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        context.draw(image, in: CGRect(x: 0, y: y + rows - height, width: width, height: height))
     }
 
     private static func describe(
