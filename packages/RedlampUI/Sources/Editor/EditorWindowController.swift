@@ -164,8 +164,8 @@ public final class EditorWindowController: NSWindowController, NSToolbarDelegate
             let control = PanelToggle(
                 label: label, symbol: left ? "sidebar.left" : "sidebar.right",
                 toggle: { [weak self] in self?.tryToPerform(action, with: nil) },
-            ).focusEffectDisabled()
-            item.view = NSHostingView(rootView: control)
+            )
+            item.view = NSHostingView(rootView: control.focusEffectDisabled())
             item.isBordered = false
             return item
         case .modules:
