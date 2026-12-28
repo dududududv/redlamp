@@ -36,6 +36,49 @@ let controls: [(String, ParameterID)] = [
     ("Highlights2012", .highlights),
     ("Shadows2012", .shadows),
 ]
+struct ReferenceError: Error {
+    let reason: String
+}
+
+func capture(_ source: CGImageSource) throws -> (String, String) {
+    let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]
+    let tiff = info?[kCGImagePropertyTIFFDictionary as String] as? [String: Any]
+    let exif = info?[kCGImagePropertyExifDictionary as String] as? [String: Any]
+    guard let model = tiff?[kCGImagePropertyTIFFModel as String] as? String,
+          let taken = exif?[kCGImagePropertyExifDateTimeOriginal as String] as? String
+    else { throw ReferenceError(reason: "Missing camera or capture time") }
+    return (model, taken)
+}
+
+/// A Lightroom export with a creative Look (including Adobe Color) can
+/// still declare Adobe Standard as its underlying camera profile.
+func verifyAdobe(_ source: CGImageSource, raw: CGImageSource, edit: EditRecipe) throws {
+    let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]
+    let tiff = info?[kCGImagePropertyTIFFDictionary as String] as? [String: Any]
+    guard let software = tiff?[kCGImagePropertyTIFFSoftware as String] as? String,
+          software.contains("Lightroom Classic"), let metadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil)
+    else { throw ReferenceError(reason: "Missing Lightroom Classic metadata") }
+    guard try capture(source) == capture(raw) else { throw ReferenceError(reason: "Wrong camera or capture time") }
+    func field(_ name: String) -> String? {
+        CGImageMetadataCopyStringValueWithPath(metadata, nil, "crs:\(name)" as CFString) as String?
+    }
+    guard field("CameraProfile") == "Adobe Standard",
+          CGImageMetadataCopyTagWithPath(metadata, nil, "crs:Look" as CFString) == nil
+    else { throw ReferenceError(reason: "Wrong profile or additional Look") }
+    guard field("ProcessVersion") == "15.4", field("WhiteBalance") == "As Shot" else {
+        throw ReferenceError(reason: "Wrong process version or white balance")
+    }
+    let fields: [(String, ParameterID)] = controls + [
+        ("Whites2012", .whites), ("Blacks2012", .blacks), ("Sharpness", .sharpenAmount),
+        ("LuminanceSmoothing", .noiseLuminance), ("ColorNoiseReduction", .noiseColor),
+    ]
+    for (key, id) in fields {
+        guard let value = field(key).flatMap(Double.init), abs(value - edit[id]) < 0.0001 else {
+            throw ReferenceError(reason: "Lightroom setting does not match requested " + key)
+        }
+    }
+}
+
 let args = CommandLine.arguments
 guard args.count == 3 || args.count == 4 else { throw CocoaError(.fileReadInvalidFileName) }
 func render(_ edit: EditRecipe) async throws -> [UInt8] {
@@ -55,7 +98,9 @@ func responseError(_ x: [UInt8], _ x0: [UInt8], _ y: [UInt8], _ y0: [UInt8]) thr
 
 print("index width key sign legacyMAE currentMAE AdobeMAE responseMAE")
 for i in 0 ... 1 {
-    let info = try await engine.open(URL(filePath: args[i + 1]))
+    let input = URL(filePath: args[i + 1])
+    let info = try await engine.open(input)
+    let raw = args.count == 4 ? CGImageSourceCreateWithURL(input as CFURL, nil) : nil
     var initial = EditRecipe()
     if args.count == 4 || ProcessInfo.processInfo.environment["REDLAMP_ADOBE_BASE"] == "1" {
         let profiles = await engine.cameraProfileLooks()
@@ -94,12 +139,13 @@ for i in 0 ... 1 {
             var response = "NA"
             if args.count == 4 {
                 let file = URL(filePath: args[3]).appending(path: "\(i)-\(key)-\(direction).tif")
-                guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
+                guard let raw, let source = CGImageSourceCreateWithURL(file as CFURL, nil),
                       CGImageSourceGetType(source) as String? == "public.tiff",
                       let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
                       image.bitsPerComponent == 16, image.width == 900, abs(image.height - 600) <= 3,
                       image.colorSpace?.name == CGColorSpace.sRGB
                 else { throw CocoaError(.fileReadCorruptFile) }
+                try verifyAdobe(source, raw: raw, edit: expected)
                 let pixels = try sample(image)
                 adobe = String(mae(actual, pixels))
                 if let negative {
