@@ -15,10 +15,10 @@ struct SensorRegion: Equatable, Sendable {
 
     func crop(in raw: DecodedImage) -> CropRect {
         CropRect(
-            left: Double(x.lowerBound) / Double(raw.width),
-            top: Double(y.lowerBound) / Double(raw.height),
-            right: Double(x.upperBound) / Double(raw.width),
-            bottom: Double(y.upperBound) / Double(raw.height),
+            left: Double(x.lowerBound) / Double(raw.info.pixelSize.width),
+            top: Double(y.lowerBound) / Double(raw.info.pixelSize.height),
+            right: Double(x.upperBound) / Double(raw.info.pixelSize.width),
+            bottom: Double(y.upperBound) / Double(raw.info.pixelSize.height),
         )
     }
 
@@ -26,7 +26,8 @@ struct SensorRegion: Equatable, Sendable {
     /// Keep space for demosaic, chromatic aberration and neighbouring detail filters.
     func footprint(in raw: DecodedImage, margin: Int = 128) throws -> SensorRegion {
         guard !x.isEmpty, !y.isEmpty, x.lowerBound >= 0, y.lowerBound >= 0,
-              x.upperBound <= raw.width, y.upperBound <= raw.height else { throw BayerFailure.wrongCrop }
+              x.upperBound <= raw.info.pixelSize.width,
+              y.upperBound <= raw.info.pixelSize.height else { throw BayerFailure.wrongCrop }
         var recipe = EditRecipe()
         recipe.crop = crop(in: raw)
         let map = GeometryMap(
@@ -41,8 +42,9 @@ struct SensorRegion: Equatable, Sendable {
             for point in [SIMD2(t, 0), SIMD2(t, 1), SIMD2(0, t), SIMD2(1, t)] {
                 guard let uv = map.imagePoint(point), uv.x.isFinite, uv.y.isFinite
                 else { throw BayerFailure.wrongCrop }
-                low = pointwiseMin(low, uv)
-                high = pointwiseMax(high, uv)
+                let sensor = DecodedImage.sourceCoordinate(uv, orientation: raw.orientation)
+                low = pointwiseMin(low, sensor)
+                high = pointwiseMax(high, sensor)
             }
         }
         func bounds(_ index: Int, _ size: Int) throws -> Range<Int> {
@@ -98,7 +100,9 @@ struct MosaicGrid {
     let columns, rows: [TileSpan]
 
     init(_ raw: DecodedImage) throws {
-        guard [0, 1].contains(raw.orientation) else { throw BayerFailure.unsupported }
+        // LibRaw's flip flags describe the display transform. Tile origins, black levels
+        // and the RGGB quad always stay in the unrotated sensor coordinate system.
+        guard [0, 1, 3, 5, 6].contains(raw.orientation) else { throw BayerFailure.unsupported }
         columns = try TileSpan.axis(length: raw.width, block: 2 * PMRID.width)
         rows = try TileSpan.axis(length: raw.height, block: 2 * PMRID.height)
     }

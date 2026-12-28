@@ -20,6 +20,36 @@ struct BelowBlackTests {
         #expect(RevisionStage.blend(raw, clean, strength: 100) == clean)
     }
 
+    @Test(arguments: [0, 3, 5, 6])
+    func `an oriented top left viewport selects the correct corner of the original mosaic`(flip: Int) throws {
+        let landscape = PixelSize(width: 4096, height: 2048)
+        let size = flip >= 5 ? PixelSize(width: 2048, height: 4096) : landscape
+        let sensor = DecodedImage(
+            width: landscape.width, height: landscape.height,
+            layout: .mosaic(CFAPattern(width: 2, height: 2, colors: [0, 1, 1, 2])), samples: [],
+            blackLevels: [512, 512, 512, 512], whiteLevel: 16383, asShotMultipliers: SIMD3(1, 1, 1),
+            cameraToSRGB: [1, 0, 0, 0, 1, 0, 0, 0, 1], xyzToCamera: nil, orientation: flip, baselineExposure: 0,
+            info: ImageInfo(
+                url: URL(fileURLWithPath: "/synthetic.arw"),
+                pixelSize: size,
+                isRaw: true,
+                sensorDescription: "test",
+            ),
+        )
+        let corner = SensorRegion(0 ..< 256, 0 ..< 128)
+        let bounds = try corner.footprint(in: sensor, margin: 0)
+        let expected: SensorRegion = switch flip {
+        case 3: SensorRegion(3840 ..< 4096, 1920 ..< 2048)
+        case 5: SensorRegion(3968 ..< 4096, 0 ..< 256)
+        case 6: SensorRegion(0 ..< 128, 1792 ..< 2048)
+        default: corner
+        }
+        #expect(bounds == expected)
+        let covered = try MosaicGrid(sensor).coverage(bounds)
+        #expect(covered.x.clamped(to: bounds.x) == bounds.x)
+        #expect(covered.y.clamped(to: bounds.y) == bounds.y)
+    }
+
     let detail: DetailStageTests
 
     init() throws {

@@ -476,12 +476,7 @@ struct AnalysisImage: Sendable {
 
 /// Maps oriented, normalised coordinates to source coordinates (mirrors `orient` in Develop.metal).
 func sourceCoordinate(_ point: SIMD2<Double>, orientation: Int) -> SIMD2<Double> {
-    switch orientation {
-    case 3: SIMD2(1 - point.x, 1 - point.y)
-    case 5: SIMD2(1 - point.y, point.x)
-    case 6: SIMD2(point.y, 1 - point.x)
-    default: point
-    }
+    DecodedImage.sourceCoordinate(point, orientation: orientation)
 }
 
 /// The inverse of `sourceCoordinate`.

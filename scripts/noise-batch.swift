@@ -96,6 +96,13 @@ struct DenoiseBatch {
     }
 
     static func reference(_ url: URL, index: Int) async throws -> SHA256.Digest {
+        if CommandLine.arguments.contains("--rotated") {
+            let raw = try InProcessDecoder().decode(url)
+            precondition(raw.orientation == [6, 5, 3][index])
+            precondition(raw.info.pixelSize == raw.orientedSize)
+            print("orientation", raw.orientation, raw.orientedSize, "model", raw.info.model ?? "?")
+            fflush(stdout)
+        }
         let engine = try engine(model)
         let info = try await engine.open(url)
         precondition(info.model == ["ILCE-7M5", "ILCE-7CR", "ILCE-6700"][index] && info.aiDenoise == .ready)
@@ -140,6 +147,7 @@ struct DenoiseBatch {
             source: url,
             size: info.pixelSize,
         ))
+        precondition((image.width > image.height) == (info.pixelSize.width > info.pixelSize.height))
         let dest = settings.destinationFolder!.appending(path: "\(index).jpg")
         try ImageExporter.write(image, to: dest, settings: settings, reading: InProcessDecoder())
         memory("export")
