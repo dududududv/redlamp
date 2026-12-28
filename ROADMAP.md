@@ -14,7 +14,7 @@
 | 领域 | 已有能力 | 还缺什么 |
 | --- | --- | --- |
 | 专业选片与交付 | [B031 连拍评分](docs/roadmap/B031.md)、[B034 同步重试](docs/roadmap/B034.md)、[B036 十万张基准](docs/roadmap/B036.md)、[B048 比赛演练](docs/roadmap/B048.md)。516 张测分，16 张分别交付网页和印刷文件 | [多尺度选片](docs/roadmap/B090.md) 命中 14/25，留出 4/9，仍需摄影师盲审。[整窗压测](docs/roadmap/B094.md) 为 732 张实拍扩充至十万份。两种负载下网格 30 秒为 418 / 542 MiB，尚未稳定低于 500 MiB |
-| 色彩和预设 | [B040 软打样](docs/roadmap/B040.md)、[B041 ICC 导出](docs/roadmap/B041.md)、[B043 水印](docs/roadmap/B043.md)、[B045 兼容报告](docs/roadmap/B045.md)、[B046 影调](docs/roadmap/B046.md)、[B047 配置联用](docs/roadmap/B047.md) | [宽色域导出](docs/roadmap/B095.md) 保留 Rec.2020 内可表示的颜色。[Lightroom 单滑块对照](docs/roadmap/B091.md) 已验证 32 份 TIFF，A7CR 留出图高光 +35 明显偏暗。实体打样待补 |
+| 色彩和预设 | [B040 软打样](docs/roadmap/B040.md)、[B041 ICC 导出](docs/roadmap/B041.md)、[B043 水印](docs/roadmap/B043.md)、[B045 兼容报告](docs/roadmap/B045.md)、[B046 影调](docs/roadmap/B046.md)、[B047 配置联用](docs/roadmap/B047.md) | [宽色域导出](docs/roadmap/B095.md) 保留 Rec.2020 内可表示的颜色。[Lightroom 单滑块对照](docs/roadmap/B091.md) 已复测 32 份 TIFF，A7CR 高光 +35 的平均亮度差从约 28 降至 12–13 码值，仍需独立场景复核。实体打样待补 |
 | 界面与图库 | 简体中文、检查器、高清预览、比较与筛选。[B021 双屏验收](docs/roadmap/B021.md) 通过，101 张实拍逐张匹配 | 两块屏幕均为 2×，手势通过 AppKit 注入。混合倍率与实体触控板手感待验证 |
 | Lightroom 配置文件 | B001–008 已完成。[配置扫描](docs/roadmap/B001.md)与[余项](docs/roadmap/B006.md)覆盖 66 款 RAW、50 款位图。9 款完成 [Lightroom 实拍对照](docs/roadmap/B008.md) | [B&W 02 和 Modern 03](docs/roadmap/B092.md) 已接入缺项，相对白平衡和暗角曲线为近似。Adaptive 两款不可选。[B010](docs/roadmap/B010.md) 已复核一张 Camera ST，Landscape 和 Modern 04 的整图误差仍需检查 |
 | RAW 与自动调整 | [B009 六张对照](docs/roadmap/B009.md)经 [B010 修正](docs/roadmap/B010.md) 后中间调偏差均在 ±0.3 EV 内。[B011](docs/roadmap/B011.md) 已修正赛车、落日自动白平衡偏蓝和切换自定义时的微小跳色。[B009 松下七组复测](docs/roadmap/B009.md#process24)已修正阴天偏暗和逆光红通道大面积接近饱和，21 份输出的中间调偏差均在 ±0.3 EV 内。[自动影调](docs/roadmap/B013.md) 结合 Vision 人脸、视觉关注区域和候选评分。20 张实拍新增剪切超标从 11 张降到 0 张 | [B011 人像补验](docs/roadmap/B011.md) 已覆盖三对松下 RW2 和 JPG。[B016](docs/roadmap/B013.md) 覆盖五张同场人像，仍需独立拍摄的混光近景。Sony S04 红通道高码值仍多 1.37 个百分点。[A6700 新增 4 组独立同拍 JPG](docs/roadmap/B009.md#a6700-public)，跨机型已有三组室外夜景。仍缺标准灰卡和 A6700 每类三组的完整覆盖。新版在逆光人像与展馆里有时偏保守 |
@@ -462,3 +462,4 @@ python3 scripts/roadmap.py done B083 "<提交号或报告位置、验收结果�
 | 2026-12-28 | B091 | 进行中 | Codex | 已在独立 QATones 目录启动 Lightroom Classic 单滑块对照，核实 16 份 TIFF 的 XMP 和像素。 |
 | 2026-12-28 | B091 | 待验收 | Codex | 两台 Sony RAW，分别核对 Adobe Standard 和 Adobe Color 的 32 份独立 TIFF。 |
 | 2026-12-28 | B091 | 完成 | Codex | 见[Lightroom 独立渲染对照](docs/roadmap/B091.md)。A7CR 留出图高光 +35 的平均亮度比 Lightroom 低约 28 码值。 |
+| 2026-12-28 | B091 | 复测 | Codex | [正高光修复](docs/roadmap/B091.md) 保留旧配置。Adobe Standard 高光 +35 的 RGB 平均误差在 A7M5 上从 9.67 降到 6.42，在 A7CR 上从 33.95 降到 22.96。 |

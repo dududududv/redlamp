@@ -75,8 +75,10 @@ public struct CameraProfileLook: Sendable, Hashable, Identifiable {
     /// Reference for existing table-only edits. Never listed as a second choice.
     public var legacyReference: BaseLookReference?
     public var priorSettingsReference: BaseLookReference?
+    /// Same tables and profile adjustments, before the wider positive highlight range.
+    public var priorToneReference: BaseLookReference?
     public var previousReferences: [BaseLookReference] {
-        [legacyReference, priorSettingsReference].compactMap(\.self)
+        [legacyReference, priorSettingsReference, priorToneReference].compactMap(\.self)
     }
 
     public var group: Group

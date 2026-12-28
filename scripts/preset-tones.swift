@@ -151,7 +151,14 @@ for i in 0 ... 1 {
         guard let base = profiles.first(where: { $0.reference.name == profile.rawValue }) else {
             throw CocoaError(.fileReadNoSuchFile)
         }
-        initial.baseLook = base.reference.withAmount(100)
+        if ProcessInfo.processInfo.environment["REDLAMP_TONE_PRIOR"] == "1" {
+            guard let prior = base.priorToneReference else {
+                throw ReferenceError(reason: "No earlier highlight rendering for this profile")
+            }
+            initial.baseLook = prior.withAmount(100)
+        } else {
+            initial.baseLook = base.reference.withAmount(100)
+        }
         initial[.sharpenAmount] = 0
         initial[.noiseColor] = 0
         initial[.noiseLuminance] = 0

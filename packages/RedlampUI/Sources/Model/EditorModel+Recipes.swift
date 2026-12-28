@@ -95,7 +95,7 @@ public extension EditorModel {
         look.isSameLook(as: BuiltInBaseLook.monochrome.reference)
             || FilmLookCatalog.look(forBaseLookID: look.id)?.isMonochrome == true
             || recipes.package(for: look)?.parameters.isMonochrome == true
-            || cameraProfileLooks.contains { $0.isMonochrome && $0.reference.isSameLook(as: look) }
+            || cameraProfileLooks.contains { $0.isMonochrome && $0.matches(look) }
     }
 
     /// Hover preview of a look, rendered as choosing it would apply it; nil ends any hover preview.
@@ -190,10 +190,7 @@ public extension EditorModel {
         _ = recipes.revision
         if baseLook.isAdobeProfile {
             return cameraProfilesPhoto == info?.url
-                && !cameraProfileLooks.contains {
-                    $0.reference.isSameAdobeLook(as: baseLook) || $0.previousReferences
-                        .contains { $0.isSameAdobeLook(as: baseLook) }
-                }
+                && !cameraProfileLooks.contains { $0.matches(baseLook) }
         }
         return !recipes.isAvailable(baseLook)
     }

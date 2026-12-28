@@ -85,6 +85,28 @@ struct CameraProfileMenuTests {
         #expect(editor.recipe[.clarity] == 0)
     }
 
+    @Test func `a saved Adobe look stays selected until explicitly upgraded and undo restores it`() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let engine = StubEngine()
+        var updated = Self.looks[1]
+        let saved = updated.reference
+        updated.priorToneReference = saved
+        updated.reference.version = 4
+        engine.cameraProfiles = [Self.looks[0], updated]
+        let editor = try await open(engine)
+        editor.setBaseLook(saved)
+        #expect(!editor.isBaseLookMissing && editor.treatment == .blackAndWhite)
+        let matches = BaseLookFolders.folders(editor).flatMap(\.allEntries).filter { $0.isLook(of: saved) }
+        #expect(matches.map(\.look) == [updated.reference])
+        #expect(editor.baseLook == saved)
+        editor.setBaseLook(updated.reference)
+        #expect(editor.baseLook == updated.reference)
+        editor.undo()
+        #expect(editor.baseLook == saved)
+        editor.setBaseLook(Self.looks[0].reference)
+        #expect(editor.treatment == .color)
+    }
+
     @Test func `a look chosen over another camera's profile isn't missing on this camera`() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let engine = StubEngine()

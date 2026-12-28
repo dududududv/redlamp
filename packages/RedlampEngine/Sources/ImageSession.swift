@@ -37,6 +37,8 @@ final class ImageSession: @unchecked Sendable {
     /// Meter the original sensor frame once. Cropping, retouching and moving a slider
     /// must not change how much highlight headroom the base curve reserves.
     let panasonicHighlightWeight: Float
+    /// Measured on the original once so previews, retouched regions and export tiles agree.
+    let adobeHighlightGain: Float
     /// Sensor noise in pyramid units (after the balance multipliers).
     let noise: NoiseModel
     let sensor: SensorKind
@@ -178,6 +180,7 @@ final class ImageSession: @unchecked Sendable {
         baselineExposure = decoded.baselineExposure
         self.analysis = analysis
         panasonicHighlightWeight = analysis.panasonicHighlightWeight(info: info)
+        adobeHighlightGain = info.isRaw ? analysis.adobeHighlightGain() : 0
         chromaticAberration = LateralChromaticAberration.Cache()
         retouchedFrom = nil
         variantOf = nil
@@ -210,6 +213,7 @@ final class ImageSession: @unchecked Sendable {
         baselineExposure = photo.baselineExposure
         analysis = maps.analysis
         panasonicHighlightWeight = photo.panasonicHighlightWeight
+        adobeHighlightGain = photo.adobeHighlightGain
         self.noise = noise.scaled(by: SIMD3<Float>(photo.balanceMultipliers))
         sensor = photo.sensor
         repairedPixels = photo.repairedPixels
@@ -257,6 +261,7 @@ final class ImageSession: @unchecked Sendable {
         baselineExposure = original.baselineExposure
         analysis = maps.analysis
         panasonicHighlightWeight = original.panasonicHighlightWeight
+        adobeHighlightGain = original.adobeHighlightGain
         noise = original.noise
         sensor = original.sensor
         repairedPixels = original.repairedPixels
@@ -449,6 +454,28 @@ struct AnalysisImage: Sendable {
         self.width = width
         self.height = height
         self.pixels = PackedRGB(pixels)
+    }
+
+    /// Positive Adobe RAW Highlights works over a wider range in contrasty scenes.
+    /// Use the inner 80% of log luminances to ignore small lamps and black
+    /// borders. Sampling the analysis mip bounds the work even on large sensors.
+    func adobeHighlightGain() -> Float {
+        let step = max(1, (max(width, height) + 63) / 64)
+        var stops: [Float] = []
+        stops.reserveCapacity(64 * 64)
+        for y in stride(from: min(height / 2, step / 2), to: height, by: step) {
+            for x in stride(from: min(width / 2, step / 2), to: width, by: step) {
+                stops.append(ToneBase.logLuminance(pixel(x: x, y: y)))
+            }
+        }
+        guard stops.count >= 10 else { return 0.72 }
+        stops.sort()
+        let trim = stops.count / 10
+        let span = stops[stops.count - 1 - trim] - stops[trim]
+        // Feather between 3 and 5 stops. At full strength the shoulder can lose
+        // at most (2.22 - 1.25) * 0.5 EV per stop, keeping the global curve rising.
+        let t = min(max((span - 3) * 0.5, 0), 1)
+        return 0.72 + 1.5 * t * t * (3 - 2 * t)
     }
 
     /// A bright sky or reflection occupies a broad area. Ignore isolated lamps and

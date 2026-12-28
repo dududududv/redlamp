@@ -46,7 +46,7 @@ struct DevelopParams {
     float4 denoised;          // area covered by the denoised texture: xy origin, zw size (normalized, source); z 0 = none
     float4 lookTable;         // x Base Look table amount (0 = none, 1 = 100%), y table size, z 1 = scene-referred,
                               // w how far the tone curve is left out (Redlamp Reproduction's Amount, 0...1)
-    float4 recipe;            // x color chrome, y chrome FX blue (0...1), z dynamic-range highlight compression
+    float4 recipe;            // x color chrome, y chrome FX blue (0...1), z dynamic-range highlight compression, w Adobe RAW positive highlight gain (EV)
     float4 haze;              // xyz airlight (pyramid camera RGB), w Dehaze (slider / 100); needs the haze map
     float4 veil;              // process 18: xyz the veil negative Dehaze adds (the airlight, tinted as scattered light
                               // is), w 1 = it is added by the haze map rather than evenly

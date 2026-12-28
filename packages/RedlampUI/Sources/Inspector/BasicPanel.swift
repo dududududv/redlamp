@@ -192,7 +192,7 @@ struct BaseLookMenu: View {
         Button {
             model.setBaseLook(look.reference)
         } label: {
-            if look.reference.isSameAdobeLook(as: current) {
+            if look.matches(current) {
                 Label(look.menuTitle, systemImage: "checkmark")
             } else {
                 Text(look.menuTitle)

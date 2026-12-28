@@ -11,6 +11,7 @@ struct LookEntry {
     }
 
     var look: BaseLookReference
+    var cameraProfile: CameraProfileLook?
     var name: String
     var summary: String?
     /// The folder it's listed in, which a search result shows.
@@ -37,7 +38,10 @@ struct LookEntry {
     /// Whether it's the look `reference` names, whatever its Amount; an Adobe look over another
     /// camera's profile is the same look.
     func isLook(of reference: BaseLookReference) -> Bool {
-        look.isAdobeProfile ? look.isSameAdobeLook(as: reference) : look.isSameLook(as: reference)
+        if let cameraProfile {
+            return cameraProfile.matches(reference)
+        }
+        return look.isAdobeProfile ? look.isSameAdobeLook(as: reference) : look.isSameLook(as: reference)
     }
 
     /// What choosing it applies (`LookChoice`): a film stock comes with its grain, halation and bloom
@@ -184,7 +188,7 @@ enum BaseLookFolders {
             let folder = LookFolder(name: section.name, entries: section.looks.map { look in
                 entry(
                     look.reference, summary: look.supportDetail, folder: section.name, kinds: [.profile],
-                    monochrome: look.isMonochrome,
+                    monochrome: look.isMonochrome, cameraProfile: look,
                 )
             })
             let isCreative = section.looks.allSatisfy {
@@ -210,10 +214,10 @@ enum BaseLookFolders {
 
     private static func entry(
         _ look: BaseLookReference, summary: String?, folder: String, kinds: Set<LookEntry.Kind>,
-        monochrome: Bool = false,
+        monochrome: Bool = false, cameraProfile: CameraProfileLook? = nil,
     ) -> LookEntry {
         LookEntry(
-            look: look, name: look.name, summary: summary, folder: folder, kinds: kinds,
+            look: look, cameraProfile: cameraProfile, name: look.name, summary: summary, folder: folder, kinds: kinds,
             text: words([look.name, summary, folder, monochrome ? monochromeWords : nil]),
         )
     }

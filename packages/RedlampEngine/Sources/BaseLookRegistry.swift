@@ -299,8 +299,8 @@ final class BaseLookRegistry: @unchecked Sendable {
             parameters: look.parameters, table: nil, tableSize: 0, isAvailable: true, tableSpace: look.bake.space,
             calibration: look.calibration, amountInTable: look.amountInTable,
             adjustments: look.reference.version >= 2 ? look.bake.look?.adjustments ?? [:] : [:],
-            balanceOffset: look.reference.version == 3 ? look.bake.look?.balanceOffset ?? .zero : .zero,
-            vignette: look.reference.version == 3 ? look.bake.look?.vignette ?? [:] : [:],
+            balanceOffset: look.reference.version >= 3 ? look.bake.look?.balanceOffset ?? .zero : .zero,
+            vignette: look.reference.version >= 3 ? look.bake.look?.vignette ?? [:] : [:],
         )
         guard look.bake.hasTable else { return resolved }
         lock.lock()

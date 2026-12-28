@@ -112,6 +112,10 @@ enum DevelopParameters {
             Float(0.25 * log2(max(recipe[.dynamicRange], 100) / 100)),
             0,
         )
+        if session.isRaw, baseLook.isAvailable, recipe.baseLook.isAdobeProfile,
+           recipe.baseLook.version == ProfileLookBake.highlightVersion {
+            p.recipe.w = session.adobeHighlightGain * Float(min(recipe.baseLook.amount / 100, 1))
+        }
 
         // An Adobe look brings its profile's matrices and HueSatMaps in place of the camera's (TON-51).
         let profile = session.isRaw ? baseLook.calibration : nil

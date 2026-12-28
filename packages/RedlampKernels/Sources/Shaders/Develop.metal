@@ -816,6 +816,13 @@ static inline float toneControlsEV(
     float adjustedEV = ev * (1.0f + p.tone.y + localTone.y * 0.32f)
         + (p.tone.z + localTone.z) * 1.25f * highlightWeight
         + (p.tone.w + localTone.w) * 1.6f * shadowWeight;
+    // Adobe RAW v4: the profile lifts scene midtones into the upper part
+    // of the displayed range. Include them in a positive Highlights move.
+    // Blend into the existing shoulder without increasing its white gain.
+    if (p.recipe.w > 0.0f && p.tone.z > 0.0f) {
+        float mid = smoothstep(-3.0f, 0.4f, baseEV);
+        adjustedEV += p.recipe.w * p.tone.z * mid * (1.0f - highlightWeight);
+    }
     if (!maskEndPoints) {
         adjustedEV += localTone2.x * 0.9f * smoothstep(0.5f, 3.0f, ev)
             + localTone2.y * 0.9f * (1.0f - smoothstep(-8.0f, -2.5f, ev));

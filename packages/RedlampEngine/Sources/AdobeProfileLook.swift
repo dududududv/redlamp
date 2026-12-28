@@ -77,6 +77,7 @@ struct ProfileLookBake: Sendable {
     /// Bumped when the bake changes; it is the looks' version, so edits made with another bake
     /// show their look as missing rather than rendering differently.
     static let version = 1
+    static let highlightVersion = 4
     static let tableSize = EmbeddedLook.tableSize
 
     /// Whether there is anything to bake: a profile of matrices and HueSatMaps alone renders with
@@ -320,6 +321,20 @@ final class CameraProfileLooks: @unchecked Sendable {
     struct Entry: Sendable {
         let look: AdobeProfileLook
         let descriptor: CameraProfileLook
+
+        init(look: AdobeProfileLook, descriptor: CameraProfileLook) {
+            var look = look
+            var descriptor = descriptor
+            // Adobe Standard may also come from a user-selected DCP folder.
+            let standard = look.bake.look == nil && look.reference.name == "Adobe Standard"
+            if look.calibration != nil, standard || descriptor.group == .adobeRaw {
+                descriptor.priorToneReference = look.reference
+                look.reference.version = ProfileLookBake.highlightVersion
+                descriptor.reference = look.reference
+            }
+            self.look = look
+            self.descriptor = descriptor
+        }
 
         var previous: [AdobeProfileLook] {
             descriptor.previousReferences.map { reference in

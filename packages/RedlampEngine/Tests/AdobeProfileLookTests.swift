@@ -220,11 +220,12 @@ struct AdobeProfileLookTests {
 
     func render(
         _ session: ImageSession, look: BaseLookReference, engine: RedlampEngine,
-        process: Int = EditRecipe.currentProcessVersion,
+        process: Int = EditRecipe.currentProcessVersion, highlights: Double = 0,
     ) throws -> [SIMD3<Float>] {
         var recipe = EditRecipe()
         recipe.processVersion = process
         recipe.baseLook = look
+        recipe[.highlights] = highlights
         let frame = try engine.renderFrame(
             RenderRequest(recipe: recipe, targetSize: session.orientedSize, generation: 0), session: session,
         )
@@ -855,6 +856,57 @@ struct AdobeProfileLookTests {
     }
 
     // MARK: - The menu's list
+
+    @Test func `highlight gain follows scene contrast and ignores isolated black and white points`() {
+        func gain(_ levels: [Float], scale: Float = 1) -> Float {
+            AnalysisImage(width: levels.count, height: 1, pixels: levels.map {
+                SIMD3<Float>(repeating: $0 * scale)
+            }).adobeHighlightGain()
+        }
+        let narrow = [[Float]](repeating: [0.125, 0.25], count: 16).flatMap(\.self)
+        let wide = [[Float]](repeating: [0.015625, 0.25], count: 16).flatMap(\.self)
+        #expect(gain(narrow) == gain([0] + narrow + [1]))
+        #expect(gain(narrow) < gain(wide))
+        #expect(abs(gain(wide) - gain(wide, scale: 0.5)) < 0.0001)
+        let extreme = [[Float]](repeating: [0, 1], count: 16).flatMap(\.self)
+        #expect(gain(extreme) == 2.22)
+    }
+
+    @Test func `Adobe RAW expands positive highlights without changing saved edits or negative highlights`(
+    ) async throws {
+        let standard = Synthetic.dcp(
+            name: "Adobe Standard", camera: "Canon EOS R5", colorMatrices: [Self.colorMatrix], illuminants: [21],
+            forwardMatrices: [Self.forward], toneCurve: [SIMD2(0, 0), SIMD2(0.5, 0.62), SIMD2(1, 1)],
+        )
+        let color = Synthetic.xmpLook(name: "Adobe Color", lookTable: .uniform(shift: SIMD3(8, 1.2, 1)))
+        let (engine, root) = try engine(with: ["CameraProfiles/R5.dcp": standard, "Settings/Color.xmp": color])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let photo = try session([Float(0), 0.001, 0.06, 0.14, 0.25, 0.5, 1].map { SIMD3(repeating: $0) })
+        let looks = await engine.cameraProfileLooks(make: "Canon", model: "EOS R5")
+        try #require(looks.count == 2)
+        for look in looks {
+            let current = look.reference
+            let saved = try #require(look.priorToneReference)
+            #expect(current.version == 4 && saved.version == 1 && current.id == saved.id)
+            #expect(engine.resolveBaseLook(saved, session: photo).isAvailable)
+            for value in [-35.0, 0] {
+                let before = try render(photo, look: saved, engine: engine, highlights: value)
+                let after = try render(photo, look: current, engine: engine, highlights: value)
+                #expect(before == after)
+            }
+            let old = try render(photo, look: saved, engine: engine, highlights: 35)
+            let raised = try render(photo, look: current, engine: engine, highlights: 35)
+            let full = try render(photo, look: current, engine: engine, highlights: 100)
+            #expect(raised[0] == old[0])
+            #expect(raised[3].y > old[3].y + 0.005)
+            #expect(full[3].y > raised[3].y)
+            let off = try render(photo, look: current.withAmount(0), engine: engine, highlights: 35)
+            let priorOff = try render(photo, look: saved.withAmount(0), engine: engine, highlights: 35)
+            #expect(off == priorOff)
+            let reopened = try render(photo, look: saved, engine: engine, highlights: 35)
+            #expect(old == reopened)
+        }
+    }
 
     @Test func `a camera's looks are listed in Lightroom's groups, each over its base`() throws {
         let standard = Synthetic.dcp(

@@ -105,6 +105,11 @@ extension UnavailableCameraProfile {
 }
 
 extension CameraProfileLook {
+    /// Earlier renders share the same menu item. Only an explicit selection upgrades the edit.
+    func matches(_ saved: BaseLookReference) -> Bool {
+        reference.isSameAdobeLook(as: saved) || previousReferences.contains { $0.isSameAdobeLook(as: saved) }
+    }
+
     var supportLabel: String {
         leftOut.isEmpty ? String(localized: "Full parameter support") : String(localized: "Partial support")
     }
