@@ -44,6 +44,29 @@ enum SharpnessMeasure {
     /// or a single edge between two paint colours doesn't set the contrast
     /// for the whole subject. Leave the native AF area used by other tools alone.
     static func focusScore(_ image: CGImage, rect: CGRect) -> Float? {
+        let longEdge = CGFloat(max(image.width, image.height))
+        if longEdge >= 3600 {
+            /// Combine fine detail at the AF point with corroborating structure
+            /// around it. A narrow moving edge alone should not win a burst.
+            func detail(_ fraction: CGFloat, scale: CGFloat, tile: Int, keep: Double) -> Float? {
+                let side = min(CGFloat(min(image.width, image.height)), max(rect.width, longEdge * fraction))
+                let box = CGRect(
+                    x: min(max(0, rect.midX - side / 2), CGFloat(image.width) - side),
+                    y: min(max(0, rect.midY - side / 2), CGFloat(image.height) - side),
+                    width: side,
+                    height: side,
+                )
+                let edge = Int((side * scale / longEdge).rounded())
+                guard edge >= tile + 2, let part = image.cropping(to: box),
+                      let plane = GreyPlane(part, width: edge, height: edge) else { return nil }
+                return texture(plane, tile: tile, keep: keep)
+            }
+            if let broad = detail(0.20, scale: 2400, tile: 48, keep: 0.05),
+               let context = detail(0.20, scale: 3600, tile: 96, keep: 0.25),
+               let core = detail(0.12, scale: 3600, tile: 48, keep: 0.60) {
+                return cbrtf(broad * context * core)
+            }
+        }
         let side = min(
             CGFloat(min(image.width, image.height)),
             max(rect.width, CGFloat(max(image.width, image.height)) * 0.12),
@@ -60,12 +83,16 @@ enum SharpnessMeasure {
         guard let region = image.cropping(to: crop),
               let plane = GreyPlane(region, width: edge, height: edge)
         else { return nil }
-        let tile = 47
+        return texture(plane, tile: 47, keep: nil)
+    }
+
+    private static func texture(_ plane: GreyPlane, tile: Int, keep: Double?) -> Float {
+        let inset = keep == nil ? 2 : 1
         let width = plane.width
         let pixels = plane.pixels
         var scores = [Float]()
-        for y in stride(from: 2, through: plane.height - tile - 1, by: tile) {
-            for x in stride(from: 2, through: width - tile - 1, by: tile) {
+        for y in stride(from: inset, through: plane.height - tile - 1, by: tile) {
+            for x in stride(from: inset, through: width - tile - 1, by: tile) {
                 var sum: Float = 0, squares: Float = 0, energy: Float = 0
                 for row in y ..< (y + tile) {
                     let start = row * width + x
@@ -83,11 +110,14 @@ enum SharpnessMeasure {
             }
         }
         guard !scores.isEmpty else { return score(plane) }
-        let best = scores.sorted(by: >).prefix(3)
+        let best = scores.sorted(by: >).prefix(keep.map { max(1, Int(Double(scores.count) * $0)) } ?? 3)
         // Local texture survives motion across the frame, but one remaining
         // sharp contour can hide mild defocus. Give the whole AF patch
         // a quarter of the weight on a log scale.
         let local = best.reduce(0, +) / Float(best.count)
+        if keep != nil {
+            return local
+        }
         return (local * local * local * score(plane)).squareRoot().squareRoot()
     }
 

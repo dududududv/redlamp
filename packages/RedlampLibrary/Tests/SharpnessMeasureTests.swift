@@ -8,6 +8,31 @@ import Testing
 /// behind the subject) well below, whatever their brightness; where a camera gives no AF point, the grid finds the
 /// sharp part of the frame; and the largest preview of each sample raw is found without developing it.
 struct SharpnessMeasureTests {
+    @Test func `large preview keeps detail near the frame edge and rejects uniform regions`() throws {
+        let context = try #require(CGContext(
+            data: nil,
+            width: 3600,
+            height: 1800,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceGray(),
+            bitmapInfo: CGImageAlphaInfo.none.rawValue,
+        ))
+        context.setFillColor(gray: 0.5, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 3600, height: 1800))
+        let box = CGRect(x: 3500, y: 800, width: 90, height: 90)
+        let blank = try #require(context.makeImage())
+        let flat = try #require(SharpnessMeasure.focusScore(blank, rect: box))
+        context.setFillColor(gray: 1, alpha: 1)
+        for x in stride(from: 3200, to: 3600, by: 8) {
+            context.fill(CGRect(x: x, y: 0, width: 4, height: 1800))
+        }
+        let image = try #require(context.makeImage())
+        let texture = try #require(SharpnessMeasure.focusScore(image, rect: box))
+        #expect(flat == 0)
+        #expect(texture.isFinite && texture > flat)
+    }
+
     private static let fixtures = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appending(path: "tests/fixtures")
