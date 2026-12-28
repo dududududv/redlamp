@@ -246,3 +246,7 @@ Panasonic's and OM System's tags hold the polynomial the camera corrected its ow
 - A. Foi, M. Trimeche, V. Katkovnik, K. Egiazarian, "Practical Poissonian-Gaussian noise modeling and fitting for single-image raw-data", *IEEE Transactions on Image Processing* 17(10), 2008.
 - C. S. McCamy, "Correlated color temperature as an explicit function of chromaticity coordinates", *Color Research & Application* 17(2), 1992.
 - Redlamp: [the tracker](research/research-tracker.md) (CAM-, DN-, LNS- and ARC- rows), [darktable findings §3](research/darktable-findings.md) and [its evidence](research/darktable/notes/A-cameras-and-raw.md), [the camera bench](camera-bench.md), [the sidecar format](recipes/sidecar-format.md).
+
+### Interactive sensor prediction
+
+For a zoomed RAW with AI detail enabled, the render queue may publish two frames of the same generation. The first uses a temporary pyramid covering the inverse-mapped viewport with a halo. Its overview and histogram still use the base photo. A bounded cache reuses up to twelve predicted tiles while panning. At tile boundaries a changed request or photo cancels the obsolete work. Only the complete mosaic enters the revision cache or feeds exports. A comparison between two denoised strengths waits for their shared full prediction. See [B089](roadmap/B089.md).

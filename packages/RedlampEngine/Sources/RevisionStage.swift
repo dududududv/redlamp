@@ -33,7 +33,81 @@ final class RevisionStage: @unchecked Sendable {
     private var denoised: [Denoised] = []
     private var prediction: (photo: ImageSession, samples: [UInt16])?
 
-    private func filtered(_ recipe: EditRecipe, photo: ImageSession) throws -> ImageSession {
+    /// At most twelve predictions (~72 MiB). A partial session is never inserted into
+    /// the full-image cache used by export, analysis or comparison.
+    private final class Work {
+        weak var photo: ImageSession?
+        let model: PMRID
+        var recent: [(TileKey, [Quad])] = []
+
+        init(_ photo: ImageSession, builder: SessionBuilder) throws {
+            self.photo = photo
+            model = try PMRID(url: builder.denoiseModelURL)
+        }
+
+        func read(_ key: TileKey, raw: DecodedImage, preview: Bool, check: () throws -> Void) throws -> [Quad] {
+            try check()
+            if let index = recent.firstIndex(where: { $0.0 == key }) {
+                let tile = recent.remove(at: index)
+                recent.append(tile)
+                return tile.1
+            }
+            let pixels = try autoreleasepool {
+                try SensorTile(raw, left: key.x, top: key.y, mirrorTail: true).denoise(with: model)
+            }
+            try check()
+            if preview {
+                if recent.count == 12 {
+                    recent.removeFirst()
+                }
+                recent.append((key, pixels))
+            }
+            return pixels
+        }
+    }
+
+    private var work: Work?
+
+    private func processing(_ photo: ImageSession) throws -> Work {
+        if let work, work.photo === photo {
+            return work
+        }
+        work = nil
+        let next = try Work(photo, builder: builder)
+        work = next
+        return next
+    }
+
+    func viewport(_ request: RenderRequest, base: ImageSession, check: () throws -> Void) throws -> ImageSession? {
+        let photo = base.photo
+        let recipe = request.recipe
+        guard request.region != nil, recipe.isOn(.detail), recipe[.aiDenoise] > 0,
+              photo.info.aiDenoise == .ready, let source = photo.rawSource else { return nil }
+        lock.lock()
+        defer { lock.unlock() }
+        guard prediction?.photo !== photo,
+              let visible = try? SensorRegion.visible(
+                  request,
+                  raw: source.decoded,
+                  lens: photo.lensCorrection(for: recipe),
+              )
+        else { return nil }
+        let grid = try MosaicGrid(source.decoded)
+        let area = try grid.coverage(visible)
+        guard area != SensorRegion(source.decoded) else { return nil }
+        try check()
+        let raw = SensorTile.rebuild(source.decoded, samples: source.decoded.samples, noise: source.noise)
+        let work = try processing(photo)
+        let result = try grid.compose(raw, area: area) { key in
+            try work.read(key, raw: raw, preview: true, check: check)
+        }
+        try check()
+        let samples = Self.blend(raw.samples, result.samples, strength: recipe[.aiDenoise])
+        let image = SensorTile.rebuild(raw, samples: samples, noise: source.noise)
+        return try builder.variant(of: photo, at: recipe.rawRevision, denoised: image)
+    }
+
+    private func filtered(_ recipe: EditRecipe, photo: ImageSession, check: () throws -> Void) throws -> ImageSession {
         lock.lock()
         defer { lock.unlock() }
         if let hit = denoised.first(where: { $0.session.photo === photo && $0.matches(recipe) }) {
@@ -45,13 +119,13 @@ final class RevisionStage: @unchecked Sendable {
         let raw = SensorTile.rebuild(source.decoded, samples: source.decoded.samples, noise: source.noise)
         if prediction?.photo !== photo {
             prediction = nil
-            let model = try PMRID(url: builder.denoiseModelURL)
+            let active = try processing(photo)
             let result = try MosaicGrid(raw).compose(raw, area: SensorRegion(raw)) { key in
-                try autoreleasepool {
-                    try SensorTile(raw, left: key.x, top: key.y, mirrorTail: true).denoise(with: model)
-                }
+                try active.read(key, raw: raw, preview: false, check: check)
             }
+            try check()
             prediction = (photo, result.samples)
+            work = nil
         }
         guard let prediction else { throw BayerFailure.invalidPrediction }
         let strength = recipe[.aiDenoise]
@@ -94,10 +168,14 @@ final class RevisionStage: @unchecked Sendable {
 
     /// The session `recipe` renders from: `session` when it serves the edit's raw revision, otherwise
     /// the photo or its variant at that revision, built the first time it's asked for.
-    func session(for recipe: EditRecipe, base session: ImageSession) throws -> ImageSession {
+    func session(
+        for recipe: EditRecipe,
+        base session: ImageSession,
+        check: () throws -> Void = {},
+    ) throws -> ImageSession {
         if recipe.isOn(.detail), recipe[.aiDenoise] > 0, session.photo.info.aiDenoise == .ready {
             do {
-                return try autoreleasepool { try filtered(recipe, photo: session.photo) }
+                return try autoreleasepool { try filtered(recipe, photo: session.photo, check: check) }
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
@@ -125,6 +203,9 @@ final class RevisionStage: @unchecked Sendable {
         lock.withLock {
             variants.removeAll { $0.photo !== photo }
             denoised.removeAll { $0.session.photo !== photo }
+            if work?.photo !== photo {
+                work = nil
+            }
             if prediction?.photo !== photo {
                 prediction = nil
             }
@@ -146,8 +227,13 @@ final class RevisionStage: @unchecked Sendable {
                 dropped.append(entry.session)
                 return true
             }
-            if prediction?.photo === photo, !recipes.contains(where: { $0.isOn(.detail) && $0[.aiDenoise] > 0 }) {
-                prediction = nil
+            if !recipes.contains(where: { $0.isOn(.detail) && $0[.aiDenoise] > 0 }) {
+                if prediction?.photo === photo {
+                    prediction = nil
+                }
+                if work?.photo === photo {
+                    work = nil
+                }
             }
             variants.removeAll(where: unused)
             return dropped

@@ -35,14 +35,41 @@ struct SensorRegion: Equatable, Sendable {
             imageSize: raw.info.pixelSize,
             lens: LensCorrectionReader.correction(for: raw),
         )
+        return try Self.footprint(in: raw, map: map, region: .full, margin: margin)
+    }
+
+    /// Map a region of the bordered, cropped output to unrotated sensor rows.
+    /// Invalid geometry or a view showing only the border falls back to the normal render.
+    static func visible(
+        _ request: RenderRequest, raw: DecodedImage, lens: LensCorrection?,
+    ) throws -> SensorRegion? {
+        guard var region = request.region else { return nil }
+        let recipe = request.recipe
+        let size = raw.info.pixelSize
+        let layout = recipe.borderLayout(imageSize: size)
+        if layout.hasBorder {
+            guard let pixels = layout.photoPixels(in: region, size: request.targetSize) else { return nil }
+            region = pixels.photoRegion
+        }
+        let map = GeometryMap(recipe: recipe, imageSize: size, lens: lens)
+        return try footprint(in: raw, map: map, region: region, margin: 256)
+    }
+
+    private static func footprint(
+        in raw: DecodedImage, map: GeometryMap, region: ImageRect, margin: Int,
+    ) throws -> SensorRegion {
         var low = SIMD2<Double>(repeating: 1)
         var high = SIMD2<Double>.zero
         for i in 0 ... 64 {
             let t = Double(i) / 64
             for point in [SIMD2(t, 0), SIMD2(t, 1), SIMD2(0, t), SIMD2(1, t)] {
-                guard let uv = map.imagePoint(point), uv.x.isFinite, uv.y.isFinite
+                let output = SIMD2(region.x + point.x * region.width, region.y + point.y * region.height)
+                guard let uv = map.imagePoint(output), uv.x.isFinite, uv.y.isFinite
                 else { throw BayerFailure.wrongCrop }
-                let sensor = DecodedImage.sourceCoordinate(uv, orientation: raw.orientation)
+                let sensor = DecodedImage.sourceCoordinate(
+                    pointwiseMin(SIMD2(repeating: 1), pointwiseMax(.zero, uv)),
+                    orientation: raw.orientation,
+                )
                 low = pointwiseMin(low, sensor)
                 high = pointwiseMax(high, sensor)
             }

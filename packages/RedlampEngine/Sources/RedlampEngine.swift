@@ -447,12 +447,55 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
             do {
                 // Drop the previous strength before allocating the next full sensor pyramid.
                 letGo(of: revisions.keep(for: [request.recipe] + [request.comparison].compactMap(\.self), of: current))
+                let interactive = current.info.aiDenoise == .ready && request.recipe.isOn(.detail)
+                    && request.recipe[.aiDenoise] > 0
+                func check() throws {
+                    guard session.withLock({ $0 === current }),
+                          renderState.withLock({ $0.pending == nil && $0.latest?.generation == request.generation })
+                    else { throw CancellationError() }
+                }
+                if interactive {
+                    try check()
+                    let rendered = request.rendered
+                    // A second AI strength needs the complete prediction for both
+                    // sides. Never queue an uninterruptible prediction inside preview.
+                    if let other = rendered.comparison, other.isOn(.detail), other[.aiDenoise] > 0 {
+                        _ = try revisions.session(for: other, base: current, check: check)
+                    } else {
+                        try showViewport(rendered, base: current, check: check)
+                    }
+                    try check()
+                    // Finish the full prediction on this queue. A newer pan, recipe or
+                    // photo interrupts at the next tile; exports never see partial samples.
+                    _ = try revisions.session(for: rendered.recipe, base: current, check: check)
+                    try check()
+                }
                 let frame = try renderFrame(request, session: current)
+                if interactive {
+                    try check()
+                }
                 continuation.withLock { _ = $0?.yield(frame) }
+            } catch is CancellationError {
+                continue
             } catch {
                 Logger(subsystem: "app.redlamp.engine", category: "render").error("Render failed: \(error)")
             }
         }
+    }
+
+    private func showViewport(
+        _ request: RenderRequest, base: ImageSession, check: () throws -> Void,
+    ) throws {
+        guard let partial = try revisions.viewport(request, base: base, check: check) else { return }
+        defer { letGo(of: [partial]) }
+        try check()
+        // The visible pyramid already contains the filtered samples. Use the base
+        // session without AI for the provisional overview and its histogram.
+        var preview = request
+        preview.recipe[.aiDenoise] = 0
+        let frame = try renderFrame(preview, session: base, viewport: partial)
+        try check()
+        continuation.withLock { _ = $0?.yield(frame) }
     }
 
     // Serialized on renderQueue. A whole-sensor work area and a viewport
@@ -465,7 +508,11 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
         }
     }
 
-    func renderFrame(_ request: RenderRequest, session: ImageSession) throws -> RenderedFrame {
+    func renderFrame(
+        _ request: RenderRequest,
+        session: ImageSession,
+        viewport: ImageSession? = nil,
+    ) throws -> RenderedFrame {
         let request = request.rendered
         let state = signposts.beginInterval("Render")
         defer { signposts.endInterval("Render", state) }
@@ -487,7 +534,7 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
         var overviewSize = PixelSize.zero
         let compared = try encoding(commands) {
             let area = try encodeDevelop(
-                request.recipe, session: session, into: target.texture, size: size, region: region,
+                request.recipe, session: viewport ?? session, into: target.texture, size: size, region: region,
                 encoding: .linear, showClipping: request.showClipping, maskOverlay: request.maskOverlay,
                 maskOverlayColor: request.maskOverlayColor, maskOverlayStyle: request.maskOverlayStyle,
                 maskOverlayOpacity: request.maskOverlayOpacity,
