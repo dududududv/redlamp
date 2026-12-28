@@ -27,7 +27,8 @@ Tasks.startAsyncTask(function()
                     local path = root..'/inputs/'..name..'.ARW'
                     local values = {ProcessVersion='15.4', WhiteBalance='As Shot', Exposure2012=0.25,
                         Contrast2012=12, Highlights2012=-18, Shadows2012=22, Whites2012=8, Blacks2012=0,
-                        Sharpness=0, LuminanceSmoothing=0, ColorNoiseReduction=0, CameraProfile='Adobe Standard'}
+                        Sharpness=0, LuminanceSmoothing=0, ColorNoiseReduction=0, CameraProfile='Adobe Standard',
+                        Look={}}
                     values[key] = sign * (key == 'Exposure2012' and 0.75 or 35)
                     assert(not File.exists(root..'/TIFF/'..name..'.tif'), 'reference already exists '..name)
                     assert(File.exists(path), 'missing '..name)
@@ -40,7 +41,11 @@ Tasks.startAsyncTask(function()
                     Tasks.sleep(0.3)
                     local actual = photo:getDevelopSettings()
                     assert(actual.CameraProfile == values.CameraProfile, name..' camera profile mismatch')
-                    for _,field in ipairs({'Exposure2012','Contrast2012','Highlights2012','Shadows2012','Whites2012','Blacks2012'}) do
+                    assert(not actual.Look or not actual.Look.Name or actual.Look.Name == '',
+                        name..' unexpected Look: '..tostring(actual.Look and actual.Look.Name))
+                    assert(actual.WhiteBalance == values.WhiteBalance and tostring(actual.ProcessVersion) == values.ProcessVersion,
+                        name..' white balance or process version mismatch')
+                    for _,field in ipairs({'Sharpness','LuminanceSmoothing','ColorNoiseReduction','Exposure2012','Contrast2012','Highlights2012','Shadows2012','Whites2012','Blacks2012'}) do
                         assert(tonumber(actual[field]) == values[field], name..' mismatch '..field..' '..tostring(actual[field]))
                     end
                     local session = ExportSession{photosToExport={photo},exportSettings={
