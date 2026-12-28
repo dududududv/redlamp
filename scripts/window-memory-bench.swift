@@ -220,6 +220,35 @@ import RedlampServices
             func sourceID(_ url: URL) -> Int {
                 Int(url.deletingPathExtension().lastPathComponent.dropFirst(4))! % sourceCount
             }
+            // Optional diagnosis separate from the timed run. A direct
+            // selection of a hidden photo should land on its cover until
+            // the stack opens. Verify the actual file in both states.
+            if let probe = ProcessInfo.processInfo.environment["LIBRARY_PROBE_COPY"], let i = Int(probe) {
+                let target = root.appending(path: String(format: "shot%05d.arw", i))
+                try await wait("stack index") { model.gridStacks.isIdle }
+                guard let id = model.library.photoID(of: target),
+                      let index = model.library.photoList.index(of: id)
+                else { throw EngineError.decodeFailed("invalid probe") }
+                let visible = model.gridStacks.list?.cell(for: id) ?? id
+                guard let cover = model.library.photoList.index(of: visible) else {
+                    throw EngineError.decodeFailed("missing stack cover")
+                }
+                model.library.askForRows(at: [index, cover])
+                try await wait("probe rows") { model.items.row(index) != nil && model.items.row(cover) != nil }
+                let expected = model.items.row(cover)!.url
+                print("direct", target.lastPathComponent, "visible", expected.lastPathComponent)
+                if visible != id {
+                    model.select(target)
+                    try await wait("stack cover") {
+                        model.selection == expected && model.info?.url == expected && model.hasFrame && !model.isLoading
+                    }
+                    print("cover rendered", expected.lastPathComponent)
+                }
+                _ = model.perform(.openAllStacks)
+                try await wait("probe visible") { model.gridStacks.list?.isShown(id) != false }
+                try await select(target)
+                print("direct rendered", target.lastPathComponent)
+            }
             var seen: Set<Int> = [sourceID(model.selection!)]
             var targets = [URL]()
             var switches = [Double]()
