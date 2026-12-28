@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' file:">
+<title>RAW 实拍对照 · Redlamp</title>
+<style>
+:root{color-scheme:dark;--muted:#aaaeb2;--surface:#242528;--accent:#f7cf8c}
+*{box-sizing:border-box}
+body{margin:0 auto;padding:32px 3vw 60px;max-width:1870px;background:#141517;color:#f1f2f3;font:14px/1.55 -apple-system,BlinkMacSystemFont,sans-serif;font-variant-numeric:tabular-nums}
+header,.bar,.group,.pair{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.bar{justify-content:space-between}
+h1,h2,h3,p{margin:0}h1{font-size:26px;letter-spacing:.04em}h2{font-size:19px}h3{font-size:15px}
+small,p,th{color:var(--muted);font-weight:400}small{font-size:12px}
+button,select{font:inherit;color:inherit;background:var(--surface);border:0;border-radius:10px;cursor:pointer;padding:7px 13px;transition:background .14s}
+button:hover,select:hover{background:#383a3f}
+button[aria-pressed=true]{color:var(--accent);background:#403932}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+nav,.grid{display:grid;gap:14px;grid-template-columns:repeat(5,minmax(0,1fr));margin:22px 0}
+nav button{display:flex;align-items:center;gap:12px;text-align:left;padding:7px;line-height:1.45}
+nav img{width:34%;border-radius:6px}nav small{display:block}
+.grid{grid-template-columns:repeat(3,minmax(0,1fr));margin:14px 0}
+article>button{padding:0;background:none;display:block;width:100%;cursor:zoom-in}
+article img{width:100%;display:block;border-radius:6px}
+article .bar{margin:8px 0}article p{font-size:13px}
+.note{color:#e5d5bc;background:#24221f;padding:13px 16px;border-radius:10px;margin:16px 0}
+section{margin-top:26px}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;margin:8px 0 12px;white-space:nowrap}
+td,th{text-align:right;border-bottom:1px solid #303136;padding:10px}td:first-child,th:first-child{text-align:left;padding-left:0}
+dialog{border:0;background:#191a1c;color:inherit;padding:14px;border-radius:16px;width:fit-content;max-width:98vw;max-height:98vh}
+dialog::backdrop{background:#09090bea}dialog .bar{margin-bottom:12px}
+#stack{position:relative;max-width:92vw;max-height:72vh;aspect-ratio:1.5;overflow:hidden}
+#stack img{display:block;width:100%;height:100%;position:absolute;inset:0}
+#rule{position:absolute;height:100%;width:1px;background:white;top:0}
+input{width:100%;margin:12px 0;accent-color:var(--accent)}
+@media(max-width:1000px){nav button{display:block}nav img{width:100%}nav{gap:6px}}
+@media(max-width:700px){.grid{grid-template-columns:1fr}nav{overflow:auto;grid-template-columns:repeat(5,120px)}body{padding-top:20px}.group{gap:5px}button{padding:6px 9px}}
+</style>
+<header><h1>RAW 实拍对照</h1><p>Redlamp　/　B096　 ·　M4 Max　48 GiB　 ·　默认显影</p></header>
+<nav id="shots" aria-label="选择照片"></nav>
+<div class="bar"><h2 id="scene"></h2><div class="group" id="modes" role="group" aria-label="查看范围"></div></div>
+<div class="grid" id="photos"></div>
+<p>点按照片打开双图对比，拖动滑杆查看差异。全图为 1440 px JPEG，局部为原尺寸 TIFF 裁出的 720 × 480 PNG。仅平移对齐，镜头校正和取景可能不同。</p>
+<p class="note" id="finding"></p>
+<section><h2>单张导出与画面差异</h2>
+<div class="scroll"><table><thead><tr><th>路径</th><th>2048 px</th><th>原尺寸</th><th>亮度差</th><th>RGB 平均绝对差</th><th>单通道或多通道触顶</th><th>全黑</th></tr></thead>
+<tbody id="still"></tbody></table></div>
+<p>耗时取三轮中位数，含 TIFF 写盘和接口等待。以 Lightroom 为参照，按 96 × 64 区域对比 sRGB 均值，差值折算为 0–255 码值。负值偏暗。更接近 Lightroom 不代表更准确。</p></section>
+<section><h2>五张连续导出</h2>
+<div class="scroll"><table><thead><tr><th>路径</th><th>2048 px</th><th>原尺寸</th><th>开始前</th><th>内存峰值</th><th>增量</th><th>结束后 10 秒</th></tr></thead>
+<tbody id="batch"></tbody></table></div>
+<p>耗时为每批中位数，内存单位为 GiB，峰值覆盖两种尺寸共六批。Apple 与 Redlamp 为独立进程串行导出，Apple 多写一个透明度通道。Lightroom Classic 使用应用内批量导出，主进程含界面、图库和缓存。这里没有测量编辑器交互速度。</p></section>
+<dialog id="compare">
+<div class="bar"><div class="pair"><select id="left" aria-label="左图"></select><span>与</span><select id="right" aria-label="右图"></select></div><button id="close">关闭</button></div>
+<div id="stack"><img id="under" alt="右侧"><img id="over" alt="左侧"><div id="rule"></div></div>
+<input type="range" min="0" max="100" value="50" id="wipe" aria-label="左图占比">
+<p id="caption"></p>
+</dialog>
+<script>
+const data = __BENCHMARK__;
+const byId = id => document.getElementById(id);
+const labels = {redlamp:"Redlamp",apple:"Apple RAW",lr:"Lightroom Classic"};
+const cases = [
+ ["A7M5","ISO 8000","弯道车阵","车号与风挡","赛道白线","留意 89 号车的风挡。Redlamp 有彩色斑点，Apple 较平滑，Lightroom 亮度颗粒更明显。"],
+ ["A7M5","ISO 100","低感追焦","车身文字","尾翼与轮胎","看车身白字的轮廓和底盘暗部。三者差距比高感样本小，Apple 的分区颜色均值更接近 Lightroom。"],
+ ["A7CR","ISO 5000","红光展台","机身编号","机翼","留意机身编号、红灯和红色背景。Apple 默认画面更暗，Redlamp 的背景彩色颗粒更明显。"],
+ ["A7CR","ISO 1250","蓝光展厅","舰桥","潜艇","看蓝色水面和发亮的屏幕。两条路径都比 Lightroom 暗，且有更多像素的至少一个通道达到上限。"],
+ ["A6700","ISO 6400","夜间街道","交通标志","暗部窗框","Lightroom 约 9.1% 的像素为纯黑。三者黑位差别大，阴影更黑也会遮住噪点。"]
+];
+let shot = 0, mode = 0;
+const asset = engine => 'images/'+shot+'-'+engine+(mode ? '-'+(mode-1)+'.png' : '.jpg');
+const row = cells => '<tr>'+cells.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
+const median = (run,edge) => run.rows.filter(r=>r.edge===edge && r.i===(run.rows.length===6 ? 0 : shot)).map(r=>r.ms).sort((a,b)=>a-b)[1];
+function choices(id,titles,active,choose) {
+  const parent = byId(id);
+  parent.replaceChildren();
+  titles.forEach((title,i)=>{
+    const button=document.createElement('button');
+    button.innerHTML=title;
+    button.setAttribute('aria-pressed',i===active);
+    button.onclick=()=>{ choose(i); draw(); parent.children[i].focus({preventScroll:true}); };
+    parent.append(button);
+  });
+}
+function draw(){
+  const scene = cases[shot];
+  choices('shots',cases.map(([model,iso,name],i)=>'<img src="images/'+i+'-lr.jpg" alt=""><span>'+model+'<small>'+iso+'</small>'+name+'</span>'),shot,i=>{shot=i});
+  choices('modes',['全图',scene[3],scene[4]],mode,i=>{mode=i});
+  byId('scene').textContent=scene.slice(0,3).join('　');
+  byId('finding').textContent=scene[5];
+  byId('photos').replaceChildren();
+  let still='', batch='';
+  for (const [engine,label] of Object.entries(labels)){
+    const q=data.quality.find(r=>r.engine===engine && r.i===shot);
+    const s=data.timings.single[engine], b=data.timings.batch[engine];
+    const card=document.createElement('article');
+    card.innerHTML='<button aria-label="放大对比 '+label+'"><img src="'+asset(engine)+'" alt="'+scene[2]+' · '+label+'"></button><div class="bar"><h3>'+label+'</h3><small>'+q.w+' × '+q.h+'</small></div>';
+    card.firstChild.onclick=()=>{
+      byId('left').value=engine;
+      byId('right').value=engine==='lr'?'redlamp':'lr';
+      byId('wipe').value=50;
+      refresh(); byId('compare').showModal();
+    };
+    byId('photos').append(card);
+    const ms=edge=>Math.round(median(s,edge))+' ms';
+    const sec=edge=>(median(b,edge)/1000).toFixed(3)+' s';
+    still+=row([label,ms(2048),ms(0),engine==='lr'?'参照':(q.bias>0?'+':'')+q.bias.toFixed(2),engine==='lr'?'—':q.mae.toFixed(2),q.clip.toFixed(3)+'%',q.black.toFixed(3)+'%']);
+    batch+=row([label,sec(2048),sec(0),...[b.idle,b.peak,b.delta,b.after].map(x=>(x/1024).toFixed(2))]);
+  }
+  byId('still').innerHTML=still;
+  byId('batch').innerHTML=batch;
+}
+function wipe(){
+  const value=byId('wipe').value;
+  byId('over').style.clipPath='inset(0 '+(100-value)+'% 0 0)';
+  byId('rule').style.left=value+'%';
+}
+function refresh(){
+  byId('over').src=asset(byId('left').value);
+  byId('under').src=asset(byId('right').value);
+  byId('stack').style.width=mode?'min(720px,108vh,92vw)':'min(1440px,108vh,92vw)';
+  byId('caption').textContent=cases[shot][2]+' · '+(mode?cases[shot][mode+2]+'　720 × 480 px':'全图')+'　拖动下方滑杆或使用方向键';
+  wipe();
+}
+for(const side of ['left','right']){
+  const select=byId(side);
+  for(const [value,label] of Object.entries(labels))select.add(new Option(label,value));
+  select.onchange=()=>{
+    const other=byId(side==='left'?'right':'left');
+    if(other.value===select.value) other.value=select.value==='lr'?'redlamp':'lr';
+    refresh();
+  };
+}
+byId('close').onclick=()=>byId('compare').close();
+byId('wipe').oninput=wipe;
+draw();
+</script>
+</html>

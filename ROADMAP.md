@@ -14,6 +14,7 @@
 | 领域 | 已有能力 | 还缺什么 |
 | --- | --- | --- |
 | 专业选片与交付 | [B031 连拍评分](docs/roadmap/B031.md)、[B034 同步重试](docs/roadmap/B034.md)、[B036 十万张基准](docs/roadmap/B036.md)、[B048 比赛演练](docs/roadmap/B048.md)。516 张测分，16 张分别交付网页和印刷文件 | [多尺度选片](docs/roadmap/B090.md) 命中 14/25，留出 4/9，仍需摄影师盲审。[整窗压测](docs/roadmap/B094.md) 为 732 张实拍扩充至十万份。两种负载下网格 30 秒为 418 / 542 MiB，尚未稳定低于 500 MiB |
+| 默认显影 | [B096 三方实拍](docs/roadmap/B096.md) 比较五张 Sony RAW 的默认外观、导出和进程内存 | 保留当前引擎。高感彩噪和停工后内存仍需优化，Apple 候选先验证切换时的画面一致性，配置转换见 B097 |
 | 色彩和预设 | [B040 软打样](docs/roadmap/B040.md)、[B041 ICC 导出](docs/roadmap/B041.md)、[B043 水印](docs/roadmap/B043.md)、[B045 兼容报告](docs/roadmap/B045.md)、[B046 影调](docs/roadmap/B046.md)、[B047 配置联用](docs/roadmap/B047.md) | [宽色域导出](docs/roadmap/B095.md) 保留 Rec.2020 内可表示的颜色。[Lightroom 单滑块对照](docs/roadmap/B091.md) 已复测 32 份 TIFF，A7CR 高光 +35 的平均亮度差从约 28 降至 12–13 码值，仍需独立场景复核。实体打样待补 |
 | 界面与图库 | 简体中文、检查器、高清预览、比较与筛选。[B021 双屏验收](docs/roadmap/B021.md) 通过，101 张实拍逐张匹配 | 两块屏幕均为 2×，手势通过 AppKit 注入。混合倍率与实体触控板手感待验证 |
 | Lightroom 配置文件 | B001–008 已完成。[配置扫描](docs/roadmap/B001.md)与[余项](docs/roadmap/B006.md)覆盖 66 款 RAW、50 款位图。9 款完成 [Lightroom 实拍对照](docs/roadmap/B008.md) | [B&W 02 和 Modern 03](docs/roadmap/B092.md) 已接入缺项，相对白平衡和暗角曲线为近似。Adaptive 两款不可选。[B010](docs/roadmap/B010.md) 已复核一张 Camera ST，Landscape 和 Modern 04 的整图误差仍需检查 |
@@ -219,6 +220,15 @@ W47 暂作排期占位，接入前再按服务拆批。保留 B016 的本地自�
 | 编号 | 周次 | 状态 | 前置 | 本批交付 | 通过标准 |
 | --- | --- | --- | --- | --- | --- |
 | B087 | W47 | 待办 | B016 | 智能自动调色接入 MCP、Codex、agy 等 ACP 服务 | 通过 MCP 提供测光、预览、应用及撤销工具，通过 ACP 或适配器接入 Codex、agy 等服务。每个服务均验收单图和批量预览、确认应用、取消、断连回退及切图隔离。默认不外发原片，记录外发范围和授权。沿用 B013–016 实拍对照和高光检查 |
+
+## 渲染引擎对照与配置转换
+
+B096 提前做技术验证，B097 作为后续工具待办。W48 仅占位，保留原有批次次序。验证期间沿用当前生产引擎。
+
+| 编号 | 周次 | 状态 | 前置 | 本批交付 | 通过标准 |
+| --- | --- | --- | --- | --- | --- |
+| B096 | W48 | 完成 | B091 | Apple 与 Redlamp 双引擎实拍评估 | 同一批 A7M5、A7CR 和 A6700 原片与 Lightroom Classic 比较，记录默认画质、原尺寸细节、耗时、峰值和回落，注明测试边界 |
+| B097 | W48 | 待办 | B096 | Apple 路径的 Lightroom 配置转换小工具 | 本机读取用户指定的 DCP 和 XMP，区分相机标定、创意外观与滑块预设。可转换项在独立照片上对照 Lightroom，逐项列出近似和不支持内容，避免重复套用相机矩阵。保留原文件与旧渲染，支持撤销，不打包 Adobe 资源 |
 
 <a id="later"></a>
 ## 暂缓 · Lightroom 图库迁移
@@ -462,4 +472,7 @@ python3 scripts/roadmap.py done B083 "<提交号或报告位置、验收结果�
 | 2026-12-28 | B091 | 进行中 | Codex | 已在独立 QATones 目录启动 Lightroom Classic 单滑块对照，核实 16 份 TIFF 的 XMP 和像素。 |
 | 2026-12-28 | B091 | 待验收 | Codex | 两台 Sony RAW，分别核对 Adobe Standard 和 Adobe Color 的 32 份独立 TIFF。 |
 | 2026-12-28 | B091 | 完成 | Codex | 见[Lightroom 独立渲染对照](docs/roadmap/B091.md)。A7CR 留出图高光 +35 的平均亮度比 Lightroom 低约 28 码值。 |
-| 2026-12-28 | B091 | 复测 | Codex | [正高光修复](docs/roadmap/B091.md) 保留旧配置。Adobe Standard 高光 +35 的 RGB 平均误差在 A7M5 上从 9.67 降到 6.42，在 A7CR 上从 33.95 降到 22.96。 |
+| 2026-12-28 | B091 | 完成 | Codex | 复测[正高光修复](docs/roadmap/B091.md) 保留旧配置。Adobe Standard 高光 +35 的 RGB 平均误差在 A7M5 上从 9.67 降到 6.42，在 A7CR 上从 33.95 降到 22.96。 |
+| 2026-12-28 | B096 | 进行中 | Codex | 5 张 RAW、两档分辨率，三端按默认设置独立导出三轮。 |
+| 2026-12-28 | B096 | 待验收 | Codex | 180 份 TIFF 通过格式和重复采样检查。完成五张全图与十组原尺寸局部核对，另列 Lightroom 主进程内存。 |
+| 2026-12-28 | B096 | 完成 | Codex | 见[三方 RAW 实拍对照](docs/roadmap/B096.md)。180 份 TIFF 每组重复像素一致。保留当前引擎，Apple 作为低内存预览候选，配置转换另列 B097。 |
