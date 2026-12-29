@@ -3955,3 +3955,5 @@
 "Undo focus" = "撤销对焦";
 "Click the photo to set focus. White shows the selected depth range." = "点按照片选择焦平面。白色代表选中的深度范围。";
 "No usable depth. Choose a photo with embedded depth, a focus stack, or install a depth model in Settings." = "没有可用的深度信息。请选择内嵌深度的照片、景深合成文件，或在设置中安装深度模型。";
+"Blur radius" = "虚化半径";
+"Experimental · Unedited source · 2048 px limit" = "实验功能 · 未编辑原图 · 长边上限 2048 像素";

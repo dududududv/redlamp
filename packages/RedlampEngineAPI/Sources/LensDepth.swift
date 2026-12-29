@@ -106,3 +106,7 @@ public struct LensDepth: Sendable {
         )
     }
 }
+
+public protocol LensBlurRendering: Sendable {
+    func lensBlur(_ photo: CGImage, depth: LensDepth, radius: Float) async throws -> CGImage
+}

@@ -293,3 +293,43 @@ kernel void rl_stack_scale(
     float4 value = image.read(gid);
     image.write(float4(value.rgb * p.frame.x, value.a), gid);
 }
+
+// A circular aperture in linear light, with continuity at fractional radii.
+// Keep focused edges verbatim and never use a bright foreground texel to
+// synthesise a distant point inside a hole.
+kernel void rl_lens_blur(
+    texture2d<float, access::read> photo [[texture(0)]],
+    texture2d<float, access::sample> depth [[texture(1)]],
+    texture2d<float, access::write> output [[texture(2)]],
+    constant float4 &settings [[buffer(0)]],
+    uint2 gid [[thread_position_in_grid]])
+{
+    uint2 size(photo.get_width(), photo.get_height());
+    if (any(gid >= size)) return;
+    constexpr sampler nearest(coord::normalized, filter::nearest, address::clamp_to_edge);
+    float2 inverseSize = 1.0f / float2(size);
+    float z = depth.sample(nearest, (float2(gid) + 0.5f) * inverseSize).r;
+    float radius = settings.y * smoothstep(18.0f/255.0f, 0.60f, abs(z - settings.x));
+    float3 center = photo.read(gid).rgb;
+    if (radius <= 0.5f) {
+        output.write(float4(center, 1.0f), gid);
+        return;
+    }
+    float3 sum = center;
+    float mass = 1.0f;
+    int limit = int(ceil(radius));
+    for (int y = -limit; y <= limit; ++y) {
+        for (int x = -limit; x <= limit; ++x) {
+            float distanceSquared = float(x*x + y*y);
+            if (distanceSquared == 0 || distanceSquared > (radius + 0.5f)*(radius + 0.5f)) continue;
+            int2 q = int2(gid) + int2(x,y);
+            if (any(q < 0) || any(q >= int2(size))) continue;
+            float d = depth.sample(nearest, (float2(q) + 0.5f) * inverseSize).r;
+            float weight = saturate(radius + 0.5f - sqrt(distanceSquared))
+                         * (1.0f - smoothstep(0.045f, 0.16f, abs(z - d)));
+            sum += weight * photo.read(uint2(q)).rgb;
+            mass += weight;
+        }
+    }
+    output.write(float4(sum / mass, 1.0f), gid);
+}

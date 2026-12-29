@@ -509,6 +509,10 @@
                     return Views.shown("blur.view.\(index)", in: sheet) != nil
                 }
             }
+            try app.wait("rendered aperture preview") { _ in
+                guard let sheet = Views.editorWindow?.attachedSheet else { return false }
+                return Views.shown("blur.save", in: sheet) != nil
+            }
             try app.expect(try app.pressInSheet(KeyCombo(.escape)), "Blur did not close")
             let after = try Data(contentsOf: url)
             try app.expect(input == after, "Depth preview changed the stack")
