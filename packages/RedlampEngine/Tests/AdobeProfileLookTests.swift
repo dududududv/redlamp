@@ -665,6 +665,46 @@ struct AdobeProfileLookTests {
         #expect(!unsupported.leftOut.isEmpty && unsupported.vignette.isEmpty)
     }
 
+    func rawSettings(_ values: [ParameterID: Double]) throws -> BaseLookRegistry.Resolved {
+        let data = Synthetic.dcp(
+            name: "Adobe Standard", camera: "Canon EOS R5", colorMatrices: [Self.colorMatrix], illuminants: [21],
+            forwardMatrices: [Self.forward],
+        )
+        let dcp = try #require(DCPProfile(data: data))
+        return BaseLookRegistry.Resolved(
+            parameters: .identity,
+            table: nil,
+            tableSize: 0,
+            isAvailable: true,
+            calibration: ProfileCalibration(dcp, device: device),
+            amountInTable: true,
+            adjustments: values,
+        )
+    }
+
+    @Test func `paired profile compression attenuates only its matching positive shadow range`() throws {
+        var look = try rawSettings([.shadows: 18, .highlights: -12])
+        var edit = EditRecipe()
+        edit[.shadows] = -9
+        edit[.highlights] = 2
+        edit.processVersion = 34
+        #expect(look.applyingProfile(to: edit)[.shadows] == 9)
+        edit.processVersion = 35
+        for amount in [0.0, 50, 100, 200] {
+            edit.baseLook = edit.baseLook.withAmount(amount)
+            let copy = look.applyingProfile(to: edit)
+            #expect(copy[.shadows] == -9 + amount / 100 * 10)
+            #expect(copy[.highlights] == 2 - amount / 100 * 12)
+            #expect(edit[.shadows] == -9)
+        }
+        edit.baseLook = edit.baseLook.withAmount(100)
+        look.adjustments[.highlights] = 0
+        #expect(look.applyingProfile(to: edit)[.shadows] == 9)
+        look.adjustments[.highlights] = -12
+        look.calibration = nil
+        #expect(look.applyingProfile(to: edit)[.shadows] == 9)
+    }
+
     @Test func `profile tone settings move a grey ramp without touching saved sliders or old looks`() throws {
         let dcp = Synthetic.dcp(
             name: "Adobe Standard",

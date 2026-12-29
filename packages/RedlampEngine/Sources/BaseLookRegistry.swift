@@ -56,6 +56,12 @@ final class BaseLookRegistry: @unchecked Sendable {
                 switch parameter {
                 case .gradeShadowsHue, .gradeShadowsSaturation, .gradeHighlightsHue, .gradeHighlightsSaturation:
                     continue
+                case .shadows where edit.processVersion >= 35 && calibration != nil && adjustment > 0:
+                    // For paired dynamic range compression, our Shadows control lifts
+                    // more than the profile intends. Reduce only the common span. The photographer's
+                    // own sliders, single-ended corrections and bitmap looks are independent.
+                    let overlap = min(adjustment, max(0, -(adjustments[.highlights] ?? 0)))
+                    result[parameter] = edit[parameter] + strength * (adjustment - overlap * (2.0 / 3))
                 case .curveSplitShadows, .curveSplitMidtones, .curveSplitHighlights:
                     // Pivot positions are absolute, unlike the four tone offsets.
                     result[parameter] = edit[parameter] + min(1, strength) * (adjustment - parameter.spec.defaultValue)
