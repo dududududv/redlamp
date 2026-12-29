@@ -18,6 +18,10 @@ struct AssistantView: View {
 
     var body: some View {
         Form {
+            if model.settingsSync.canUndoAssistantBatch {
+                Button("Undo assistant batch") { model.undoSync() }
+                    .accessibilityIdentifier("assistant.batch.undo")
+            }
             Section {
                 Picker("Service", selection: $service) {
                     ForEach(["agy", "Codex"], id: \.self) { name in

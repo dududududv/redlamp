@@ -109,6 +109,14 @@ public struct SoftFrames: Sendable, Equatable {
         entries.isEmpty
     }
 
+    /// Judge one selection with the same scale and comparison region as library burst picks.
+    public static func compare(_ measures: [PhotoSharpness]) -> [Entry?] {
+        guard measures.count > 1 else { return measures.map { _ in nil } }
+        let frames = measures.enumerated().map { Frame(photos: [Int64($0.offset + 1)], sharpness: $0.element) }
+        let ranked = judge(frames, bursts: [Array(frames.indices)], moments: [], mode: .runsOnly)
+        return frames.indices.map { ranked.entry(of: Int64($0 + 1)) }
+    }
+
     // MARK: - Judging
 
     /// A frame as the check judges it: its photos, the top one first (a raw, then its JPEG), how it measured, and

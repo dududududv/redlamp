@@ -9,6 +9,24 @@ struct AdjustmentReviewView: View {
     @State private var edit: Task<Void, Never>?
 
     var body: some View {
+        if review.batch.preparing {
+            Section {
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Text("Comparing selection locally…")
+                    Spacer()
+                    Text(verbatim: review.batch.completed.formatted()).monospacedDigit()
+                    Button("Cancel") { edit?.cancel(); review.batch.reset() }
+                }
+            }
+        } else if !review.batch.items.isEmpty {
+            batchPanel
+        } else {
+            single
+        }
+    }
+
+    private var single: some View {
         Section {
             HStack(spacing: 10) {
                 image(draft.before, title: "Before")
@@ -34,6 +52,20 @@ struct AdjustmentReviewView: View {
                 }
                 .monospacedDigit()
             }
+            if review.canPrepareBatch {
+                Button("Compare selected photos locally") {
+                    edit = Task {
+                        failed = false
+                        do { try await review.prepareBatch() }
+                        catch {
+                            if !Task.isCancelled {
+                                failed = true
+                            }
+                        }
+                    }
+                }
+                .accessibilityIdentifier("assistant.batch.prepare")
+            }
             if failed {
                 Text("Preview failed. The original edit is unchanged.").foregroundStyle(.red)
             }
@@ -52,7 +84,85 @@ struct AdjustmentReviewView: View {
         } footer: {
             Text("Only the current photo will change. Undo once with ⌘Z.")
         }
-        .onDisappear { edit?.cancel() }
+    }
+
+    private var batchPanel: some View {
+        let batch = review.batch
+        return Section {
+            HStack {
+                Button("Back") { batch.reset(); failed = false }
+                Spacer()
+                Text(verbatim: "\(batch.included.count) / \(batch.items.count)").monospacedDigit()
+                Button("Apply checked edits") {
+                    do { try review.applyBatch() } catch { failed = true }
+                }
+                .disabled(batch.included.isEmpty).buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("assistant.batch.apply")
+            }
+            if failed {
+                Text("Preview failed. The original edit is unchanged.").foregroundStyle(.red)
+            }
+            ForEach(batch.items) { item in
+                VStack(alignment: .leading, spacing: 7) {
+                    HStack {
+                        Toggle(isOn: Binding(
+                            get: { batch.included.contains(item.id) },
+                            set: { batch.include(item, $0) },
+                        )) {
+                            Text(verbatim: item.id.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                        }.toggleStyle(.checkbox).disabled(item.fields.isEmpty)
+                        Spacer()
+                        if let score = item.sharpness {
+                            Text("Sharpness \(Int((score * 100).rounded()))").monospacedDigit()
+                        } else {
+                            Text("Sharpness unavailable").foregroundStyle(.secondary)
+                        }
+                    }
+                    if item.pick {
+                        Label(
+                            item
+                                .focus == .afPoint ? "Pick · sharpest at focus point" :
+                                "Pick · sharpest in shared region",
+                            systemImage: "star.fill",
+                        )
+                        .foregroundStyle(.tint)
+                    }
+                    HStack(spacing: 8) {
+                        image(item.before, title: "Before")
+                        image(item.after, title: "After")
+                    }
+                    ForEach(item.fields, id: \.self) { field in
+                        HStack {
+                            Text(field.spec.label)
+                            Spacer()
+                            Text(item.base[field], format: .number.precision(.fractionLength(0 ... 2)))
+                            Image(systemName: "arrow.right").foregroundStyle(.secondary)
+                            Text(item.candidate[field], format: .number.precision(.fractionLength(0 ... 2)))
+                        }.monospacedDigit().font(.callout)
+                    }
+                    HStack {
+                        Text("Near clipping")
+                        Spacer()
+                        Text(item.clipBefore, format: .percent.precision(.fractionLength(2)))
+                        Image(systemName: "arrow.right")
+                        Text(item.clipAfter, format: .percent.precision(.fractionLength(2)))
+                    }.font(.caption).monospacedDigit().foregroundStyle(item.clipping ? Color.orange : Color.secondary)
+                    if item.reduced {
+                        Text("Half strength to protect highlights").font(.caption)
+                    }
+                    if item.edited {
+                        Text("Existing edit · excluded by default").font(.caption)
+                    }
+                }.padding(.vertical, 6)
+            }
+            Button("Reject") { review.reject() }
+        } header: {
+            Text("Review selection")
+        } footer: {
+            Text(
+                "Scores compare this selection only. Existing edits and increased clipping start unchecked. Ratings and originals stay unchanged.",
+            )
+        }
     }
 
     private func image(_ image: CGImage, title: LocalizedStringKey) -> some View {

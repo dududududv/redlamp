@@ -24,6 +24,7 @@ public final class AdjustmentReview {
     public private(set) var draft: Draft?
     public private(set) var rendering = false
     public private(set) var enabled = false
+    public let batch = AdjustmentBatch()
     private weak var model: EditorModel?
     private var target: PhotoAddress?
     private var issued = Set<UUID>()
@@ -47,6 +48,7 @@ public final class AdjustmentReview {
     }
 
     public func reject() {
+        batch.reset()
         transaction = nil
         revision = UUID()
         rendering = false
@@ -112,7 +114,8 @@ public final class AdjustmentReview {
     }
 
     public func revise(_ field: ParameterID, to value: Double) async throws {
-        guard var next = draft, next.fields.contains(field), field.spec.range.contains(value), value.isFinite else {
+        guard !batch.preparing, batch.items.isEmpty, var next = draft, next.fields.contains(field),
+              field.spec.range.contains(value), value.isFinite else {
             throw Failure.invalid
         }
         let editor = try requireEditor(next.base)
@@ -131,7 +134,24 @@ public final class AdjustmentReview {
         draft = next
     }
 
+    public var canPrepareBatch: Bool {
+        guard let model, model.selectedCount > 1, model.settingsSync.progress == nil else { return false }
+        return canAccept
+    }
+
+    public func prepareBatch() async throws {
+        guard let draft, canPrepareBatch else { throw Failure.unavailable }
+        try await batch.prepare(requireEditor(draft.base), from: draft)
+    }
+
+    public func applyBatch() throws {
+        guard let draft else { throw Failure.stale }
+        try batch.apply(requireEditor(draft.base))
+        reject()
+    }
+
     public var canAccept: Bool {
+        guard !batch.preparing, batch.items.isEmpty else { return false }
         guard let draft, draft.recipe != draft.base,!rendering else { return false }
         return (try? requireEditor(draft.base)) != nil
     }

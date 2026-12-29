@@ -1,11 +1,17 @@
 import AppKit
 import ImageIO
+import RedlampDocument
 import RedlampEngineAPI
+import RedlampLibrary
 import RedlampUI
 
 extension WindowMemoryBench {
     /// Use the built CLI over pipes. Neither launch arguments nor logs contain a session code.
     static func desktop(_ model: EditorModel, urls: [URL]) async throws {
+        if let reply = ProcessInfo.processInfo.environment["REDLAMP_QA_BATCH_REPLY"] {
+            try await batchReview(model, urls: urls, reply: Data(contentsOf: URL(fileURLWithPath: reply)))
+            return
+        }
         let session = DesktopSession()
         guard let cli = ProcessInfo.processInfo.environment["REDLAMP_QA_CLI"] else { throw CocoaError(.fileNoSuchFile) }
         let original = model.recipe
@@ -156,5 +162,67 @@ extension WindowMemoryBench {
         try await wait("second frame") { model.info?.url == other && !model.isLoading && model.hasFrame }
         check(session.code == nil && !NSApp.isActive, "revocation")
         print("PASS desktop MCP · five reads, preview bound, authorization, history, switch, inactive")
+    }
+
+    /// Replay only numeric adjustments against private RAW copies. This path never invokes a provider.
+    static func batchReview(_ model: EditorModel, urls: [URL], reply: Data) async throws {
+        let baseline = model.recipe
+        model.selectAllPhotos()
+        try await wait("selection") { model.selectedCount == urls.count && DesktopSession.available(model) }
+        let session = DesktopSession()
+        try session.authorize(model, service: "agy", preview: false, suggestions: true)
+        try await session.review.propose(id: UUID()) { _ in reply }
+        try await session.review.prepareBatch()
+        let batch = session.review.batch
+        let rows = batch.items
+        check(rows.count == urls.count && rows.count >= 3 && model.recipe == baseline, "selection or preview")
+        for (i, row) in rows.enumerated() {
+            print(
+                "review",
+                i,
+                Int(((row.sharpness ?? -1) * 100).rounded()),
+                row.pick,
+                row.reduced,
+                row.clipBefore,
+                row.clipAfter,
+                batch.included.contains(row.id),
+            )
+            check(!row.clipping || !batch.included.contains(row.id), "clipped preselection")
+        }
+        let store = SidecarStore(locator: model.library.sidecars.locator)
+        let exception = rows.last { $0.id.url != model.selection }!
+        for item in rows {
+            batch.include(item, item.id != exception.id)
+        }
+        let included = batch.included
+        check(included.count == rows.count - 1, "empty edit")
+        try session.review.applyBatch()
+        try await wait("apply") { model.settingsSync.progress == nil }
+        check(
+            model.settingsSync.canUndoAssistantBatch && model.settingsSync.changedCount == included.count,
+            "missing edits",
+        )
+        for item in rows {
+            let edit = item.id.url == model.selection ? model.recipe : store.load(for: item.id.url)?
+                .recipe ?? EditRecipe()
+            check(
+                edit == (included.contains(item.id) ? item.candidate : item.base),
+                "preview differs from committed recipe",
+            )
+        }
+        model.undoSync()
+        try await wait("undo") { model.settingsSync.progress == nil }
+        var restored = model.recipe
+        if restored != baseline {
+            restored.exposureAnchor = baseline.exposureAnchor
+            check(restored != baseline, "undo added an exposure anchor")
+        }
+        check(model.recipe == baseline, "open undo")
+        check(!model.settingsSync.canUndoAssistantBatch, "batch still undoable")
+        for item in rows where item.id.url != model.selection {
+            check(store.load(for: item.id.url) == nil, "background undo or excluded photo")
+        }
+        check(!NSApp.isActive, "batch activated window")
+        print("PASS reviewed batch", included.count, "applied and undone, one excluded")
     }
 }

@@ -3882,3 +3882,17 @@
 "No usable adjustment. Check the client login or try a more specific instruction." = "未收到可用的调整。请检查客户端登录状态，或换一种更具体的说法。";
 "Sign in with agy acp --login in Terminal and try again." = "请在终端运行 agy acp --login 登录后重试。";
 "Install the selected command-line client first." = "请先安装所选服务的命令行客户端。";
+"Compare selected photos locally" = "在本机对比所选照片";
+"Comparing selection locally…" = "正在本机对比选区…";
+"Review selection" = "逐张确认";
+"Undo assistant batch" = "撤销整组调整";
+"Apply checked edits" = "应用勾选的调整";
+"Assistant batch" = "助手批量调整";
+"Sharpness %lld" = "清晰度 %lld";
+"Pick · sharpest at focus point" = "首选 · 对焦点区域最清晰";
+"Pick · sharpest in shared region" = "首选 · 同一区域细节最清晰";
+"Near clipping" = "接近溢出的像素";
+"Half strength to protect highlights" = "已将调整幅度减半，保护高光";
+"Existing edit · excluded by default" = "已有编辑，默认不勾选";
+"Scores compare this selection only. Existing edits and increased clipping start unchecked. Ratings and originals stay unchanged." = "清晰度只在本组选片中比较。参考图以外已有编辑的照片，以及高光溢出增加的照片，默认不勾选。不会更改星级或原片。";
+"Sharpness unavailable" = "暂无清晰度评分";

@@ -128,7 +128,15 @@ extension EditorModel: SyncEditor {
         switch change {
         case let .edit(next, over, _):
             guard recipe == over else { return .left }
-            commit(next, .paste, title)
+            // This recipe is already final. In particular a pristine RAW had no
+            // exposure anchor before the batch. Re-anchoring it would spoil Undo.
+            if next != before {
+                applyLive(next)
+                recordHistory(.paste, title, from: before, autoSyncs: false, anchors: false)
+            }
+        case let .change(.reviewed(approved)):
+            guard let edit = approved[photo], recipe == edit.base, editStart == nil else { return .left }
+            commit(edit.candidate, .auto, title, autoSyncs: false)
         case let .change(.paste(source, selection)):
             paste(source, selection, name: title)
         case .change(.updateAIMasks):

@@ -42,6 +42,96 @@ struct SettingsSyncEditorTests {
         model.selectAllPhotos()
     }
 
+    private func prepared(pristine: Bool = false) async throws -> DesktopSession {
+        for url in [a, b, c] {
+            try SourcesSandbox.jpeg(number: 1).write(to: url)
+        }
+        if pristine {
+            try await open(a)
+            model.selectAllPhotos()
+        } else {
+            try await start()
+        }
+        let session = DesktopSession()
+        try session.authorize(model, service: "agy", preview: false, suggestions: true)
+        try await session.review.propose(id: UUID()) { _ in
+            Data(#"{"adjustments":[{"key":"basic.exposure","value":1.5}]}"#.utf8)
+        }
+        try await session.review.prepareBatch()
+        try #require(session.review.batch.items.count == 3)
+        return session
+    }
+
+    @Test func `batch undo restores a pristine RAW without adding an exposure anchor`() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let session = try await prepared(pristine: true)
+        let baseline = model.recipe
+        try #require(baseline.exposureAnchor == nil)
+        try session.review.applyBatch()
+        await model.settingsSync.idle()
+        #expect(model.recipe.exposureAnchor != nil)
+        model.undoSync()
+        await model.settingsSync.idle()
+        #expect(model.recipe == baseline)
+        #expect(model.history[model.historyIndex].recipe == baseline)
+    }
+
+    @Test func `reviewed changes use per-photo deltas and one undo includes the active photo`() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var existing = EditRecipe()
+        existing[.contrast] = 18
+        try store.save(Sidecar(recipe: existing), for: c)
+        let session = try await prepared()
+        let batch = session.review.batch
+        #expect(!batch.included.contains(PhotoAddress(url: c)))
+        #expect(batch.included.count == 2)
+        #expect(!session.review.canAccept)
+        try session.review.applyBatch()
+        await model.settingsSync.idle()
+        #expect(model.settingsSync.changedCount == 2)
+        #expect(model.settingsSync.canUndoAssistantBatch)
+        #expect(model.recipe[.exposure] == 1.5)
+        #expect(store.load(for: b)?.recipe[.exposure] == 0.5)
+        #expect(store.load(for: c)?.recipe == existing)
+        model.undoSync()
+        await model.settingsSync.idle()
+        #expect(model.recipe[.exposure] == 1)
+        #expect(store.load(for: b) == nil)
+        #expect(store.load(for: c)?.recipe == existing)
+        #expect(!model.settingsSync.canUndoAssistantBatch)
+    }
+
+    @Test func `review ignores edits made during review and undo keeps later manual changes`() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let session = try await prepared()
+        var manual = EditRecipe()
+        manual[.shadows] = 30
+        try store.save(Sidecar(recipe: manual), for: c)
+        try session.review.applyBatch()
+        await model.settingsSync.idle()
+        #expect(model.settingsSync.changedCount == 2)
+        #expect(store.load(for: c)?.recipe == manual)
+        model.setValue(.exposure, 2)
+        model.undoSync()
+        await model.settingsSync.idle()
+        #expect(model.recipe[.exposure] == 2)
+        #expect(store.load(for: b) == nil)
+        #expect(store.load(for: c)?.recipe == manual)
+    }
+
+    @Test func `excluding everything and disconnecting cannot change any photo`() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let session = try await prepared()
+        for row in session.review.batch.items {
+            session.review.batch.include(row, false)
+        }
+        #expect(throws: AdjustmentReview.Failure.self) { try session.review.applyBatch() }
+        session.stop()
+        #expect(session.review.batch.items.isEmpty)
+        #expect(model.recipe[.exposure] == 1)
+        #expect(store.load(for: b) == nil && store.load(for: c) == nil)
+    }
+
     private func subject(_ hash: String) -> AIMask {
         AIMask(
             kind: .subject, provider: "stub", revision: 1, analysisHash: hash,

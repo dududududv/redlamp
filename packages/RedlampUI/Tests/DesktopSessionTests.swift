@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import ImageIO
 import RedlampDocument
@@ -199,6 +200,24 @@ struct DesktopSessionTests {
         for text in ["", "Apply this " + output, output + output, String(output.dropLast())] {
             #expect(throws: (any Error).self) { try AdjustmentACP.result(text) }
         }
+    }
+
+    @Test func `clipping counts any color channel once without counting opaque alpha`() throws {
+        let context = try #require(CGContext(
+            data: nil,
+            width: 4,
+            height: 1,
+            bitsPerComponent: 8,
+            bytesPerRow: 16,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue,
+        ))
+        context.setFillColor(gray: 0.25, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 4, height: 1))
+        context.setFillColor(red: 1, green: 0, blue: 1, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
+        let image = try #require(context.makeImage())
+        #expect(try AdjustmentBatch.clipped(image) == 0.25)
     }
 
     @Test func `the provider response has a closed and range checked schema`() throws {

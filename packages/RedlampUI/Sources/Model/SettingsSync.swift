@@ -38,7 +38,13 @@ protocol SyncEditor: AnyObject {
 @MainActor
 @Observable
 public final class SettingsSync {
+    public struct Reviewed {
+        let base: EditRecipe
+        let candidate: EditRecipe
+    }
+
     public enum Change {
+        case reviewed([PhotoAddress: Reviewed])
         /// `selection` of `source`, pasted.
         case paste(EditRecipe, SettingsSelection)
         /// Every AI mask computed again with today's models.
@@ -140,6 +146,11 @@ public final class SettingsSync {
     public private(set) var changedCount = 0
     public private(set) var retryCount = 0
     @ObservationIgnored private var pendingRetry: Job?
+    private var reviewedBatch = false
+    public var canUndoAssistantBatch: Bool {
+        reviewedBatch && canUndo
+    }
+
     public var canUndo: Bool {
         !written.isEmpty && progress == nil
     }
@@ -429,6 +440,11 @@ public final class SettingsSync {
     private func start(_ job: Job) {
         progress = Progress(title: job.title, done: 0, total: job.photos.count)
         title = job.title
+        if case .reviewed = job.change {
+            reviewedBatch = true
+        } else {
+            reviewedBatch = false
+        }
         lastBatch = job.id
         report = nil
         pendingRetry = nil
@@ -848,7 +864,11 @@ public final class SettingsSync {
             change = .paste(source, run.carried(to: member, without: undone))
             start = member.base ?? EditRecipe()
         }
-        guard let applied = await applying(change, to: start, current: original, photo.url, &engine) else {
+        if case let .reviewed(approved) = change, approved[photo]?.base != original {
+            tally.changedMeanwhile += 1
+            return nil
+        }
+        guard let applied = await applying(change, to: start, current: original, photo, &engine) else {
             return nil
         }
         let next = applied.recipe
@@ -927,6 +947,12 @@ public final class SettingsSync {
         run?.photos[photo] = nil
         switch outcome {
         case let .applied(recipe?), let .appliedBeside(recipe):
+            // A reviewed batch includes the active photo. Keep it in the same guarded undo
+            // group even if the editor switched photos between preview and write.
+            if case let .reviewed(approved) = job.change, let edit = approved[photo] {
+                before[photo] = edit.base
+                written[photo] = recipe
+            }
             changedCount += 1
             job.done(photo, recipe)
         case .left where job.isFollow:
@@ -1003,12 +1029,17 @@ public final class SettingsSync {
     /// `change` made to `start` for the photo at `url`, whose edit is `current`: the AI masks it
     /// brings, and an Auto white balance, computed for that photo. Nil when it changes nothing.
     private func applying(
-        _ change: Change, to start: EditRecipe, current: EditRecipe, _ url: URL, _ engine: inout (any EditingEngine)?,
+        _ change: Change, to start: EditRecipe, current: EditRecipe, _ photo: PhotoAddress,
+        _ engine: inout (any EditingEngine)?,
     ) async -> Applied? {
+        let url = photo.url
         var next = start
         var masks: Set<UUID>?
         var autoWhiteBalance = false
         switch change {
+        case let .reviewed(approved):
+            guard let edit = approved[photo], edit.base == current else { return nil }
+            return Applied(recipe: edit.candidate)
         case let .paste(source, selection):
             let pasted = start.pasting(source, selection)
                 .reusingAIMasks(from: current, in: EditRecipe.pastedMasks(from: source, selection))
@@ -1205,6 +1236,7 @@ private extension SettingsSync.Change {
         case let .applyMaskPreset(preset): .mask(preset.components.first.flatMap(\.kind))
         case .healDust: .retouch
         case .convertLightroom: .recipe
+        case .reviewed: .auto
         }
     }
 }
