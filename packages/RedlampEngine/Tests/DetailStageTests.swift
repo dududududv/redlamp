@@ -25,6 +25,37 @@ struct DetailStageTests {
         kernels = try KernelLibrary(device: device)
     }
 
+    @Test func `neutral compensation follows RAW noise and bypasses existing AI denoising`() {
+        var edit = EditRecipe()
+        edit.processVersion = 29
+        var old = edit
+        old.processVersion = 28
+        for iso: Double? in [nil, 0, 100, 800, .nan, .infinity] {
+            #expect(DenoiseSettings(recipe: edit, rawISO: iso) == DenoiseSettings(recipe: old, rawISO: iso))
+        }
+        let high = DenoiseSettings(recipe: edit, rawISO: 12800)
+        let legacy = DenoiseSettings(recipe: old, rawISO: 12800)
+        #expect(legacy.neutralWeight == 0)
+        #expect(high.neutralWeight == 0.2)
+        #expect(high == DenoiseSettings(recipe: edit, rawISO: 8000))
+        #expect(high.lumaPerStrength == legacy.lumaPerStrength)
+        #expect(high.chroma[0] > legacy.chroma[0])
+        var ai = edit
+        ai[.aiDenoise] = 50
+        #expect(DenoiseSettings(recipe: ai, rawISO: 12800, aiReady: true) == DenoiseSettings(recipe: edit))
+        #expect(DenoiseSettings(recipe: ai, rawISO: 12800, aiReady: false) == high)
+        var previous: Float = -1
+        for value in 0 ... 100 {
+            edit[.noiseColor] = Double(value)
+            let settings = DenoiseSettings(recipe: edit, rawISO: 12800)
+            #expect(settings.chroma[0] > previous)
+            previous = settings.chroma[0]
+            if value == 0 {
+                #expect(settings == DenoiseSettings(recipe: edit))
+            }
+        }
+    }
+
     @Test func `high ISO colour thresholds are versioned and keep the slider monotone`() {
         var recipe = EditRecipe()
         recipe.processVersion = 25
@@ -58,6 +89,18 @@ struct DetailStageTests {
                 #expect(current == DenoiseSettings(recipe: recipe))
             }
         }
+    }
+
+    @Test func `high sensitivity refinement stays bounded for large sensors and small previews`() {
+        for (width, height, expected) in [
+            (9564, 6376, [0, 1, 1, 1, 3]),
+            (12000, 9000, [0, 1, 2, 2, 3]),
+        ] {
+            for (level, target) in expected.enumerated() {
+                #expect(DetailStage.refinedLevel(level, width: width, height: height, veryNoisy: true) == target)
+            }
+        }
+        #expect(DetailStage.refinedLevel(3, width: 9564, height: 6376, veryNoisy: false) == 2)
     }
 
     @Test func `preview refinement only advances a coarse mip and never requests native detail`() throws {

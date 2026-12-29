@@ -24,6 +24,13 @@ static inline float3 unstabilize(float3 f, float4 a, float4 b) {
     return select(shot, f * root, a.xyz < 1e-9f);
 }
 
+// A half-turn about the bisector swaps the noise-normalized neutral
+// direction and (1,1,1)/sqrt(3). It is orthogonal and its own inverse.
+static inline float3 alignNeutral(float3 v, constant DenoiseParams &p) {
+    if (p.bisector.w == 0.0f) return v;
+    return 2.0f * dot(v, p.bisector.xyz) * p.bisector.xyz - v;
+}
+
 // Orthonormal, so unit noise per channel stays unit noise per axis.
 static inline float3 toOpponent(float3 c) {
     return float3(
@@ -80,7 +87,7 @@ kernel void rl_denoise_prepare(
     int2 levelSize = int2(pyramid.get_width(level), pyramid.get_height(level));
     int2 at = clamp(int2(gid) + p.origin.xy, int2(0), levelSize - 1);
     float3 value = pyramid.read(uint2(at), level).rgb / noiseGainAt(noiseGain, pyramid, gid, p);
-    out.write(half4(half3(toOpponent(stabilize(value, p.a, p.b))), 1.0h), gid);
+    out.write(half4(half3(toOpponent(alignNeutral(stabilize(value, p.a, p.b), p))), 1.0h), gid);
 }
 
 // Lee's sigma filter (1983) across channels: a neighbour's chroma counts as much as its luma
@@ -133,7 +140,7 @@ static inline void accumulate(float3 kept, float3 coarse, texture2d<half, access
     if (p.scale.z != 0 && p.edge.z != 0) {
         result.write(half4(half3(total + coarse), 1.0h), gid);
     } else if (p.scale.z != 0) {
-        float3 value = unstabilize(fromOpponent(total + coarse), p.a, p.b)
+        float3 value = unstabilize(alignNeutral(fromOpponent(total + coarse), p), p.a, p.b)
             * noiseGainAt(noiseGain, pyramid, gid, p);
         out.write(half4(half3(max(value, 0.0f)), 1.0h), gid);
     } else {
@@ -252,7 +259,7 @@ kernel void rl_denoise_nonlocal(
         guides[i] = float(guide.read(uint2(at)).r);
         int2 source = clamp(at + p.origin.xy, int2(0), levelSize - 1);
         float3 value = pyramid.read(uint2(source), level).rgb / noiseGainAt(noiseGain, pyramid, uint2(at), p);
-        noisy[i] = toOpponent(stabilize(value, p.a, p.b)).x;
+        noisy[i] = toOpponent(alignNeutral(stabilize(value, p.a, p.b), p)).x;
     }
     threadgroup_barrier(mem_flags::mem_threadgroup);
 
@@ -307,7 +314,7 @@ kernel void rl_denoise_nonlocal(
             if (at.x >= p.size.x || at.y >= p.size.y) continue;
             float3 here = float3(guide.read(uint2(at)).rgb);
             float luma = weights[j][i] > 0.0f ? sums[j][i] / weights[j][i] : noisy[origin + j * kNonLocalSpan + i];
-            float3 value = unstabilize(fromOpponent(float3(luma, here.yz)), p.a, p.b)
+            float3 value = unstabilize(alignNeutral(fromOpponent(float3(luma, here.yz)), p), p.a, p.b)
                 * noiseGainAt(noiseGain, pyramid, uint2(at), p);
             out.write(half4(half3(max(value, 0.0f)), 1.0h), uint2(at));
         }

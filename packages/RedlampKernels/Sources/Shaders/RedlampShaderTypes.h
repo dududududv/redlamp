@@ -138,6 +138,7 @@ struct DenoiseParams {
                               // y radius of the luma energy neighbourhood (0: each coefficient alone),
                               // z leave the result in stabilised units for the non-local pass
     float4 nonLocal;          // see rl_denoise_nonlocal
+    float4 bisector;          // xyz unit half-vector for the neutral axis, w enabled
 };
 
 // Photo coordinates to half-diagonal units about the centre, so the lens is round at any aspect.

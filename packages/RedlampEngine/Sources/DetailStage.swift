@@ -37,6 +37,8 @@ struct DenoiseSettings: Hashable {
     var luma: Float
     var lumaPerStrength: [Float]
     var chroma: [Float]
+    /// How far to rotate the noise-normalized luma axis toward a neutral ramp.
+    var neutralWeight: Float = 0
     var lumaRadius: Float
     var nonLocalWidth: Float
     /// Process 16 on: the pyramid keeps values below black (`RawRevision.third`), which the
@@ -81,9 +83,8 @@ struct DenoiseSettings: Hashable {
         self.nonLocalWidth = nonLocalWidth
     }
 
-    /// Interpolate in stops. At ISO 8000, the normal Color setting has the
-    /// threshold of 41 in earlier processes. Leave zero and strengths from 45 up
-    /// unchanged, including the top end of the explicit ISO recommendation.
+    /// Interpolate in stops. Processes 25–28 map Color 25 to 41 at ISO 8000.
+    /// Process 29 also adjusts the neutral axis and the chroma threshold.
     /// A Bayer-denoised image has already lost the original sensor noise.
     /// A saved strength alone does not mean the model was available.
     static func highISO(_ recipe: EditRecipe, iso: Double?, aiReady: Bool) -> Double {
@@ -98,7 +99,12 @@ struct DenoiseSettings: Hashable {
         let lumaContrast = Float(recipe[.noiseLuminanceContrast] / 100)
         let color = recipe[.noiseColor]
         let taper = max(0, min(color / 25, (45 - color) / 20))
-        let chroma = Float((color + 16 * taper * Self.highISO(recipe, iso: rawISO, aiReady: aiReady)) / 100)
+        let sensitivity = Self.highISO(recipe, iso: rawISO, aiReady: aiReady)
+        let compensation = recipe.processVersion >= 29 ? Float(sensitivity * min(color / 25, 1)) : 0
+        // Stronger rotations traded colour speckle for visible grain on dark flats.
+        neutralWeight = 0.20 * compensation
+        let chroma = Float((color + 16 * taper * sensitivity) / 100)
+        let threshold = 6 * chroma * (1 + 0.06 * compensation)
         let chromaDetail = Float(recipe[.noiseColorDetail] / 100)
         let smoothness = Float(recipe[.noiseColorSmoothness] / 100)
         self.luma = luma
@@ -108,7 +114,7 @@ struct DenoiseSettings: Hashable {
         }
         // Color Detail keeps thin color edges; Smoothness reaches into the coarse mottling.
         self.chroma = (0 ..< Self.scaleCount).map { scale in
-            6 * chroma * (scale < 2 ? 1.4 - 0.8 * chromaDetail : scale >= 3 ? 0.5 + smoothness : 1)
+            threshold * (scale < 2 ? 1.4 - 0.8 * chromaDetail : scale >= 3 ? 0.5 + smoothness : 1)
         }
         lumaRadius = Self.lumaEnergyRadius
         nonLocalWidth = Self.nonLocalWidth
@@ -503,6 +509,7 @@ final class DetailStage {
             region: region,
             outputSize: outputSize,
             refine: sensitivity >= 0.6,
+            veryNoisy: sensitivity >= 1 && recipe.processVersion >= 29 && recipe[.noiseColor] > 0,
         )
         guard let passes = Self.passes(recipe, session: session, level: exact.level, masks: masks) else { return nil }
         let snapped = Self.snapped(exact, session: session)
@@ -615,9 +622,14 @@ final class DetailStage {
             ? LadderKey(session: key.session, work: work, denoise: key.denoise, local: key.local, decomposes: true)
             : nil
         var ladder = ladderKey.map { LadderMeasures(ladder: ladderCache.ladder($0)) }
-        let cachesLadder = cache && work.size.x * work.size.y <= ladderCacheTexels
+        // Cache the final detail output for exposure drags. On a large
+        // half-size preview, keep the intermediate ladder and sharpening
+        // analysis tile-local instead of retaining several full frames.
+        let largePreview = work.level == 1 && work.size.x * work.size.y > 11_000_000
+            && (key.denoise?.neutralWeight ?? 0) > 0
+        let cachesLadder = cache && !largePreview && work.size.x * work.size.y <= ladderCacheTexels
         // Kept only where it leaves at least half the scratch budget for the tiles.
-        let keepsDenoised = cache && !cachesLadder && key.denoise != nil && ladder != nil
+        let keepsDenoised = cache && !largePreview && !cachesLadder && key.denoise != nil && ladder != nil
             && Self.allocatedTexels(work.size) * 8 <= scratchBudget / 2
         if keepsDenoised, ladder?.ladder == nil, let ladderKey {
             ladder?.denoised = ladderCache.denoised(ladderKey)
@@ -650,6 +662,9 @@ final class DetailStage {
             passes, measures: measures, ladder: ladder, denoised: denoised,
             reserved: keeping ? Self.allocatedTexels(work.size) * 8 : 0,
         )
+        if largePreview {
+            scratchLimit = min(scratchLimit, 2_000_000)
+        }
         let tiles = appliesOnly ? [Tile(whole: work)] : tileLayout(
             work,
             halo: passes.halo(level: work.level, measures: measures, ladder: ladder, denoised: denoised),
@@ -689,7 +704,7 @@ final class DetailStage {
                 blit.endEncoding()
             }
         } else {
-            if cache, measures != nil, measures?.analysis == nil {
+            if cache, !largePreview, measures != nil, measures?.analysis == nil {
                 measures?.analysisTarget = try workTexture(.rgba16Float, work)
                 if measures?.separation == nil, ladder == nil {
                     measures?.separationTarget = try workTexture(.r16Float, work)
@@ -1241,6 +1256,18 @@ final class DetailStage {
         var size: SIMD2<Int>
     }
 
+    /// Never escalate to native resolution. At the highest sensitivity, a second
+    /// refinement can preserve shadow detail lost before the nonlinear tone curve.
+    /// The decision stays constant during exposure drags.
+    static func refinedLevel(_ level: Int, width: Int, height: Int, veryNoisy: Bool) -> Int {
+        guard level >= 2 else { return level }
+        if veryNoisy, level <= 3, (width >> 1) * (height >> 1) <= 16_000_000 {
+            return 1
+        }
+        let finer = level - 1
+        return (width >> finer) * (height >> finer) <= 11_000_000 ? finer : level
+    }
+
     /// The pyramid level and texel rectangle (with margin) behind a region of the developed
     /// frame: the bounds of its corners and edge midpoints mapped into the photo (a homography
     /// keeps lines straight; lens distortion bends them a little).
@@ -1248,17 +1275,15 @@ final class DetailStage {
         session: ImageSession,
         geometry: GeometryMap,
         region: ImageRect,
-        outputSize: PixelSize, refine: Bool = false,
+        outputSize: PixelSize, refine: Bool = false, veryNoisy: Bool = false,
     ) -> WorkArea {
         let developed = geometry.outputSize
         let scale = region.width * Double(developed.width) / Double(max(outputSize.width, 1)) * geometry.pixelScale
         var level = min(max(Int(floor(log2(max(scale, 1)) + 0.01)), 0), session.pyramid.mipmapLevelCount - 1)
-        // Averaging a noisy source before the nonlinear tone curve lifts the
-        // preview relative to the export. Keep one more level of signal, capped
-        // independently of the input dimensions. Never promote to full sensor.
-        if refine, level >= 2,
-           (session.pyramid.width >> (level - 1)) * (session.pyramid.height >> (level - 1)) <= 11_000_000 {
-            level -= 1
+        if refine {
+            level = refinedLevel(
+                level, width: session.pyramid.width, height: session.pyramid.height, veryNoisy: veryNoisy,
+            )
         }
         let levelWidth = max(1, session.pyramid.width >> level)
         let levelHeight = max(1, session.pyramid.height >> level)
@@ -1312,6 +1337,16 @@ final class DetailStage {
             a: SIMD4(session.noise.a, settings.keepsBelowBlack ? 1 : 0),
             b: SIMD4(session.noise.b, 0),
         )
+        if settings.neutralWeight > 0 {
+            // The derivative of stabilization at 1% grey is 1/sqrt(a * grey + b).
+            // The three stabilized channels therefore see different amounts of
+            // the same brightness change. Keep its projection out of chroma.
+            let flat = SIMD3<Float>(repeating: 1 / sqrt(3))
+            let variance = simd_max(session.noise.a * 0.01 + session.noise.b, SIMD3<Float>(repeating: 1e-12))
+            let grey = simd_normalize(1 / variance.squareRoot())
+            let axis = simd_normalize(flat + settings.neutralWeight * (grey - flat))
+            params.bisector = SIMD4(simd_normalize(axis + flat), 1)
+        }
         var current = textures[0]
         var next = textures[1]
         let rows = textures[2]

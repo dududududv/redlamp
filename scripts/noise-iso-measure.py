@@ -84,5 +84,47 @@ def measure(folder):
             raise ValueError(f"ISO {iso}: check shadow colour and texture")
 
 
+def quality(folder):
+    """B105. Compare full-precision P3 crops from the --quality run."""
+    areas = {iso: (flat, number, texture) for iso, (flat, _, number, texture) in PATCHES.items()}
+    areas[12800] = (32, 24, 320, 128), (551, 321, 189, 168), (305, 370, 210, 181)
+    print("iso process Ynoise Cnoise edge% texture%")
+    for iso in (100, 8000, 12800, 5000):
+        flat, number, texture = areas[iso]
+
+        def load(process, strength):
+            path = folder / f"{iso}-{process}-{strength}.rgba16"
+            if path.stat().st_size != 800 * 1280 * 8:
+                raise ValueError(f"Invalid size: {path}")
+            return read(path)
+
+        off = load(28, 0)
+        if not np.array_equal(off, load(29, 0)):
+            raise ValueError(f"ISO {iso}: disabled denoising changed")
+        before, after = load(28, 25), load(29, 25)
+        if iso == 100 and not np.array_equal(before, after):
+            raise ValueError("Low-ISO control changed")
+        scores = []
+        for version, current in ((28, before), (29, after)):
+            rgb = patch(current, flat)
+            y, x = np.indices(rgb.shape[:2])
+            plane = np.stack((x.ravel(), y.ravel(), np.ones(x.size)), axis=1)
+            values = channels(rgb).reshape(-1, 3)
+            residual = values - plane @ np.linalg.lstsq(plane, values, rcond=None)[0]
+            sd = residual.std(axis=0)
+            edges = [contrast(patch(off, box), patch(current, box)) for box in (number, texture)]
+            score = np.array([sd[0], np.linalg.norm(sd[1:]), *edges])
+            print(iso, version, *(f"{v:.3f}" for v in score))
+            scores.append(score)
+        ratio = scores[1] / scores[0]
+        if not np.all(np.isfinite(ratio)) or max(ratio[:2]) > 1.05 or min(ratio[2:]) < 0.95:
+            raise ValueError(f"ISO {iso}: noise or edges regressed")
+        if iso in (8000, 12800) and ratio[1] > 0.95 and min(ratio[2:]) < 1.05:
+            raise ValueError(f"ISO {iso}: no 5% improvement")
+
+
 if __name__ == "__main__":
-    measure(Path(sys.argv[1]))
+    if len(sys.argv) == 3 and sys.argv[1] == "--quality":
+        quality(Path(sys.argv[2]))
+    else:
+        measure(Path(sys.argv[1]))

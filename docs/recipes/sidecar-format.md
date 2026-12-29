@@ -499,8 +499,9 @@ Each step after the first stores its edit as a patch to the JSON of the step bef
 | 26 | Adobe RAW profile version 4 lifts a wider range of midtones for positive Highlights in high-contrast scenes. |
 | 27 | Smaller exports average the linear light covered by each output pixel. Older recipes retain Lanczos resampling. |
 | 28 | High-contrast Adobe RAW profile v4 edits feather the global Shadows control further into the midtones. |
+| 29 | High-ISO RAW colour noise reduction accounts for the different noise levels of the three channels when separating brightness from colour. |
 
-New edits get the current version, 28. An edit keeps its version until the user updates it (the Process control in the Calibration panel), so every edit keeps rendering as it did when it was made.
+New edits get the current version, 29. An edit keeps its version until the user updates it (the Process control in the Calibration panel), so every edit keeps rendering as it did when it was made.
 
 ## Versions and compatibility
 
