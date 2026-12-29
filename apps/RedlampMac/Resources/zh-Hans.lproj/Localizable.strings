@@ -174,7 +174,7 @@
 "%@ isn't available for this photo" = "此照片无法使用%@";
 "%@ isn't in the library there any more" = "图库原位置已无 %@";
 "%@ isn't in the library's folders" = "%@ 不在图库文件夹中";
-"%@ isn't on this Mac  ·  %@ stands in" = "此 Mac 上没有%@ · 暂用%@代替";
+"%@ is unavailable for this photo  ·  %@ stands in" = "此照片无法使用“%@” · 暂用“%@”";
 "%@ isn't part of a date: use yyyy, MM, dd, HH, mm, ss or SSS, and put text in 'quotes'" = "%@ 不是有效的日期格式。请使用 yyyy、MM、dd、HH、mm、ss 或 SSS，文字需用单引号括起";
 "%@ isn't there any more" = "%@ 已不存在";
 "%@ isn't there: connect it to roll the import back" = "找不到 %@，请连接后再撤销导入";

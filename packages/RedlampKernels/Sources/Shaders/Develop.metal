@@ -1345,7 +1345,16 @@ kernel void rl_develop(
         return;
     }
     float3 tableInput = input;
-    if (p.calibration.z > 0.0f) {
+    if (p.calibration.w < 0.0f) {
+        // Camera ST supplies its own exposure offset and curve. Open the middle of
+        // its input without lifting black or pushing bright channels into its plateau.
+        // The table blend below applies the chosen strength exactly once.
+        float peak = max3(input.r, input.g, input.b);
+        float mid = smoothstep(0.012f, 0.095f, peak) * (1.0f - smoothstep(0.30f, 0.60f, peak));
+        float excess = max(peak - 0.55f, 0.0f);
+        float mapped = min(peak, 0.55f) + excess / (1.0f + 0.32f * excess);
+        tableInput *= exp2(-p.calibration.w * mid) - (peak - mapped) / max(peak, 1e-6f);
+    } else if (p.calibration.z > 0.0f) {
         // Scale RGB together before the look. The lift tapers off at both ends.
         // Camera Standard already lifts midtones and reaches white earlier than
         // the filmic curve. Roll its input off separately so Amount blends both.

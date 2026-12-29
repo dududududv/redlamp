@@ -139,6 +139,19 @@ struct CameraProfileMenuTests {
         #expect(editor.cameraProfileStandIn == .portrait)
     }
 
+    @Test func `Camera ST shows the fallback without rewriting the saved reference`() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let engine = StubEngine()
+        engine.cameraProfiles = Self.looks
+        let editor = try await open(engine)
+        let saved = BaseLookReference(id: BaseLookReference.adobeIDPrefix + "0123456789abcdef", name: "Camera ST")
+            .withAmount(68)
+        editor.setBaseLook(saved)
+        #expect(editor.isBaseLookMissing)
+        #expect(editor.cameraProfileStandIn == .color)
+        #expect(editor.baseLook == saved)
+    }
+
     @Test func `chosen files are remembered where they are, and those that can't be used are named`() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let engine = StubEngine()

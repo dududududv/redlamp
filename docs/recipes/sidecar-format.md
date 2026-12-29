@@ -504,8 +504,9 @@ Each step after the first stores its edit as a patch to the JSON of the step bef
 | 31 | High-ISO RAW sharpening backs off where the noise-filtered edge direction conflicts with visible detail. |
 | 32 | AI Denoise pauses global luminance and colour denoising while the model is active. The saved strengths are retained. |
 | 33 | Refine residual colour on peripheral, neutral RAW edges where a lens profile places red and blue on opposite sides of green. |
+| 34 | Lift middle tones and roll off the highlights of a standalone Sony Camera ST profile. |
 
-New edits get the current version, 33. An edit keeps its version until the user updates it (the Process control in the Calibration panel), so every edit keeps rendering as it did when it was made.
+New edits get the current version, 34. An edit keeps its version until the user updates it (the Process control in the Calibration panel), so every edit keeps rendering as it did when it was made.
 
 ## Versions and compatibility
 

@@ -316,6 +316,46 @@ struct AdobeProfileLookTests {
         #expect(photo.baseExposure(for: edit, baseLook: look) == normal)
     }
 
+    @Test func `Camera ST compensates only large negative DCP offsets and keeps the shadow scale`() throws {
+        let ramp = (0 ... 32).map { SIMD3<Float>(repeating: Float($0) / 32) }
+        let photo = try session(ramp, identity: RawFileIdentity(model: "ILCE-6700", format: "ARW"))
+        for offset in [-0.15, -0.35, -0.80] {
+            let data = Synthetic.dcp(
+                name: "Camera ST", camera: "Sony ILCE-6700", colorMatrices: [Self.colorMatrix], illuminants: [21],
+                forwardMatrices: [Self.forward], toneCurve: [SIMD2(0, 0), SIMD2(0.5, 0.62), SIMD2(1, 1)],
+                baselineExposureOffset: offset,
+            )
+            let dcp = try #require(DCPProfile(data: data))
+            let (engine, root) = try engine(with: ["CameraProfiles/Camera ST.dcp": data])
+            defer { try? FileManager.default.removeItem(at: root) }
+            let ref = BaseLookReference(
+                id: BaseLookReference.adobeIDPrefix + dcp.identity,
+                version: ProfileLookBake.version,
+                name: "Camera ST",
+            )
+            let profile = try #require(engine.resolveBaseLook(ref, session: photo).calibration)
+            let expected: Float = offset == -0.15 ? 0 : (offset == -0.35 ? 0.09 : 0.10)
+            #expect(abs(profile.standardLift - expected) < 0.0001)
+            let old = try render(photo, look: ref, engine: engine, process: 33)
+            let next = try render(photo, look: ref, engine: engine, process: 34)
+            #expect(old[0] == next[0])
+            #expect(zip(next, next.dropFirst()).allSatisfy { $0.y <= $1.y })
+            if expected == 0 {
+                #expect(old == next)
+            } else {
+                #expect(next[5].y > old[5].y)
+            }
+            let off = ref.withAmount(0)
+            #expect(try render(photo, look: off, engine: engine, process: 33) == render(
+                photo,
+                look: off,
+                engine: engine,
+                process: 34,
+            ))
+            #expect(try render(photo, look: ref, engine: engine, process: 33) == old)
+        }
+    }
+
     @Test func `S5 broad highlights preserve midtone and warm highlight separation in process 24`() throws {
         let engine = try RedlampEngine(stillTile: 2048)
         let identity = RawFileIdentity(make: "Panasonic", model: "DC-S5", format: "RW2")

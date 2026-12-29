@@ -260,7 +260,7 @@ import UniformTypeIdentifiers
         }
         if let standIn = model.cameraProfileStandIn {
             return String(
-                localized: "\(String(describing: model.baseLook.name)) isn't on this Mac  ·  \(String(describing: standIn.name)) stands in",
+                localized: "\(String(describing: model.baseLook.name)) is unavailable for this photo  ·  \(String(describing: standIn.name)) stands in",
             )
         }
         return String(

@@ -25,11 +25,16 @@ final class ProfileCalibration: @unchecked Sendable {
     let color: DNGColorCalibration
     let maps: HueSatMaps?
     let hasSonyStandardCurve: Bool
+    /// A large negative profile offset compounds the removal of Redlamp's look lift.
+    /// Restore only the excess in the middle of the table, never more than a tenth of a stop.
+    let standardLift: Float
     let isPanasonicStandard: Bool
 
     init(_ dcp: DCPProfile, device: any MTLDevice) {
         hasSonyStandardCurve = dcp.name == "Camera ST" && dcp.cameraModel.uppercased().hasPrefix("SONY ")
             && dcp.profile.toneCurve != nil
+        let offset = dcp.profile.baselineExposureOffset
+        standardLift = hasSonyStandardCurve ? Float(min(0.10, max(0, -offset - ExposureAnchor.lookStops))) : 0
         isPanasonicStandard = dcp.name == "Camera Standard" && dcp.cameraModel.uppercased().hasPrefix("PANASONIC ")
         color = dcp.color
         maps = HueSatMaps(profile: dcp.profile, device: device)

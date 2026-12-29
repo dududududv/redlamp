@@ -124,7 +124,9 @@ enum DevelopParameters {
         p.setCameraToWorking(Calibration.matrix(recipe).map { $0.floatMatrix * cameraToWorking } ?? cameraToWorking)
         let shoulder: Float = recipe.processVersion >= 22 && session.usesFullSizeSony7M5 ? 0.06 : 0
         p.calibration = SIMD4(Float(recipe[.calibrationShadowsTint] / 100), shoulder, 0, 0)
-        if recipe.processVersion >= 24, session.panasonicHighlightWeight > 0 {
+        if recipe.processVersion >= 34, session.isRaw, baseLook.usesSonyStandardCurve {
+            p.calibration.w = -(profile?.standardLift ?? 0)
+        } else if recipe.processVersion >= 24, session.panasonicHighlightWeight > 0 {
             // A missing DCP or XMP renders with the stand-in's full curve. Keep
             // the saved reference so the profile can be resolved again later.
             let color = BuiltInBaseLook(reference: recipe.baseLook) == .color
