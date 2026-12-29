@@ -1281,7 +1281,7 @@ extension RedlampEngine {
     }
 
     /// An export below full size: developed at full resolution in linear light, downscaled
-    /// (Lanczos), then encoded, sharpened for the screen when the request asks.
+    /// before encoding and optional sharpening.
     private func developDownscaled(
         _ request: StillRequest,
         session: ImageSession,
@@ -1309,15 +1309,42 @@ extension RedlampEngine {
         try yieldBetweenTiles()
         let scaled = try linearTexture(size)
         guard let commands = queue.makeCommandBuffer() else { throw EngineError.gpuUnavailable }
-        MPSImageLanczosScale(device: device).encode(
-            commandBuffer: commands, sourceTexture: fullTexture, destinationTexture: scaled,
-        )
+        if request.recipe.processVersion >= 27 {
+            // Bound the work per thread for tiny thumbnails. Normal exports
+            // take one pass with no extra intermediate texture.
+            var input = fullTexture
+            while input.width > size.width * 32 || input.height > size.height * 32 {
+                let intermediate = try linearTexture(PixelSize(
+                    width: max(size.width, (input.width + 15) / 16),
+                    height: max(size.height, (input.height + 15) / 16),
+                ))
+                try areaDownscale(input, into: intermediate, commands: commands)
+                input = intermediate
+            }
+            try areaDownscale(input, into: scaled, commands: commands)
+        } else {
+            MPSImageLanczosScale(device: device).encode(
+                commandBuffer: commands, sourceTexture: fullTexture, destinationTexture: scaled,
+            )
+        }
         try OutputSharpen.encode(
             scaled, into: texture, sharpening: request.outputSharpening, medium: request.sharpeningMedium,
             colorSpace: request.colorSpace, workingGamut: request.workingGamutForICC, hdrPQ: request.hdrPQ,
             kernels: kernels, commands: commands,
         )
         try finish(commands)
+    }
+
+    private func areaDownscale(
+        _ input: any MTLTexture, into output: any MTLTexture, commands: any MTLCommandBuffer,
+    ) throws {
+        guard let encoder = commands.makeComputeCommandEncoder() else { throw EngineError.gpuUnavailable }
+        encoder.label = "Area downscale"
+        encoder.setComputePipelineState(kernels.areaDownscale)
+        encoder.setTexture(input, index: 0)
+        encoder.setTexture(output, index: 1)
+        encoder.dispatchGrid(width: output.width, height: output.height, pipeline: kernels.areaDownscale)
+        encoder.endEncoding()
     }
 
     /// Develops a still in tiles, so spatial stages only ever need a tile's worth of memory.

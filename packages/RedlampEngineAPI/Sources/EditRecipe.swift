@@ -134,8 +134,9 @@ public struct EditRecipe: Sendable, Hashable {
     /// 24: Panasonic S5 and S5M2X RW2s with broad highlights use a gentler tone curve.
     /// 25: adapt RAW chroma denoising and preview sampling to high sensitivity.
     /// 26: widen positive Adobe RAW Highlights in high-contrast scenes.
+    /// 27: downsample exports by pixel coverage in linear light.
     /// A new version records its references for the process-stability gate (`ProcessStabilityTests`).
-    public static let currentProcessVersion = 26
+    public static let currentProcessVersion = 27
     public static let linearPointCurve = [CurvePoint(x: 0, y: 0), CurvePoint(x: 1, y: 1)]
 
     /// Sidecars written before process versions existed are version 1.

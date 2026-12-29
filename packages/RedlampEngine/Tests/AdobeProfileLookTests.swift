@@ -947,6 +947,35 @@ struct AdobeProfileLookTests {
         }
     }
 
+    @Test func `negative Highlights keep the order and texture of a neutral ramp`() async throws {
+        let standard = Synthetic.dcp(
+            name: "Adobe Standard", camera: "Canon EOS R5", colorMatrices: [Self.colorMatrix], illuminants: [21],
+            forwardMatrices: [Self.forward], toneCurve: [SIMD2(0, 0), SIMD2(0.5, 0.62), SIMD2(1, 1)],
+        )
+        let (engine, root) = try engine(with: ["CameraProfiles/R5.dcp": standard])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let profiles = await engine.cameraProfileLooks(make: "Canon", model: "EOS R5")
+        let look = try #require(profiles.first).reference
+        let ramp = try session((1 ... 32).map { SIMD3<Float>(repeating: Float($0) / 40) })
+        var previous = try render(ramp, look: look, engine: engine)
+        for value in [-35.0, -100] {
+            let current = try render(ramp, look: look, engine: engine, highlights: value)
+            for (before, after) in zip(previous, current) {
+                for channel in 0 ..< 3 {
+                    #expect(after[channel] <= before[channel] + 0.001)
+                }
+            }
+            for (left, right) in zip(current, current.dropFirst()) {
+                #expect(right.y >= left.y)
+                if left.y > 0.05, right.y < 0.95 {
+                    #expect(right.y > left.y)
+                }
+            }
+            #expect(current[20].y < previous[20].y)
+            previous = current
+        }
+    }
+
     @Test func `a camera's looks are listed in Lightroom's groups, each over its base`() throws {
         let standard = Synthetic.dcp(
             name: "Adobe Standard",

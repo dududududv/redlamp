@@ -1,5 +1,6 @@
 // B098–101. Run on copies in a private working directory. The optional detail pass
 // measures the same three regions of the B091 exhibition shot at native resolution.
+// --coverage compares smaller exports against the native pixels under each footprint.
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -62,6 +63,49 @@ struct Sample {
         return "\(width)x\(height) \(total / Double(width * height)) \(one) \(all) \(black) \(reversed)"
     }
 
+    /// A clipped channel is spurious only if no corresponding native channel
+    /// reached white. An area average can round to white on a saturated patch.
+    func checkCoverage(_ native: CGImage) throws -> (outside: Int, newClips: Int) {
+        guard native.width >= width, native.height >= height, native.bitsPerPixel == 64,
+              native.bitsPerComponent == 16, native.byteOrderInfo == .order16Little,
+              native.alphaInfo == .noneSkipLast, native.colorSpace?.name == CGColorSpace.sRGB,
+              let bytes = native.dataProvider?.data, let pointer = CFDataGetBytePtr(bytes),
+              CFDataGetLength(bytes) >= native.height * native.bytesPerRow else { throw SweepError.pixels }
+        return withExtendedLifetime(bytes) {
+            let pixels = UnsafeRawPointer(pointer).assumingMemoryBound(to: UInt16.self)
+            let stride = native.bytesPerRow / 2
+            var outside = 0
+            var newClips = 0
+            for y in 0 ..< height {
+                let top = y * native.height / height
+                let bottom = ((y + 1) * native.height + height - 1) / height
+                for x in 0 ..< width {
+                    let left = x * native.width / width
+                    let right = ((x + 1) * native.width + width - 1) / width
+                    for c in 0 ..< 3 {
+                        var low = UInt16.max
+                        var high = UInt16.min
+                        for row in top ..< bottom {
+                            for column in left ..< right {
+                                let sample = pixels[row * stride + 4 * column + c]
+                                low = min(low, sample)
+                                high = max(high, sample)
+                            }
+                        }
+                        let actual = data[(y * width + x) * 4 + c]
+                        if actual == .max, high < .max {
+                            newClips += 1
+                        }
+                        if Int(actual) < Int(low) - 257 || Int(actual) > Int(high) + 257 {
+                            outside += 1
+                        }
+                    }
+                }
+            }
+            return (outside, newClips)
+        }
+    }
+
     func texture() -> Double {
         var edges = 0.0
         for row in 0 ..< height {
@@ -79,12 +123,13 @@ struct Sample {
 }
 
 let detail = CommandLine.arguments.last == "--detail"
-let args = CommandLine.arguments.dropLast(detail ? 1 : 0)
+let coverage = CommandLine.arguments.last == "--coverage"
+let args = CommandLine.arguments.dropLast(detail || coverage ? 1 : 0)
 guard args.count >= 3, ["highlights", "shadows"].contains(args[1]) else { throw SweepError.input }
 let field: ParameterID = args[1] == "highlights" ? .highlights : .shadows
 let engine = try RedlampEngine(decoder: InProcessDecoder(), cameraProfiles: .user, worker: true)
 print("index profileOrRegion process slider size meanY anyWhite white black reverseOver1" +
-    (detail ? " edgeDelta" : ""))
+    (detail ? " edgeDelta" : coverage ? " edgeDelta outside newClips" : ""))
 for (index, path) in args.dropFirst(2).enumerated() {
     let info = try await engine.open(URL(filePath: path))
     guard info.isRaw else { throw SweepError.input }
@@ -102,7 +147,7 @@ for (index, path) in args.dropFirst(2).enumerated() {
         info.asShotWhiteBalance as Any,
     )
     let profiles = await engine.cameraProfileLooks()
-    for name in detail ? ["Adobe Standard"] : ["Adobe Standard", "Adobe Color"] {
+    for name in detail || coverage ? ["Adobe Standard"] : ["Adobe Standard", "Adobe Color"] {
         guard let profile = profiles.first(where: { $0.reference.name == name }) else { throw SweepError.profile }
         var edit = EditRecipe()
         edit[.exposure] = 0.25
@@ -114,12 +159,12 @@ for (index, path) in args.dropFirst(2).enumerated() {
         edit[.noiseColor] = 0
         edit[.noiseLuminance] = 0
         var looks = [profile.reference]
-        if !detail, let prior = profile.priorToneReference {
+        if !detail, !coverage, let prior = profile.priorToneReference {
             looks.append(prior)
         }
         for look in looks {
             edit.baseLook = look.withAmount(100)
-            for process in Set([25, EditRecipe.currentProcessVersion]).sorted() {
+            for process in Set([coverage ? 26 : 25, EditRecipe.currentProcessVersion]).sorted() {
                 edit.processVersion = process
                 var previous: Sample?
                 var regions: [String: Sample] = [:]
@@ -152,12 +197,20 @@ for (index, path) in args.dropFirst(2).enumerated() {
                         continue
                     }
                     let sample = try Sample(image)
-                    try print(
+                    var metrics = try sample.describe(previous: previous)
+                    if coverage {
+                        let native = try await engine.renderStill(StillRequest(
+                            recipe: edit, colorSpace: .sRGB, bitsPerComponent: 16, purpose: .export,
+                        ))
+                        let counts = try sample.checkCoverage(native)
+                        metrics += " \(sample.texture()) \(counts.outside) \(counts.newClips)"
+                    }
+                    print(
                         index,
                         name.replacingOccurrences(of: " ", with: "") + "-v\(look.version)",
                         process,
                         value,
-                        sample.describe(previous: previous),
+                        metrics,
                     )
                     previous = sample
                 }

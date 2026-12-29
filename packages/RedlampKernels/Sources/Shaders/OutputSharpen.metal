@@ -9,6 +9,34 @@ using namespace metal;
 //
 // Fitted to Lightroom's Screen sharpening, measured from its exports of a test chart (2026-11-18).
 
+// Process 27. Each output pixel integrates its source footprint. Work in
+// integer subpixels (one input pixel spans dst units) to keep adjacent
+// footprints contiguous even at non-integral ratios and the last column.
+kernel void rl_area_downscale(
+    texture2d<float, access::read> input [[texture(0)]],
+    texture2d<float, access::write> output [[texture(1)]],
+    uint2 gid [[thread_position_in_grid]])
+{
+    uint2 dst = uint2(output.get_width(), output.get_height());
+    if (any(gid >= dst)) return;
+    uint2 src = uint2(input.get_width(), input.get_height());
+    uint2 lo = gid * src;
+    uint2 hi = lo + src;
+    uint2 first = lo / dst;
+    uint2 end = (hi + dst - 1u) / dst;
+    float4 sum = 0.0f;
+    for (uint y = first.y; y < end.y; ++y) {
+        uint height = min(hi.y, (y + 1u) * dst.y) - max(lo.y, y * dst.y);
+        float4 row = 0.0f;
+        for (uint x = first.x; x < end.x; ++x) {
+            uint width = min(hi.x, (x + 1u) * dst.x) - max(lo.x, x * dst.x);
+            row += float(width) * input.read(uint2(x, y));
+        }
+        sum += float(height) * row;
+    }
+    output.write(sum / (float(src.x) * float(src.y)), gid);
+}
+
 struct OutputSharpenParams {
     int4 size;    // width, height
     float4 shape; // amount, centre weight, side weight, corner weight
