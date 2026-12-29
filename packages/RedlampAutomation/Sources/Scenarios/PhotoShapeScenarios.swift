@@ -545,6 +545,13 @@
             }
             try app.settle()
             try app.waitForCanvas()
+            if try app.main({ $0.canvas.supportsHDR && $0.info?.isRaw == true }) {
+                let zoom = try app.main { $0.canvas.zoomPercent }
+                try app.click(.identifier("canvas.hdr"))
+                try app.wait("HDR preview") { $0.canvas.previewHDR }
+                try app.click(.identifier("canvas.hdr"))
+                try app.wait("restore SDR") { !$0.canvas.previewHDR && $0.canvas.zoomPercent == zoom }
+            }
             if index == 0 || index == 60 {
                 try shot(app, "develop\(index)")
             }

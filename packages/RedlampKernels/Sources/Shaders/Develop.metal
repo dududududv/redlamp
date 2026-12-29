@@ -734,7 +734,7 @@ kernel void rl_border(
     encoded = srgbEncode3(gamutMap(rec2020, p));
     int encoding = int(p.geometry.z);
     float3 result = encoding == 4 ? rec2020ToOKLab(rec2020)
-        : encoding == 0 || encoding == 3 || encoding == 6 || encoding == 8 ? srgbDecode3(encoded) : encoded;
+        : encoding == 0 || encoding == 3 || encoding == 6 || encoding == 8 || encoding == 9 ? srgbDecode3(encoded) : encoded;
     out.write(float4(result, 1.0f), gid);
 }
 
@@ -1514,8 +1514,17 @@ kernel void rl_develop(
     // Where rotation or Transform leaves no photo, the frame is white, as Lightroom's is.
     if (outsideImage) encoded = float3(1.0f);
     float3 result = encoding == 4 ? rec2020ToOKLab(srgbDecode3(encoded))
-        : encoding == 0 || encoding == 3 || encoding == 6 || encoding == 8 ? srgbDecode3(encoded) : encoded;
-    out.write(float4(result, encoding == 6 ? luma : 1.0f), gid + uint2(p.outputOrigin.xy));
+        : encoding == 0 || encoding == 3 || encoding == 6 || encoding == 8 || encoding == 9 ? srgbDecode3(encoded) : encoded;
+    // Preserve scene separation above white even where the SDR shoulder has flattened.
+    // A unit gain below white keeps midtones identical. The shoulder approaches two stops
+    // without a hard clip. Gate it with developed luminance so darkened areas stay dark.
+    float auxiliary = encoding == 6 ? luma : 1.0f;
+    if (encoding == 9 && !outsideImage) {
+        float excess = max(dot(scene / whitePoint, kRec2020Luma) - 1.0f, 0.0f);
+        float gate = smoothstep(0.45f, 0.92f, dot(result, float3(0.229f, 0.692f, 0.079f)));
+        auxiliary = 1.0f + 3.0f * gate * saturate(excess / (3.0f + excess));
+    }
+    out.write(float4(result, auxiliary), gid + uint2(p.outputOrigin.xy));
 }
 
 // MARK: - Histogram

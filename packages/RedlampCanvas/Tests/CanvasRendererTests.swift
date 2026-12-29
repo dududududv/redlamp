@@ -46,6 +46,71 @@ struct CanvasRendererTests {
         renderer = try #require(CanvasRenderer(device: device, link: link))
     }
 
+    @MainActor @Test func `leaving an HDR display clears preview without changing zoom`() {
+        defer { renderer.shutdown() }
+        let controller = CanvasController()
+        controller.zoom = .twoToOne
+        var changes = 0
+        controller.onDisplayChange = { changes += 1 }
+        controller.supportsHDR = true
+        controller.previewHDR = true
+        controller.supportsHDR = true
+        #expect(controller.previewHDR)
+        controller.supportsHDR = false
+        #expect(!controller.previewHDR)
+        #expect(controller.zoom == .twoToOne)
+        #expect(changes == 2)
+    }
+
+    @Test func `EDR separates highlights within the available range and returns to exact SDR`() throws {
+        defer { renderer.shutdown() }
+        let device = try #require(MTLCreateSystemDefaultDevice())
+        typealias Pixel = SIMD4<Float16>
+        let pixels: [Pixel] = [Pixel(0.25, 0.25, 0.25, 1)] +
+            [1, 1.5, 2, 3, 4].map { Pixel(1, 1, 1, $0) }
+        let desc = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .rgba16Float,
+            width: pixels.count,
+            height: 1,
+            mipmapped: false,
+        )
+        desc.storageMode = .shared
+        desc.usage = [.shaderRead, .renderTarget]
+        let source = try #require(device.makeTexture(descriptor: desc))
+        let target = try #require(device.makeTexture(descriptor: desc))
+        let region = MTLRegionMake2D(0, 0, pixels.count, 1)
+        let stride = MemoryLayout<Pixel>.stride * pixels.count
+        pixels.withUnsafeBytes { source.replace(
+            region: region,
+            mipmapLevel: 0,
+            withBytes: $0.baseAddress!,
+            bytesPerRow: stride,
+        ) }
+        let layer = CanvasRenderer.Layer(texture: source, rect: SIMD4(-1, 1, 1, -1), nearest: true, clip: .zero)
+        for limit: Float in [1, 1.5, 4, 8, .nan, 1] {
+            var frame = scene(0)
+            frame.layers = [layer]
+            frame.headroom = limit
+            renderer.render(frame, into: target)
+            var result = Array(repeating: Pixel.zero, count: pixels.count)
+            result.withUnsafeMutableBytes { target.getBytes(
+                $0.baseAddress!,
+                bytesPerRow: stride,
+                from: region,
+                mipmapLevel: 0,
+            ) }
+            let cap = limit.isFinite ? min(limit, 4) : 1
+            for (input, output) in zip(pixels, result) {
+                let expected = Float(input.x) * (1 + (cap - 1) * (Float(input.w) - 1) / 3)
+                #expect(abs(Float(output.x) - expected) < 0.001)
+                #expect(output.x == output.y && output.y == output.z && output.w == 1)
+            }
+            if cap == 1 {
+                #expect(result.map(\.x) == pixels.map(\.x))
+            }
+        }
+    }
+
     private func scene(_ red: Double) -> CanvasRenderer.Scene {
         CanvasRenderer.Scene(layers: [], clearColor: MTLClearColor(red: red, green: 0, blue: 0, alpha: 1))
     }

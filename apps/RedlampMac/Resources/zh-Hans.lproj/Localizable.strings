@@ -3896,3 +3896,4 @@
 "Existing edit · excluded by default" = "已有编辑，默认不勾选";
 "Scores compare this selection only. Existing edits and increased clipping start unchecked. Ratings and originals stay unchanged." = "清晰度只在本组选片中比较。参考图以外已有编辑的照片，以及高光溢出增加的照片，默认不勾选。不会更改星级或原片。";
 "Sharpness unavailable" = "暂无清晰度评分";
+"Preview RAW highlights in HDR. Clipping warnings use SDR." = "以 HDR 预览 RAW 高光。开启剪切警告时使用 SDR。";

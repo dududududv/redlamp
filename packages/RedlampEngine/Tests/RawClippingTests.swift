@@ -37,6 +37,60 @@ struct RawClippingTests {
         #expect(at(plain, 64, 128).min() > 0.5, "the overlay is off by default: \(at(plain, 64, 128))")
     }
 
+    @Test func `highlight gain preserves SDR and remains separate in cached comparisons`() throws {
+        let levels: [Float] = [0.02, 0.10, 0.25, 0.48, 0.70, 0.94]
+        let session = try detail.makeSession(.bayer, width: 384, height: 128, noiseScale: 0) { x, _ in
+            levels[x / 64]
+        }
+        let engine = try RedlampEngine()
+        var recipe = EditRecipe()
+        recipe[.exposure] = 3
+        var request = RenderRequest(recipe: recipe, targetSize: PixelSize(width: 384, height: 128))
+        request.region = .full
+        request.comparison = recipe
+        func gains(_ surface: IOSurfaceRef, _ size: PixelSize) -> [Float] {
+            IOSurfaceLock(surface, .readOnly, nil)
+            defer { IOSurfaceUnlock(surface, .readOnly, nil) }
+            let offset = size.height / 2 * IOSurfaceGetBytesPerRow(surface)
+            let row = (IOSurfaceGetBaseAddress(surface) + offset).assumingMemoryBound(to: Float16.self)
+            return levels.indices.map { idx in
+                let x = (2 * idx + 1) * size.width / 12
+                return Float(row[x * 4 + 3])
+            }
+        }
+        func check(_ frame: RenderedFrame, hdr: Bool) throws {
+            let targets = try [
+                (frame.surface, frame.size),
+                (#require(frame.overview), frame.overviewSize),
+                (#require(frame.comparison), frame.size),
+                (#require(frame.comparisonOverview), frame.overviewSize),
+            ]
+            for (surface, size) in targets {
+                let values = gains(surface, size)
+                #expect(values.allSatisfy { (1 ... 4).contains($0) }, "\(values)")
+                #expect(values[0] == 1)
+                if hdr {
+                    #expect(values[3] > 1 && values[4] > values[3] && values[5] > values[4], "\(values)")
+                } else {
+                    #expect(values.allSatisfy { $0 == 1 })
+                }
+            }
+        }
+        let base = try engine.renderFrame(request, session: session)
+        try check(base, hdr: false)
+        let rgb = pixels(base)
+        request.includeHighlightGain = true
+        let hdr = try engine.renderFrame(request, session: session)
+        try check(hdr, hdr: true)
+        #expect(pixels(hdr) == rgb)
+        #expect(base.histogram == hdr.histogram)
+        request.showClipping = true
+        try check(engine.renderFrame(request, session: session), hdr: false)
+        request.showClipping = false
+        request.includeHighlightGain = false
+        try check(engine.renderFrame(request, session: session), hdr: false)
+    }
+
     private func pixels(_ frame: RenderedFrame) -> [SIMD3<Float>] {
         let surface = frame.surface
         IOSurfaceLock(surface, .readOnly, nil)

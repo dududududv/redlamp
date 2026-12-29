@@ -122,6 +122,27 @@ public final class CanvasController {
     /// Bumped on every change so views can observe one value.
     public private(set) var revision = 0
 
+    /// Display-only state. Neither a Develop edit nor a change to the zoom render target.
+    public internal(set) var supportsHDR = false {
+        didSet {
+            guard supportsHDR != oldValue else { return }
+            if !supportsHDR {
+                previewHDR = false
+            }
+            onDisplayChange?()
+        }
+    }
+
+    public var previewHDR = false {
+        didSet {
+            if oldValue != previewHDR {
+                revision &+= 1
+            }
+        }
+    }
+
+    @ObservationIgnored public var onDisplayChange: (() -> Void)?
+
     /// What the engine should render for the current view.
     public struct RenderTarget: Hashable, Sendable {
         public var size: PixelSize

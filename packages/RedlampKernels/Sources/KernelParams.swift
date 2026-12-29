@@ -702,4 +702,6 @@ public enum OutputEncoding: Float {
     case workingRGB = 7
     /// The same primaries, still linear for resampling.
     case linearWorkingRGB = 8
+    /// Linear Display P3 with a scene-derived highlight multiplier in the fourth channel.
+    case linearWithGain = 9
 }

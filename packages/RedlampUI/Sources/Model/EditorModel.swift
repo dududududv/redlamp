@@ -948,6 +948,7 @@ public final class EditorModel {
         self.thumbnailLoader.renders = editRenders
         previews.renders = editRenders
         canvas.onRenderSizeChange = { [weak self] _ in self?.requestRender() }
+        canvas.onDisplayChange = { [weak self] in self?.requestRender() }
         settingsSync.makeEngine = { [weak self] in self?.makeWorkerEngine?() }
         settingsSync.sidecars = self.library.sidecars
         settingsSync.photoAnchor = { [weak self] url, process in await self?.anchor(forPhotoAt: url, process: process) }
@@ -1891,6 +1892,7 @@ public final class EditorModel {
         request.maskOverlayStyle = showLuminanceMap && overlay != nil ? .luminanceMap : maskOverlayStyle
         request.maskOverlayOpacity = maskOverlayOpacity
         request.showRawClipping = showRawClipping
+        request.includeHighlightGain = canvas.supportsHDR && info.isRaw
         request.visualizeSpots = activeTool == .heal && visualizeSpots ? spotSettings.visualize : nil
         request.visualizePointColor = visualizePointColorRange ? selectedPointColorSwatch?.id : nil
         request.comparison = isComparing ? beforeRecipe : nil

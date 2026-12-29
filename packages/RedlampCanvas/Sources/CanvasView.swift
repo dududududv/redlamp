@@ -67,6 +67,7 @@ public struct CanvasView: NSViewRepresentable {
     let controller: CanvasController
     let clickAction: ClickAction
     let interactive: Bool
+    let previewHDR: Bool
     /// Linear grey level around the photo (Lightroom's Lights Out dims it to black).
     let surround: Double
     /// A white frame around the photo, as a fraction of its shorter side (0 for none).
@@ -88,6 +89,7 @@ public struct CanvasView: NSViewRepresentable {
         controller: CanvasController,
         clickAction: ClickAction = .zoom,
         interactive: Bool = true,
+        previewHDR: Bool = false,
         surround: Double = CanvasMetalView.defaultSurround,
         whiteFrame: Double = 0,
         forwardsCoveredEvents: Bool = false,
@@ -109,6 +111,7 @@ public struct CanvasView: NSViewRepresentable {
         self.controller = controller
         self.clickAction = clickAction
         self.interactive = interactive
+        self.previewHDR = previewHDR
         self.onSample = onSample
         self.onCommandScroll = onCommandScroll
     }
@@ -122,6 +125,7 @@ public struct CanvasView: NSViewRepresentable {
     /// Runs only when the view's inputs change (tool, surround); the canvas redraws itself for
     /// new frames, which arrive through the feed, and for pans and zooms.
     public func updateNSView(_ view: CanvasMetalView, context _: Context) {
+        view.previewHDR = previewHDR
         view.clickAction = clickAction
         view.interactive = interactive
         view.surround = surround

@@ -21,12 +21,16 @@ fragment float4 rl_canvas_fragment(
     CanvasVertexOut in [[stage_in]],
     texture2d<float> image [[texture(0)]],
     constant uint &nearest [[buffer(0)]],
-    constant float4 &clip [[buffer(1)]])
+    constant float4 &clip [[buffer(1)]],
+    constant float &headroom [[buffer(2)]])
 {
     if (dot(clip.xyz, float3(in.position.xy, 1.0)) > 0.0) {
         discard_fragment();
     }
     constexpr sampler linearSampler(filter::linear, address::clamp_to_edge);
     constexpr sampler nearestSampler(filter::nearest, address::clamp_to_edge);
-    return nearest ? image.sample(nearestSampler, in.uv) : image.sample(linearSampler, in.uv);
+    float4 pixel = nearest ? image.sample(nearestSampler, in.uv) : image.sample(linearSampler, in.uv);
+    // A short-headroom screen should still separate successive highlights.
+    float gain = 1.0f + (headroom - 1.0f) * saturate((pixel.a - 1.0f) / 3.0f);
+    return float4(pixel.rgb * gain, 1.0f);
 }

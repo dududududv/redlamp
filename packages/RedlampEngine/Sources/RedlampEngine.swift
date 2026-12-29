@@ -603,13 +603,16 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
 
         guard let commands = queue.makeCommandBuffer() else { throw EngineError.gpuUnavailable }
         commands.label = "Interactive render"
+        let output: OutputEncoding = request.includeHighlightGain && session.isRaw &&
+            !request.showClipping && !request.showRawClipping && request.maskOverlay == nil &&
+            request.visualizeSpots == nil && request.visualizePointColor == nil ? .linearWithGain : .linear
         var overview: (key: OverviewKey, target: SurfacePool.Target)?
         var reused: CachedOverview?
         var overviewSize = PixelSize.zero
         let compared = try encoding(commands) {
             let area = try encodeDevelop(
                 request.recipe, session: viewport ?? session, into: target.texture, size: size, region: region,
-                encoding: .linear, showClipping: request.showClipping, maskOverlay: request.maskOverlay,
+                encoding: output, showClipping: request.showClipping, maskOverlay: request.maskOverlay,
                 maskOverlayColor: request.maskOverlayColor, maskOverlayStyle: request.maskOverlayStyle,
                 maskOverlayOpacity: request.maskOverlayOpacity,
                 commands: commands, visualizeSpots: request.visualizeSpots,
@@ -624,7 +627,7 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
                 overviewSize = developed.fitted(within: PixelSize(width: 1024, height: 1024))
                 let key = OverviewKey(
                     session: ObjectIdentifier(session), recipe: request.recipe, size: overviewSize,
-                    showClipping: request.showClipping, maskOverlay: request.maskOverlay,
+                    showClipping: request.showClipping, output: output, maskOverlay: request.maskOverlay,
                     maskOverlayColor: request.maskOverlayColor, maskOverlayStyle: request.maskOverlayStyle,
                     maskOverlayOpacity: request.maskOverlayOpacity,
                     retouchMaps: retouch.mapsGeneration, looks: baseLooks.generation,
@@ -635,7 +638,7 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
                     let whole = try overviews.next(size: overviewSize)
                     let area = try encodeDevelop(
                         request.recipe, session: session, into: whole.texture, size: overviewSize,
-                        encoding: .linear, showClipping: request.showClipping, maskOverlay: request.maskOverlay,
+                        encoding: output, showClipping: request.showClipping, maskOverlay: request.maskOverlay,
                         maskOverlayColor: request.maskOverlayColor, maskOverlayStyle: request.maskOverlayStyle,
                         maskOverlayOpacity: request.maskOverlayOpacity,
                         commands: commands, retouchMaps: .refreshLater, bordered: true,
@@ -654,7 +657,7 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
                 )
             }
             return try encodeComparison(
-                request, session: session, size: size, overviewSize: overviewSize, commands: commands,
+                request, session: session, size: size, overviewSize: overviewSize, output: output, commands: commands,
             )
         }
         commands.commit()
@@ -1392,6 +1395,7 @@ extension RedlampEngine {
         var recipe: EditRecipe
         var size: PixelSize
         var showClipping: Bool
+        var output: OutputEncoding
         var maskOverlay: UUID?
         var maskOverlayColor: MaskOverlayColor
         var maskOverlayStyle: MaskOverlayStyle
@@ -1418,6 +1422,7 @@ extension RedlampEngine {
         var size: PixelSize
         var region: ImageRect?
         var showClipping: Bool
+        var output: OutputEncoding
         var looks: UInt64
     }
 
@@ -1435,6 +1440,7 @@ extension RedlampEngine {
         session: ImageSession,
         size: PixelSize,
         overviewSize: PixelSize,
+        output: OutputEncoding,
         commands: any MTLCommandBuffer,
     ) throws -> CachedComparison? {
         guard let recipe = request.comparison?.withGeometry(of: request.recipe) else {
@@ -1447,7 +1453,7 @@ extension RedlampEngine {
         }
         let key = ComparisonKey(
             session: ObjectIdentifier(session), recipe: recipe, size: size, region: request.region,
-            showClipping: request.showClipping, looks: baseLooks.generation,
+            showClipping: request.showClipping, output: output, looks: baseLooks.generation,
         )
         if let comparison, comparison.key == key {
             return comparison
@@ -1457,7 +1463,7 @@ extension RedlampEngine {
         // Cached, so its maps are made once for it, rather than refreshed for the frame.
         try encodeDevelop(
             recipe, session: session, into: target.texture, size: size, region: region,
-            encoding: .linear, showClipping: request.showClipping, commands: commands, retouchMaps: .fresh,
+            encoding: output, showClipping: request.showClipping, commands: commands, retouchMaps: .fresh,
             bordered: true,
         )
         var overview: IOSurfaceRef?
@@ -1465,7 +1471,7 @@ extension RedlampEngine {
             let whole = try comparisonOverviews.next(size: overviewSize)
             try encodeDevelop(
                 recipe, session: session, into: whole.texture, size: overviewSize,
-                encoding: .linear, showClipping: request.showClipping, commands: commands, retouchMaps: .fresh,
+                encoding: output, showClipping: request.showClipping, commands: commands, retouchMaps: .fresh,
                 bordered: true,
             )
             overview = whole.surface

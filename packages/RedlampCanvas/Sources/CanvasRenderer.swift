@@ -30,6 +30,7 @@ final class CanvasRenderer: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sen
         /// Drawn in order, later layers on top.
         var layers: [Layer]
         var clearColor: MTLClearColor
+        var headroom: Float = 1
     }
 
     private struct Shared {
@@ -168,6 +169,8 @@ final class CanvasRenderer: NSObject, CAMetalDisplayLinkDelegate, @unchecked Sen
               let encoder = commands.makeRenderCommandEncoder(descriptor: pass)
         else { return nil }
         encoder.setRenderPipelineState(pipeline)
+        var headroom = scene.headroom.isFinite ? min(4, max(1, scene.headroom)) : 1
+        encoder.setFragmentBytes(&headroom, length: MemoryLayout<Float>.stride, index: 2)
         for layer in scene.layers {
             var rect = layer.rect
             var nearest: UInt32 = layer.nearest ? 1 : 0

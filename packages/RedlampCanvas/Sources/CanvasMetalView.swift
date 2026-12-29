@@ -161,6 +161,7 @@ public final class CanvasMetalView: NSView {
     }
 
     deinit {
+        edrUpdates?.cancel()
         renderer?.shutdown()
     }
 
@@ -255,6 +256,7 @@ public final class CanvasMetalView: NSView {
         return CanvasRenderer.Scene(
             layers: layers,
             clearColor: MTLClearColor(red: surround, green: surround, blue: surround, alpha: 1),
+            headroom: displayHeadroom,
         )
     }
 
@@ -285,7 +287,9 @@ public final class CanvasMetalView: NSView {
         )
         descriptor.usage = [.renderTarget, .shaderRead]
         guard let target = device.makeTexture(descriptor: descriptor) else { return nil }
-        renderer.render(scene(scale: scale), into: target)
+        var snapshot = scene(scale: scale)
+        snapshot.headroom = 1
+        renderer.render(snapshot, into: target)
         guard let image = CIImage(mtlTexture: target, options: [.colorSpace: linearP3]) else { return nil }
         // Metal textures are top-down; Core Image is bottom-up.
         let flipped = image.transformed(by: CGAffineTransform(scaleX: 1, y: -1).translatedBy(
@@ -307,12 +311,88 @@ public final class CanvasMetalView: NSView {
         syncGeometry()
     }
 
+    var previewHDR = false {
+        didSet {
+            if oldValue != previewHDR {
+                refreshDisplay()
+            }
+        }
+    }
+
+    private var displayHeadroom: Float = 1
+    private var edrUpdates: Task<Void, Never>?
+
+    /// Potential headroom determines whether to offer HDR. Current headroom varies with
+    /// brightness and can stay at one until the layer actually requests EDR.
+    @objc private func refreshDisplay() {
+        edrUpdates?.cancel()
+        let capable = (window?.screen?.maximumPotentialExtendedDynamicRangeColorComponentValue ?? 1) > 1
+        if interactive, window != nil {
+            Task { @MainActor [weak self] in
+                guard let self, let screen = window?.screen, interactive else { return }
+                let supported = screen.maximumPotentialExtendedDynamicRangeColorComponentValue > 1
+                if controller.supportsHDR != supported {
+                    controller.supportsHDR = supported
+                }
+            }
+        }
+        guard capable, interactive, previewHDR || displayHeadroom > 1 else {
+            metalLayer.wantsExtendedDynamicRangeContent = false
+            if displayHeadroom != 1 {
+                displayHeadroom = 1
+                setNeedsRedraw()
+            }
+            return
+        }
+        metalLayer.wantsExtendedDynamicRangeContent = true
+        edrUpdates = Task { @MainActor [weak self] in
+            while !Task.isCancelled, let delay = self?.advanceHeadroom() {
+                try? await Task.sleep(for: delay)
+            }
+        }
+    }
+
+    private func advanceHeadroom() -> Duration? {
+        let available = Float(window?.screen?.maximumExtendedDynamicRangeColorComponentValue ?? 1)
+        let limit = available.isFinite ? min(4, max(1, available)) : 1
+        let target = previewHDR ? limit : 1
+        let step: Float = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 3 : 0.25
+        let next = min(limit, min(displayHeadroom + step, max(displayHeadroom - step, target)))
+        if displayHeadroom != next {
+            displayHeadroom = next
+            setNeedsRedraw()
+        }
+        if next != target {
+            return .milliseconds(16)
+        }
+        if previewHDR {
+            return .milliseconds(400)
+        }
+        metalLayer.wantsExtendedDynamicRangeContent = false
+        return nil
+    }
+
     override public func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         updateCoveredEventMonitor()
         let center = NotificationCenter.default
         center.removeObserver(self, name: NSWindow.willMoveNotification, object: nil)
+        center.removeObserver(self, name: NSWindow.didChangeScreenNotification, object: nil)
+        center.removeObserver(self, name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        refreshDisplay()
         guard let window else { return }
+        center.addObserver(
+            self,
+            selector: #selector(refreshDisplay),
+            name: NSWindow.didChangeScreenNotification,
+            object: window,
+        )
+        center.addObserver(
+            self,
+            selector: #selector(refreshDisplay),
+            name: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+        )
         center.addObserver(
             self,
             selector: #selector(windowWillMove(_:)),

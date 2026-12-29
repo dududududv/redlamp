@@ -33,6 +33,8 @@ import UniformTypeIdentifiers
                         ? .none
                         : (model.eyedropperActive || model.pointColorEyedropperActive || model.calibrationTargetActive
                             ? .sample : .zoom),
+                    previewHDR: model.canvas.previewHDR && model.info?.isRaw == true && model.module == .develop &&
+                        !model.showClipping && !model.showRawClipping,
                     surround: model.colorAssessment
                         ? CanvasMetalView.assessmentSurround
                         : model.lightsOut == 0 ? model.developBackground.level
@@ -397,6 +399,16 @@ struct CanvasControls: View {
                 .fixedSize()
                 .modifier(CanvasControlFeedback(pressed: false))
                 .help(String(localized: "Before / After Layout (Y)"))
+            }
+            if model.canvas.supportsHDR, model.info?.isRaw == true {
+                Button { model.canvas.previewHDR.toggle() } label: {
+                    CanvasZoomLabel(title: "HDR", selected: model.canvas.previewHDR)
+                }
+                .buttonStyle(CanvasControlStyle())
+                .disabled(model.showClipping || model.showRawClipping)
+                .accessibilityAddTraits(model.canvas.previewHDR ? .isSelected : [])
+                .help(String(localized: "Preview RAW highlights in HDR. Clipping warnings use SDR."))
+                .automationIdentifier("canvas.hdr")
             }
             iconToggle(
                 "exclamationmark.triangle",

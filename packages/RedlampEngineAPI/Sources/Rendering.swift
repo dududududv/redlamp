@@ -34,6 +34,9 @@ public struct RenderRequest: Sendable, Hashable {
     /// Paint photosites the sensor clipped, in the colour of each clipped channel (black where
     /// all three clipped), whatever the edit has done to them since.
     public var showRawClipping = false
+    /// On capable displays the RAW canvas can expose highlight gain without another frame or texture.
+    /// Diagnostic overlays, bitmaps and default requests retain opaque alpha.
+    public var includeHighlightGain = false
     /// Tints this mask's coverage (Lightroom's mask overlay).
     public var maskOverlay: UUID?
     public var maskOverlayColor: MaskOverlayColor = .red
@@ -269,7 +272,8 @@ public struct Histogram: Sendable, Hashable {
 /// A rendered frame, delivered as an IOSurface so it crosses the engine/UI boundary
 /// without copying pixels.
 public struct RenderedFrame: @unchecked Sendable {
-    /// `RGhA` (RGBA float16), linear extended Display P3.
+    /// `RGhA` (RGBA float16), linear extended Display P3. The fourth component is 1 for SDR
+    /// or a 1...4 highlight multiplier when requested. Consumers must display opaque RGB.
     public let surface: IOSurfaceRef
     public let size: PixelSize
     /// The part of the photo the surface shows.
