@@ -506,8 +506,9 @@ Each step after the first stores its edit as a patch to the JSON of the step bef
 | 33 | Refine residual colour on peripheral, neutral RAW edges where a lens profile places red and blue on opposite sides of green. |
 | 34 | Lift middle tones and roll off the highlights of a standalone Sony Camera ST profile. |
 | 35 | Reduce overlapping shadow lift in RAW profiles that also compress highlights. |
+| 36 | Keep a RAW profile’s exposure gain from lifting the same shadows twice. |
 
-New edits get the current version, 35. An edit keeps its version until the user updates it (the Process control in the Calibration panel), so every edit keeps rendering as it did when it was made.
+New edits get the current version, 36. An edit keeps its version until the user updates it (the Process control in the Calibration panel), so every edit keeps rendering as it did when it was made.
 
 ## Versions and compatibility
 

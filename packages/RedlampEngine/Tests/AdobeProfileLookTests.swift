@@ -705,6 +705,30 @@ struct AdobeProfileLookTests {
         #expect(look.applyingProfile(to: edit)[.shadows] == 9)
     }
 
+    @Test func `profile exposure and positive shadow lift share their overlapping range`() throws {
+        var look = try rawSettings([.shadows: 21, .exposure: 0.2])
+        var edit = EditRecipe()
+        edit[.exposure] = -1
+        edit[.shadows] = 5
+        edit.processVersion = 35
+        #expect(look.applyingProfile(to: edit)[.shadows] == 26)
+        edit.processVersion = 36
+        for amount in [0.0, 50, 100, 200, 0] {
+            edit.baseLook = edit.baseLook.withAmount(amount)
+            let result = look.applyingProfile(to: edit)
+            #expect(result[.shadows] == 5 + 8.5 * amount / 100)
+            #expect(abs(result[.exposure] + 1 - 0.2 * amount / 100) < 0.0001)
+            #expect(edit[.shadows] == 5)
+        }
+        edit.baseLook = edit.baseLook.withAmount(100)
+        look.adjustments[.exposure] = -0.5
+        #expect(look.applyingProfile(to: edit)[.shadows] == 26)
+        look.adjustments[.exposure] = 1
+        #expect(look.applyingProfile(to: edit)[.shadows] == 5)
+        look.adjustments[.shadows] = -12
+        #expect(look.applyingProfile(to: edit)[.shadows] == -7)
+    }
+
     @Test func `profile tone settings move a grey ramp without touching saved sliders or old looks`() throws {
         let dcp = Synthetic.dcp(
             name: "Adobe Standard",

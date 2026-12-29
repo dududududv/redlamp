@@ -61,7 +61,14 @@ final class BaseLookRegistry: @unchecked Sendable {
                     // more than the profile intends. Reduce only the common span. The photographer's
                     // own sliders, single-ended corrections and bitmap looks are independent.
                     let overlap = min(adjustment, max(0, -(adjustments[.highlights] ?? 0)))
-                    result[parameter] = edit[parameter] + strength * (adjustment - overlap * (2.0 / 3))
+                    var lift = adjustment - overlap * (2.0 / 3)
+                    if edit.processVersion >= 36 {
+                        // A positive exposure built into the same look already lifts
+                        // dark values. At full shadow weight 100 units are 1.6 EV.
+                        let exposure = max(0, adjustments[.exposure] ?? 0)
+                        lift = max(0, lift - exposure * (100 / 1.6))
+                    }
+                    result[parameter] = edit[parameter] + strength * lift
                 case .curveSplitShadows, .curveSplitMidtones, .curveSplitHighlights:
                     // Pivot positions are absolute, unlike the four tone offsets.
                     result[parameter] = edit[parameter] + min(1, strength) * (adjustment - parameter.spec.defaultValue)
