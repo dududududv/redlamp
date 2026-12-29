@@ -57,7 +57,7 @@ struct DevelopParams {
     float4 glow;              // x halation amount, y halation radius, z bloom amount, w bloom radius (radii as fractions of the long side)
     float4 grain2;            // x colour grain (0 monochrome, 1 independent per layer), y 1 = process 2 grain;
                               // z 1 = masks' Whites and Blacks move the end points (process 13), w global Blacks / 100
-    float4 render;            // process 3: x 1 = bitmap input is display-referred, y 1 = halation from small lights only; process 7: z regional tone generation, w 1 = refined haze map
+    float4 render;            // process 3: x 1 = bitmap input is display-referred, y 1 = halation from small lights only; process 7: z tone generation (4 also stabilizes saturated RAW highlights), w 1 = refined haze map
                               // z >= 1 edge-aware (7), >= 2 wider Adobe Highlights (26), >= 3 wider Shadows (28)
     float4 workToCam0;        // linear Rec.2020 -> camera RGB (rows), the inverse of camToWork
     float4 workToCam1;

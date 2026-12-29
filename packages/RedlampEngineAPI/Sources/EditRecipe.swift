@@ -137,8 +137,9 @@ public struct EditRecipe: Sendable, Hashable {
     /// 27: downsample exports by pixel coverage in linear light.
     /// 28: adapt Adobe RAW Shadows to high-contrast scenes.
     /// 29: separate neutral brightness changes from colour noise in high-ISO RAWs.
+    /// 30: hold the perceptual hue of saturated RAW highlights through the filmic curve.
     /// A new version records its references for the process-stability gate (`ProcessStabilityTests`).
-    public static let currentProcessVersion = 29
+    public static let currentProcessVersion = 30
     public static let linearPointCurve = [CurvePoint(x: 0, y: 0), CurvePoint(x: 1, y: 1)]
 
     /// Sidecars written before process versions existed are version 1.

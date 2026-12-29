@@ -240,6 +240,27 @@ static inline float3 toneCurve(float3 x) {
     return yLo + (yHi - yLo) * (x - lo) / (hi - lo);
 }
 
+// Fixed channel ratios still drift in perceptual hue as the filmic shoulder desaturates
+// a highlight. Follow the same colour at a fixed midtone peak, retaining the mapped
+// lightness and chroma. Stay out of shadows and greys, where hue is poorly defined.
+static inline float3 stabilizeHighlightHue(float3 input, float3 display) {
+    float peak = max3(input.r, input.g, input.b);
+    float low = min3(input.r, input.g, input.b);
+    float range = peak - low;
+    float w = smoothstep(0.18f, 0.40f, peak) * smoothstep(0.24f, 0.50f, range / max(peak, 1e-6f));
+    if (w <= 0.0f) return display;
+
+    // Both endpoints are below the shoulder. OKLab hue is invariant to a common gain.
+    constexpr float anchor = 0.32f;
+    float base = filmic(anchor * low / peak);
+    float3 reference = base + (filmic(anchor) - base) * (input - low) / range;
+    float2 direction = rec2020ToOKLab(reference).yz;
+    float3 mapped = rec2020ToOKLab(display);
+    float2 target = direction * (length(mapped.yz) / max(length(direction), 1e-6f));
+    mapped.yz = mix(mapped.yz, target, 0.8f * w);
+    return max(okLabToRec2020(mapped), 0.0f);
+}
+
 // The tone curve's exact inverse, for input that is already display-referred (a JPEG): the
 // filmic part is a quadratic in x, the shoulder a power in log2.
 static inline float inverseToneCurveChannel(float y) {
@@ -276,7 +297,11 @@ static inline float3 gamutMap(float3 rec2020, constant DevelopParams &p) {
     float clippedHi = max3(clipped.r, clipped.g, clipped.b);
     // Reserve a fraction of the span above the darkest channel. The shoulder has unit
     // slope at the join, preserves hue, and leaves the neutral axis and white alone.
-    float width = p.calibration.y * (1.0f - clippedLo);
+    float shoulder = p.calibration.y;
+    if (p.render.z > 3.5f) {
+        shoulder = max(shoulder, 0.045f * smoothstep(0.3f, 0.65f, clippedHi - clippedLo));
+    }
+    float width = shoulder * (1.0f - clippedLo);
     if (width > 0.0f && hi > 1.0f - width) {
         float excess = hi - (1.0f - width);
         clippedHi = 1.0f - width * width / (width + excess);
@@ -1292,6 +1317,9 @@ kernel void rl_develop(
         }
     }
     float3 display = toneCurve(input);
+    if (p.render.z > 3.5f) {
+        display = stabilizeHighlightHue(input, display);
+    }
     // Redlamp Reproduction leaves the curve out, so each tone keeps its scene value up to white.
     if (p.lookTable.w > 0.0f) {
         display = p.lookTable.w < 1.0f ? mix(display, scene / whitePoint, p.lookTable.w) : scene / whitePoint;

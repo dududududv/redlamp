@@ -58,6 +58,32 @@ struct SaturationRenderTests: PointColorRendering {
         return colors.map { lch(after[$0.pixel]).y - lch(before[$0.pixel]).y }
     }
 
+    @Test func `exposure preserves the direction of saturated RAW highlights and the grey axis`() throws {
+        let patches: [SIMD3<Float>] = [
+            SIMD3(0.84, 0.08, 0.12), SIMD3(0.06, 0.24, 0.86), SIMD3(repeating: 0.6),
+        ]
+        let session = try makeSession(width: 96, height: 16) { x, _ in patches[x / 32] }
+        func samples(process: Int, exposure: Double) throws -> [SIMD3<Float>] {
+            var recipe = EditRecipe()
+            recipe.processVersion = process
+            recipe[.exposure] = exposure
+            let frame = try render(recipe, session: session)
+            return patches.indices.map { frame[8 * 96 + $0 * 32 + 16] }
+        }
+        let start = try samples(process: 30, exposure: 0)
+        let end = try samples(process: 30, exposure: 1)
+        let legacy = try samples(process: 29, exposure: 1)
+        #expect(end[2] == legacy[2])
+        for i in 0 ..< 2 {
+            let before = lch(start[i])
+            let after = lch(end[i])
+            #expect(abs(hueDifference(after.z, before.z)) < 2)
+            #expect(after.x > before.x)
+            #expect(after.y > 0.90 * lch(legacy[i]).y)
+            #expect(end[i].max() < 1)
+        }
+    }
+
     @Test(arguments: Boost.allCases)
     func `a bright saturated colour takes a boost as the same colour a stop darker does`(boost: Boost) throws {
         let session = try banner()

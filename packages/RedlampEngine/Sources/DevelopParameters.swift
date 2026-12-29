@@ -253,6 +253,7 @@ enum DevelopParameters {
             Float(recipe[.blacks] / 100),
         )
         let regionalTone: Float = switch recipe.processVersion {
+        case 30... where session.isRaw: 4
         case 28...: 3
         case 26...: 2
         case 7...: 1
