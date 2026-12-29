@@ -83,7 +83,7 @@ struct SidecarLocatorTests {
         try store.save(sample, for: image)
         let written = try Self.files(in: image.appendingPathExtension("redlamp"))
         let golden = try JSONEncoder.sidecar.encode(
-            JSONDecoder().decode(JSONValue.self, from: Data(SidecarGoldenTests.everything.utf8)),
+            JSONDecoder().decode(JSONValue.self, from: Data(SidecarGoldenTests.current.utf8)),
         )
         #expect(written[SidecarStore.editFile] == golden)
         let bitmaps = (sample.recipe.maskBitmaps + sample.snapshots.flatMap(\.recipe.maskBitmaps))

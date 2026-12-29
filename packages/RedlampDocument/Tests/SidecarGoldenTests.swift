@@ -12,8 +12,12 @@ struct SidecarGoldenTests {
     }
 
     @Test func `an edit using every part of the format is written as before`() throws {
-        let golden = try Self.golden(Self.everything)
-        #expect(try JSONEncoder.sidecar.encode(SidecarSamples.everything) == golden)
+        #expect(try JSONEncoder.sidecar.encode(SidecarSamples.everything) == Self.golden(Self.current))
+    }
+
+    @Test(arguments: [everything, current])
+    func `the historical edit and snapshot retain their original process version`(input: String) throws {
+        let golden = try Self.golden(input)
         let reread = try JSONDecoder.sidecar.decode(Sidecar.self, from: golden)
         #expect(try JSONEncoder.sidecar.encode(reread) == golden)
     }
@@ -23,6 +27,9 @@ struct SidecarGoldenTests {
         let decoded = try JSONDecoder.sidecar.decode(Sidecar.self, from: Data(input.utf8))
         #expect(try JSONEncoder.sidecar.encode(decoded) == Self.golden(written))
     }
+
+    /// Both the active recipe and its snapshot changed process version. Keep the v24 bytes below intact.
+    static let current = everything.replacingOccurrences(of: #""processVersion":24"#, with: #""processVersion":25"#)
 
     /// `SidecarSamples.everything` as main's encoder wrote it.
     static let everything = #"{"format":"app.redlamp.edit","metadata":{"flag":"pick","label":"green","rating":4},"mod"#
