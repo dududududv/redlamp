@@ -197,7 +197,8 @@ public extension EditorModel {
     /// The photo being opened, then its neighbours in the grid's order (`GridOrder`), where ← and → go, the
     /// direction of travel first.
     internal func workingSet(around url: URL, comingFrom previous: URL?) -> [URL] {
-        guard let id = library.photoID(of: url) else { return [url] }
+        guard batchExport.progress == nil || !SupportedFormats.isRaw(url),
+              let id = library.photoID(of: url) else { return [url] }
         let order = gridOrder
         let place = order.place(of: id) ?? .max
         let backward = previous.flatMap(library.photoID(of:)).flatMap(order.place(of:)).map { $0 > place } ?? false

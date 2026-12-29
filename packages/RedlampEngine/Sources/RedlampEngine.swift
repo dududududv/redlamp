@@ -902,6 +902,14 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
                 ? String(localized: "Install PMRID v1 or turn off AI Denoise before export.")
                 : String(localized: "AI Denoise does not support this RAW. Turn it off before export."))
         }
+        let large = request.purpose == .export && current.isRaw &&
+            current.info.pixelSize.width * current.info.pixelSize.height >= 40_000_000
+        if large {
+            sessions.trimSpeculation()
+        }
+        if worker, large {
+            try await SessionBudget.shared.yieldToNavigation()
+        }
         let job = StillJob(request: request, session: current)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
@@ -962,7 +970,13 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
         )
         descriptor.usage = [.shaderWrite, .shaderRead]
         descriptor.storageMode = .shared
-        guard let texture = device.makeTexture(descriptor: descriptor) else { throw EngineError.gpuUnavailable }
+        let bytesPerPixel = sixteenBit ? 8 : 4
+        let bytesPerRow = size.width * bytesPerPixel
+        // Large stills otherwise need both a full Metal texture and a CPU copy.
+        let shared = request.purpose == .export && bytesPerRow * size.height >= 128 << 20
+            ? SharedStill(device: device, descriptor: descriptor, row: bytesPerRow) : nil
+        guard let texture = shared?.texture ?? device.makeTexture(descriptor: descriptor)
+        else { throw EngineError.gpuUnavailable }
         if request.purpose == .export, size != developed, request.maskOverlay == nil {
             try developDownscaled(request, session: session, into: texture, size: size, cacheDetail: isOpen)
         } else {
@@ -974,21 +988,25 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
             )
         }
 
-        let bytesPerPixel = sixteenBit ? 8 : 4
-        let bytesPerRow = size.width * bytesPerPixel
-        var data = Data(count: bytesPerRow * size.height)
-        data.withUnsafeMutableBytes { buffer in
-            texture.getBytes(
-                buffer.baseAddress!, bytesPerRow: bytesPerRow,
-                from: MTLRegionMake2D(0, 0, size.width, size.height), mipmapLevel: 0,
-            )
+        let provider: CGDataProvider?
+        if let shared {
+            provider = shared.takeProvider()
+        } else {
+            var data = Data(count: bytesPerRow * size.height)
+            data.withUnsafeMutableBytes { buffer in
+                texture.getBytes(
+                    buffer.baseAddress!, bytesPerRow: bytesPerRow,
+                    from: MTLRegionMake2D(0, 0, size.width, size.height), mipmapLevel: 0,
+                )
+            }
+            provider = CGDataProvider(data: data as CFData)
         }
         let colorSpaceName = request.hdrPQ ? CGColorSpace.itur_2100_PQ : request.workingGamutForICC ? CGColorSpace
             .itur_2020_sRGBGamma : (request.colorSpace == .sRGB ? CGColorSpace.sRGB : CGColorSpace.displayP3)
         let bitmapInfo = CGImageAlphaInfo.noneSkipLast.rawValue
             | (sixteenBit ? CGImageByteOrderInfo.order16Little.rawValue : 0)
         guard let colorSpace = CGColorSpace(name: colorSpaceName),
-              let provider = CGDataProvider(data: data as CFData),
+              let provider,
               let image = CGImage(
                   width: size.width,
                   height: size.height,
@@ -1590,5 +1608,51 @@ struct NavigationPrefetch {
             return [target]
         }
         return Array(urls.prefix(2))
+    }
+}
+
+/// A single-use output surface. The buffer outlives the engine if ImageIO
+/// keeps the resulting image. Unsupported devices use normal texture readback.
+final class SharedStill {
+    let texture: any MTLTexture
+    private let buffer: any MTLBuffer
+    private let row: Int
+    private let stride: Int
+
+    init?(device: any MTLDevice, descriptor: MTLTextureDescriptor, row: Int) {
+        let alignment = device.minimumLinearTextureAlignment(for: descriptor.pixelFormat)
+        guard alignment > 0 else { return nil }
+        let stride = (row + alignment - 1) / alignment * alignment
+        let length = stride * descriptor.height
+        guard length <= device.maxBufferLength,
+              let buffer = device.makeBuffer(length: length, options: .storageModeShared),
+              let texture = buffer.makeTexture(descriptor: descriptor, offset: 0, bytesPerRow: stride)
+        else { return nil }
+        self.buffer = buffer
+        self.texture = texture
+        self.row = row
+        self.stride = stride
+    }
+
+    /// Only after the last command completes. Keep the tightly packed row
+    /// layout required by the encoders, moving overlapping rows in order.
+    func takeProvider() -> CGDataProvider? {
+        let pixels = buffer.contents()
+        if row != stride {
+            for y in 1 ..< texture.height {
+                memmove(pixels + y * row, pixels + y * stride, row)
+            }
+        }
+        let owner = Unmanaged.passRetained(buffer as AnyObject)
+        let provider = CGDataProvider(dataInfo: owner.toOpaque(), data: pixels, size: row * texture.height) {
+            info, _, _ in
+            if let info {
+                Unmanaged<AnyObject>.fromOpaque(info).release()
+            }
+        }
+        if provider == nil {
+            owner.release()
+        }
+        return provider
     }
 }

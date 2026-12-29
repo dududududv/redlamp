@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import RedlampCanvas
 import RedlampDocument
 @_spi(Harness) import RedlampEngine
@@ -72,7 +73,10 @@ import RedlampServices
         let mode = args[1]
         let count = Int(args[2])!, seconds = 30, rounds = mode == "cycle" ? 3 : 1
         let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
-        timer.schedule(deadline: .now(), repeating: .milliseconds(mode == "qualify" || mode == "edit" ? 50 : 250))
+        timer.schedule(
+            deadline: .now(),
+            repeating: .milliseconds(mode == "qualify" || mode == "edit" || mode == "batch" ? 50 : 250),
+        )
         timer.setEventHandler { sample() }
         timer.resume()
         let primary = try engine()
@@ -356,6 +360,11 @@ import RedlampServices
                 var settings = ExportSettings()
                 // R020 uses a homogeneous set of full-size RAWs, without sidecars.
                 let full = ProcessInfo.processInfo.environment["BENCH_FULL_TIFF"] == "1"
+                let overlap = ProcessInfo.processInfo.environment["BENCH_REVERSE"] == "1"
+                if overlap {
+                    check(full && mode == "batch" && count >= 5, "reverse needs five TIFFs")
+                    try await select(urls[4])
+                }
                 if full {
                     settings.format = .tiff
                     settings.bitDepth = 16
@@ -396,6 +405,23 @@ import RedlampServices
                     }
                     model.batchExport.cancel()
                 }
+                if overlap {
+                    try await wait("export active") { model.batchExport.progress != nil || report != nil }
+                    try await Task.sleep(for: .milliseconds(200))
+                    check(report == nil, "no overlap")
+                    print("reversing")
+                    for offset in 1 ... 4 {
+                        check(model.perform(.previousPhoto), "reverse")
+                        try await Task.sleep(for: .milliseconds(40))
+                        print("back", offset)
+                        sample()
+                    }
+                    try await wait("reverse settle") {
+                        model.info?.url == urls[0] && model.hasFrame && !model.isLoading
+                    }
+                    print("settled", report == nil)
+                    sample()
+                }
                 var last = 0
                 var progressAt = ContinuousClock.now
                 while report == nil {
@@ -413,6 +439,7 @@ import RedlampServices
                 check(report.written == targets.prefix(written).map(\.url), "export order")
                 check(report.failures.isEmpty && report.cancelled == count - written, "export totals")
                 check(mode == "cancel" ? report.cancelled > 0 : written == count, "export completion")
+                print("export-finished")
                 for target in targets.prefix(written) {
                     guard let source = CGImageSourceCreateWithURL(target.url as CFURL, nil),
                           let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
@@ -423,6 +450,13 @@ import RedlampServices
                                 CGImageSourceGetType(source) as String? == "public.tiff",
                             "full TIFF",
                         )
+                        if ProcessInfo.processInfo.environment["BENCH_VERIFY_PIXELS"] == "1" {
+                            try autoreleasepool {
+                                guard let bytes = image.dataProvider?.data
+                                else { throw EngineError.decodeFailed("TIFF data") }
+                                print("pixel", SHA256.hash(data: bytes as Data))
+                            }
+                        }
                     } else {
                         check(max(image.width, image.height) == 1024, "JPEG size")
                     }

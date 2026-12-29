@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import IOSurface
 import Metal
@@ -12,6 +13,33 @@ import Testing
 /// Flat synthetic sensors with exact Poisson–Gaussian noise, through the real session builder.
 @Suite(.enabled(if: MTLCreateSystemDefaultDevice() != nil))
 struct DetailStageTests {
+    @Test func `large export storage outlives the texture with unpadded rows`() throws {
+        for (format, bytes) in [(MTLPixelFormat.rgba8Unorm, 4), (.rgba16Unorm, 8)] {
+            for width in [131, 256] {
+                let row = width * bytes
+                let expected = Data((0 ..< row * 11).map { UInt8(truncatingIfNeeded: $0) })
+                let provider = try autoreleasepool {
+                    let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+                        pixelFormat: format, width: width, height: 11, mipmapped: false,
+                    )
+                    descriptor.storageMode = .shared
+                    descriptor.usage = [.shaderWrite, .shaderRead]
+                    let output = try #require(SharedStill(device: device, descriptor: descriptor, row: row))
+                    let buffer = try #require(output.texture.buffer)
+                    for y in 0 ..< 11 {
+                        expected.withUnsafeBytes { data in
+                            (buffer.contents() + y * output.texture.bufferBytesPerRow).copyMemory(
+                                from: data.baseAddress! + y * row, byteCount: row,
+                            )
+                        }
+                    }
+                    return try #require(output.takeProvider())
+                }
+                #expect(provider.data as Data? == expected)
+            }
+        }
+    }
+
     static let noise = NoiseModel(a: SIMD3(repeating: 4e-4), b: SIMD3(repeating: 2e-6))
     static let level: Float = 0.25
 

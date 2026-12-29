@@ -4,7 +4,7 @@ import RedlampEngineAPI
 import Synchronization
 
 /// One admission queue across Develop, export and Library. Reservations cover decode and
-/// upload only. In particular a worker must never hold a permit while waiting for Develop.
+/// upload only. A worker must never hold a permit while waiting for Develop.
 actor SessionBudget {
     // Fit two 33 MP sessions and one 60 MP neighbour during navigation.
     // On smaller machines retain the tighter queue and single-photo budget.
@@ -39,6 +39,16 @@ actor SessionBudget {
         await withCheckedContinuation { continuation in
             waiting.append(Request(cache: cache, url: url, continuation: continuation))
             schedule()
+        }
+    }
+
+    /// Keep foreground decodes responsive. Only background exports wait for
+    /// large pyramids, and continuous navigation must not starve an export.
+    func yieldToNavigation() async throws {
+        let until = ContinuousClock.now + .milliseconds(500)
+        while ContinuousClock.now < until,
+              running.values.contains(where: { !$0.cache.worker && $0.bytes >= 512 << 20 }) {
+            try await Task.sleep(for: .milliseconds(15))
         }
     }
 
@@ -237,7 +247,7 @@ final class SessionCache: Sendable {
     private let build: Build
 
     private let pool: SessionBudget?
-    private let worker: Bool
+    fileprivate let worker: Bool
 
     convenience init(budget: Int, build: @escaping @Sendable (URL) throws -> ImageSession) {
         self.init(budget: budget, pool: nil, worker: false) { url, _ in try build(url) }

@@ -370,6 +370,11 @@ public final class BatchExport {
         }
         let request = settings.stillRequest(recipe: EditorModel.asShot(recipe, info), source: url, size: info.pixelSize)
         let image = try await engine.renderStill(request)
+        // This worker owns no visible canvas. A large session can go before
+        // ImageIO allocates its encoding buffers and the next file opens.
+        if info.isRaw, info.pixelSize.width * info.pixelSize.height >= 40_000_000 {
+            engine.leaveDevelop(keepingActivePhoto: false)
+        }
         let files = engine.files
         let libraryFields = settings.metadata == .none ? nil : await fields(url, version)
         try await Task.detached(priority: .utility) {

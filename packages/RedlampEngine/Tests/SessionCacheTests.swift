@@ -214,6 +214,20 @@ struct SessionCacheTests {
         }
     }
 
+    @Test func `background export yields to a large RAW but not indefinitely`() async throws {
+        let pool = SessionBudget()
+        let first = try #require(sessions[Self.urls[0]])
+        let cache = SessionCache(budget: 1 << 30, pool: pool, worker: false) { _, _ in first }
+        let permit = await pool.acquire(cache, for: Self.urls[0])
+        let start = ContinuousClock.now
+        try await pool.yieldToNavigation()
+        let elapsed = start.duration(to: .now)
+        await pool.finish(permit, cache: cache)
+        #expect(elapsed >= .milliseconds(500))
+        #expect(elapsed < .seconds(2))
+        try await pool.yieldToNavigation()
+    }
+
     @Test func `two workers share one background slot and leave room for a foreground open`() async throws {
         let pool = SessionBudget()
         let first = try #require(sessions[Self.urls[0]])

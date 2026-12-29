@@ -7,9 +7,9 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 products="$root/build/DerivedData/Build/Products/Release"
 flags=(-parse-as-library)
+flags+=(-I "$root/vendor/build/LibRaw.xcframework/macos-arm64/Headers" -I "$root/vendor/build/libjxl.xcframework/macos-arm64/Headers")
 if [[ "$1" == qualify ]]; then
     flags+=(-D PERF_BENCH "$root/scripts/window-performance.swift")
-    flags+=(-I "$root/vendor/build/LibRaw.xcframework/macos-arm64/Headers" -I "$root/vendor/build/libjxl.xcframework/macos-arm64/Headers")
     if [[ -n "${BENCH_BASELINE:-}" ]]; then
         products=$BENCH_BASELINE
     else

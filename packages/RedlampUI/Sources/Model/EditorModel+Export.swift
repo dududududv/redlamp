@@ -119,6 +119,11 @@ extension EditorModel {
         batchExport.downloadAhead = { [weak self] urls in self?.originals?.request(urls, priority: .export) }
         batchExport.cancelDownloads = { [weak self] urls in self?.originals?.cancel(urls) }
         batchExport.beforeExporting = { [weak self] url in
+            // Keep the canvas live but give the export worker the memory
+            // otherwise held by adjacent RAWs.
+            if SupportedFormats.isRaw(url) {
+                self?.engine.leaveDevelop(keepingActivePhoto: true)
+            }
             guard let originals = self?.originals, originals.owns(url) else { return }
             originals.hold(url)
             try await originals.local(url, priority: .export)
