@@ -77,7 +77,8 @@ import RedlampServices
         timer.resume()
         let primary = try engine()
         let library = FolderLibrary()
-        if mode == "library" {
+        let indexedPreview = mode == "rawpreview" && ProcessInfo.processInfo.environment["REDLAMP_BENCH_INDEX"] == "1"
+        if mode == "library" || indexedPreview {
             let service = LibraryService(
                 paths: LibraryPaths(root: root.deletingLastPathComponent().appending(
                     path: "catalog",
@@ -120,6 +121,14 @@ import RedlampServices
         try await wait("load") {
             model.library
                 .count >= count && (mode == "library" || mode == "rawpreview" || model.hasFrame && !model.isLoading)
+        }
+        if indexedPreview {
+            guard let service = library.service else { throw EngineError.decodeFailed("no catalog") }
+            while await !(service.canShow(root, includingSubfolders: true)) {
+                check(-started.timeIntervalSinceNow < 90, "index timeout")
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            print("indexed preview inputs", count)
         }
         var urls = Array(model.items.prefix(count).map(\.url))
         check(urls.count == count && Set(urls).count == count, "missing or repeated URLs")
