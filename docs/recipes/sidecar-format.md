@@ -501,8 +501,9 @@ Each step after the first stores its edit as a patch to the JSON of the step bef
 | 28 | High-contrast Adobe RAW profile v4 edits feather the global Shadows control further into the midtones. |
 | 29 | High-ISO RAW colour noise reduction accounts for the different noise levels of the three channels when separating brightness from colour. |
 | 30 | Saturated RAW highlights follow their midtone hue through the filmic curve and roll off near the output limit. |
+| 31 | High-ISO RAW sharpening backs off where the noise-filtered edge direction conflicts with visible detail. |
 
-New edits get the current version, 30. An edit keeps its version until the user updates it (the Process control in the Calibration panel), so every edit keeps rendering as it did when it was made.
+New edits get the current version, 31. An edit keeps its version until the user updates it (the Process control in the Calibration panel), so every edit keeps rendering as it did when it was made.
 
 ## Versions and compatibility
 

@@ -144,6 +144,8 @@ struct SharpenSettings: Hashable {
     var edgeThreshold: Float
     /// Process 11: the separator is the ladder's bands that stand out of the noise (`Ladder`).
     var decomposition: Bool
+    /// Suppress high-ISO sharpening that pushes against the visible fine bands.
+    var directionGuard: Float = 0
 
     /// Process 11's separator keeps the ladder's detail above this many noise sigmas, as the
     /// pyramid separator does (`DenoiseSettings.separator`).
@@ -575,7 +577,13 @@ final class DetailStage {
             recipe: recipe, rawISO: session.isRaw ? session.info.iso : nil,
             aiReady: session.photo.info.aiDenoise == .ready,
         )
-        let sharpenSettings = SharpenSettings(recipe: recipe)
+        var sharpenSettings = SharpenSettings(recipe: recipe)
+        if recipe.processVersion >= 31 {
+            let sensitivity = DenoiseSettings.highISO(
+                recipe, iso: session.isRaw ? session.info.iso : nil, aiReady: session.photo.info.aiDenoise == .ready,
+            )
+            sharpenSettings.directionGuard = Float(max(0, (sensitivity - 0.7) / 0.3))
+        }
         let contrastSettings = LocalContrastSettings(recipe: recipe)
         var local = LocalDetail(recipe: recipe)
         if local.readsEditGuide {

@@ -365,7 +365,7 @@ extension DetailStage {
             sharpen: SIMD4(
                 sharpen?.gain ?? 0, sharpen?.haloScale ?? 1, sharpen?.edgeThreshold ?? 0, sharpen?.deconvolution ?? 0,
             ),
-            frame: SIMD4(Float(levelWidth), Float(levelHeight), 0, 0),
+            frame: SIMD4(Float(levelWidth), Float(levelHeight), sharpen?.directionGuard ?? 0, 0),
         )
         let analysis = sharpening?.analysis ?? output
         encoder.setComputePipelineState(kernels.detailApply)

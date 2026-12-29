@@ -264,6 +264,75 @@ struct DetailStageTests {
         return recipe
     }()
 
+    @Test func `the high ISO guard only attenuates existing positive sharpening`() throws {
+        let session = try makeSession(.bayer, width: 256, height: 128, iso: 12800) { x, _ in
+            x % 14 < 7 ? 0.009 : 0.016
+        }
+        let stage = DetailStage(device: device, kernels: kernels)
+        func render(_ version: Int, _ amount: Double) throws -> [SIMD3<Float>] {
+            var edit = EditRecipe()
+            edit.processVersion = version
+            edit[.sharpenAmount] = amount
+            return try processAndRead(stage, session, edit).texels
+        }
+        let off = try render(30, 0)
+        let old = try render(30, 100)
+        let guarded = try render(31, 100)
+        var reduced = 0
+        var outside = 0
+        for i in off.indices {
+            let low = min(off[i].y, old[i].y)
+            let high = max(off[i].y, old[i].y)
+            if guarded[i].y < low || guarded[i].y > high {
+                outside += 1
+            }
+            if guarded[i].y != old[i].y {
+                reduced += 1
+            }
+        }
+        #expect(outside == 0)
+        #expect(reduced > 100)
+        #expect(try render(30, 100) == old)
+        #expect(try render(31, 0) == off)
+    }
+
+    @Test func `sharpening keeps a single slanted edge at all subpixel phases`() throws {
+        let width = 256
+        let session = try makeSession(.bayer, width: width, height: 128, noiseScale: 0) { x, y in
+            let distance = Double(x - 128) - Double(y - 64) / 8
+            return Float(0.25 + 0.15 * erf(distance / 1.6))
+        }
+        let original = try readLevel(session, level: 0)
+        var previous: Float = 0
+        for amount in [0, 20, 40, 80, 150] {
+            var recipe = Self.untouched
+            recipe[.sharpenAmount] = Double(amount)
+            let pixels = try amount == 0 ? original : processed(session, recipe: recipe)
+            var excess: Float = 0
+            var slope: Float = 0
+            var secondary: Float = 0
+            for y in 16 ..< 112 {
+                let center = y * width + 128 + (y - 64) / 8
+                let row = (-12 ... 12).map { pixels[center + $0].y }
+                let gradient = zip(row.dropFirst(), row).map(-)
+                slope += gradient.max()!
+                excess = try max(excess, #require(row.max()) - 0.4, 0.1 - row.min()!)
+                for i in 1 ..< gradient.count - 1
+                    where gradient[i] > gradient[i - 1] && gradient[i] >= gradient[i + 1] {
+                    if abs(i - 12) > 2 {
+                        secondary = max(secondary, gradient[i])
+                    }
+                }
+            }
+            slope /= 96
+            print("Slanted edge at \(amount): slope \(slope), excess \(excess), secondary \(secondary)")
+            #expect(slope > previous)
+            #expect(excess < 0.03)
+            #expect(secondary < 0.005)
+            previous = slope
+        }
+    }
+
     @Test func `sharpening overshoots an edge and keeps the level`() throws {
         let session = try makeSession(.bayer, width: 512, height: 256, noiseScale: 0) { x, _ in x < 256 ? 0.1 : 0.4 }
         var recipe = Self.untouched
@@ -901,6 +970,7 @@ struct DetailStageTests {
         width: Int,
         height: Int,
         noiseScale: Float = 1,
+        iso: Double? = nil,
         asShot: SIMD3<Double> = SIMD3(1, 1, 1),
         gainMaps: [GainMap] = [],
         banding: BandingCorrection? = nil,
@@ -953,7 +1023,7 @@ struct DetailStageTests {
             orientation: 0, baselineExposure: 0,
             info: ImageInfo(
                 url: URL(fileURLWithPath: "/synthetic.dng"), pixelSize: PixelSize(width: width, height: height),
-                isRaw: true, sensorDescription: "synthetic",
+                isRaw: true, sensorDescription: "synthetic", iso: iso,
             ),
         )
         decoded.noiseProfile = profile

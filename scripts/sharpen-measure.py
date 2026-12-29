@@ -64,6 +64,34 @@ def measure(folder):
                 raise ValueError(f"{iso}-{balanced}: check grain, overshoot and texture")
 
 
+def measure_edges(folder):
+    """B106. Two A7CR 1:1 crops with fixed framing and noise settings."""
+    for iso, box in [(1250, (763, 204, 460, 385)), (12800, (920, 300, 352, 490))]:
+        base = read(folder / f"{iso}-off.rgba16")
+        reference = patch(base, box)
+        y0 = channels(reference)[:, :, 0]
+        print("ISO strength overshoot99 edge% diffMean diff99.9 diffMax")
+        previous = 0
+        for label in ("off", "20", "40", "80", "150", "reset"):
+            path = folder / f"{iso}-{label}.rgba16"
+            current = read(path)
+            area = patch(current, box)
+            halo = overshoot(y0, channels(area)[:, :, 0])
+            detail = contrast(reference, area)
+            diff = parity(path.with_suffix(".f16"), current)
+            print(iso, label, *(f"{v:.4f}" for v in (halo, detail, *diff)))
+            # Local limits for these two crops. The +2 EV night crop already peaks at 2.91 with sharpening off.
+            if not (diff[0] < 0.05 and diff[1] < 0.3 and diff[2] < (3 if iso == 12800 else 2)):
+                raise ValueError(f"{path.name}: preview and export disagree")
+            if label.isnumeric() and not (detail > previous and halo < 0.04 * int(label)):
+                raise ValueError(f"{path.name}: check contrast and overshoot")
+            previous = detail
+            if label == "reset":
+                for suffix in ("rgba16", "f16"):
+                    if (folder / f"{iso}-off.{suffix}").read_bytes() != (folder / f"{iso}-reset.{suffix}").read_bytes():
+                        raise ValueError(f"{iso}: disabling sharpening failed to restore {suffix}")
+
+
 def timings(log):
     samples = {}
     for line in log.read_text().splitlines():
@@ -84,6 +112,9 @@ def timings(log):
 
 
 if __name__ == "__main__":
+    if sys.argv[2:] == ["--edges"]:
+        measure_edges(Path(sys.argv[1]))
+        sys.exit(0)
     measure(Path(sys.argv[1]))
     if len(sys.argv) > 2:
         timings(Path(sys.argv[2]))

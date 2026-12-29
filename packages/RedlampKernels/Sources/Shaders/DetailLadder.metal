@@ -120,7 +120,7 @@ struct DetailApplyParams {
     float4 texture;           // x Texture (slider / 100), y limit (stops), z gain, w the preview's weight
     float4 clarity;           // x Clarity (slider / 100), y limit (stops), z gain
     float4 sharpen;           // x Amount's gain, y halo scale (stops), z edge threshold (stops per texel), w Detail's share of deconvolution
-    float4 frame;             // xy the work level's size in texels
+    float4 frame;             // xy the work level's size in texels, z high-ISO sharpening guard
 };
 
 // The ladder's level `index` (0 the texels, 4 the residual) as the residual plus coarser bands.
@@ -196,6 +196,14 @@ kernel void rl_detail_apply(
         }
         float halo = p.sharpen.y;
         float sharpBoost = gain * halo * tanh(sharpDetail / halo);
+        // In deep noise the separator can retain only the coarse side of an edge. Do
+        // not let that estimate reverse the contrast of detail still visible in RGB.
+        if (gain > 0.0f && p.frame.z > 0.0f) {
+            float fine = detail.x + 0.5f * detail.y;
+            float scale = max(dot(rgb, p.luma.xyz), 0.0f) + floorLuma;
+            float conflict = -sign(sharpDetail) * fine / scale;
+            sharpBoost *= 1.0f - p.frame.z * smoothstep(0.0f, 0.04f, conflict);
+        }
         if (p.sharpen.z > 0.0f) {
             int2 last = p.size.xy - 1;
             float dx = analysis.read(uint2(clamp(at + int2(1, 0), int2(0), last))).z
