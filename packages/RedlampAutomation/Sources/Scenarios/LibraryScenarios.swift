@@ -464,7 +464,7 @@
     enum ExportScenarios {
         static let all: [Scenario] = [
             formats, sizes, metadata, previous, shortWindow, chooseFolder, clickAfterMenu, jpegXL, batch, fromLibrary,
-            border, sharpening, exposures, panorama, enlargement,
+            border, sharpening, exposures, panorama, enlargement, lensPreview,
         ]
 
         static let exposures = Scenario(
@@ -479,6 +479,39 @@
             tiers: [], claims: [],
         ) { app in
             try composite(app, panorama: true)
+        }
+
+        static let lensPreview = Scenario(
+            "library.lens-preview",
+            "Review three depth bands on a bracket in the grid",
+            tiers: [],
+            claims: [],
+        ) { app in
+            let scratch = try SourcesScratch(app, photos: [])
+            defer { app.removeScratch(scratch) }
+            let folder = app.photos.appending(path: "Bracket")
+            let frames = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+                .filter { $0.pathExtension.lowercased() == "jpg" }.sorted { $0.path < $1.path }
+            guard frames.count >= 3 else { throw ScenarioFailure("Missing focus bracket") }
+            let url = scratch.photo("test.redlampstack")
+            try FocusStackDocument(frames: frames, at: url).write(to: url)
+            let input = try Data(contentsOf: url)
+            try scratch.index(app)
+            try app.wait("stack document") { $0.items.count == 1 }
+            try app.clickView("grid.test.redlampstack")
+            try app.rightClick(.identifier("grid.test.redlampstack"), choosing: String(localized: "Lens blur…"))
+            for (step, index) in [0, 1, 2, 3, 0].enumerated() {
+                if step > 0 {
+                    try click("blur.layer", segment: index, inSheetOf: app)
+                }
+                try app.wait("depth band", timeout: 45) { _ in
+                    guard let sheet = Views.editorWindow?.attachedSheet else { return false }
+                    return Views.shown("blur.view.\(index)", in: sheet) != nil
+                }
+            }
+            try app.expect(try app.pressInSheet(KeyCombo(.escape)), "Blur did not close")
+            let after = try Data(contentsOf: url)
+            try app.expect(input == after, "Depth preview changed the stack")
         }
 
         static let enlargement = Scenario(

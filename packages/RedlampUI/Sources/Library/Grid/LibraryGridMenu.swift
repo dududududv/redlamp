@@ -32,6 +32,11 @@ enum LibraryGridMenu {
             }
             enlarge.setAccessibilityIdentifier("library.menu.enlarge")
             stackItems.append(enlarge)
+            let blur = item(String(localized: "Lens blur…"), key: nil, enabled: enabled) {
+                model.lensBlurJob = LensBlurJob(source: photo)
+            }
+            blur.setAccessibilityIdentifier("library.menu.lensBlur")
+            stackItems.append(blur)
         }
         if model.selectedCount == 3 {
             let sources = model.selectedPhotos

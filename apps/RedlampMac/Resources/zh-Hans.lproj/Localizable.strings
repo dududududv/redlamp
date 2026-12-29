@@ -3946,3 +3946,12 @@
 "Motion" = "防重影";
 "Motion merge" = "防重影合成";
 "Use the reference in moving areas. Retouch any missed edges from a frame." = "移动区域保留参考帧，可用源帧修补边缘。";
+"Lens blur…" = "镜头虚化…";
+"Lens blur" = "镜头虚化";
+"Depth preview" = "深度预览";
+"Foreground" = "前景";
+"Focal plane" = "焦平面";
+"Reverse depth" = "反转深度";
+"Undo focus" = "撤销对焦";
+"Click the photo to set focus. White shows the selected depth range." = "点按照片选择焦平面。白色代表选中的深度范围。";
+"No usable depth. Choose a photo with embedded depth, a focus stack, or install a depth model in Settings." = "没有可用的深度信息。请选择内嵌深度的照片、景深合成文件，或在设置中安装深度模型。";
