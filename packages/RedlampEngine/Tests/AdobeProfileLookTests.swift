@@ -221,10 +221,13 @@ struct AdobeProfileLookTests {
     func render(
         _ session: ImageSession, look: BaseLookReference, engine: RedlampEngine,
         process: Int = EditRecipe.currentProcessVersion, highlights: Double = 0, shadows: Double = 0,
+        balanceShift: Double = 0,
     ) throws -> [SIMD3<Float>] {
         var recipe = EditRecipe()
         recipe.processVersion = process
         recipe.baseLook = look
+        recipe[.wbShiftRed] = balanceShift
+        recipe[.wbShiftBlue] = -balanceShift
         recipe[.highlights] = highlights
         recipe[.shadows] = shadows
         let frame = try engine.renderFrame(
@@ -496,6 +499,43 @@ struct AdobeProfileLookTests {
         )
         #expect(plain == unprofiled)
         #expect(HueSatMapTests.worst(rendered, plain) > 0.01, "the profile should change the colours")
+    }
+
+    @Test func `Adobe Color applies once after white balance and before the base curve`() throws {
+        let dcp = Synthetic.dcp(
+            name: "Adobe Standard", camera: "Canon EOS R5", colorMatrices: [Self.colorMatrix], illuminants: [21],
+            forwardMatrices: [Self.forward], toneCurve: [SIMD2(0, 0), SIMD2(0.18, 0.4), SIMD2(1, 1)],
+        )
+        // An HSV value factor commutes with the camera matrix, but not with this curve.
+        // Apply it to the input instead to get an independent, single-application reference.
+        // Use one log-grid interval so the two paths interpolate at the same fraction.
+        let range = SceneLogEncoding.maximumEV - SceneLogEncoding.minimumEV
+        let factor = exp2(-range / Float(ProfileLookBake.tableSize - 1))
+        let xmp = Synthetic.xmpLook(name: "Adobe Color", lookTable: .uniform(shift: SIMD3(0, 1, factor)))
+        let (engine, root) = try engine(with: ["CameraProfiles/Base.dcp": dcp, "Settings/Color.xmp": xmp])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let id = try BaseLookReference.adobeIDPrefix + #require(DCPProfile(data: dcp)).identity
+        let standard = BaseLookReference(id: id, version: ProfileLookBake.version, name: "Adobe Standard")
+        let color = try BaseLookReference(
+            id: id + "/" + AdobeLook(xmp: xmp).identity,
+            version: ProfileLookBake.version,
+            name: "Adobe Color",
+        )
+        let photo = try session(Self.patches)
+        let start = try render(photo, look: standard, engine: engine)
+        #expect(try render(photo, look: color.withAmount(0), engine: engine) == start)
+        for red in [0.0, 75.0] {
+            let gains = SIMD3<Float>(Float(exp2(0.3 * red / 100)), 1, Float(exp2(-0.3 * red / 100)))
+            func manual(_ strength: Float) throws -> [SIMD3<Float>] {
+                try render(session(Self.patches.map { $0 * gains * strength }), look: standard, engine: engine)
+            }
+            let one = try render(photo, look: color, engine: engine, balanceShift: red)
+            let error = try HueSatMapTests.worst(one, manual(factor))
+            #expect(error < 0.004)
+            #expect(try HueSatMapTests.worst(one, manual(factor * factor)) > 0.02)
+            #expect(try HueSatMapTests.worst(one, manual(1)) > 0.02)
+        }
+        #expect(try render(photo, look: standard, engine: engine) == start)
     }
 
     @Test func `an XMP look renders over its base, at its Amount`() throws {
