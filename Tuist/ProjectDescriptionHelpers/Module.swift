@@ -184,7 +184,12 @@ public extension Target {
         extraDependencies: [TargetDependency] = [],
         resources: ResourceFileElements? = nil,
     ) -> Target {
-        .target(
+        // Keep the localized inspector inside the direct-download budget. Leave engine hot loops at -O.
+        var optimized = releaseSettings
+        if module == .ui {
+            optimized["SWIFT_OPTIMIZATION_LEVEL"] = "-Osize"
+        }
+        return .target(
             name: module.name,
             destinations: module.destinations,
             product: .framework,
@@ -203,8 +208,8 @@ public extension Target {
                         settings: typeCheckGuard
                             .merging(module.isEngineLayer ? ["SWIFT_OPTIMIZATION_LEVEL": "-O"] : [:]) { $1 },
                     ),
-                    .release(name: .release, settings: releaseSettings),
-                    .release(name: .appStore, settings: releaseSettings),
+                    .release(name: .release, settings: optimized),
+                    .release(name: .appStore, settings: optimized),
                 ],
             ),
         )
