@@ -747,6 +747,24 @@
                 )) }
                 try app.wait("the \(mode) spot") { $0.recipe.spots.count > before }
             }
+            for state in [true, false] {
+                try app.wait("structure switch") { _ in
+                    guard let window = Views.editorWindow else { return false }
+                    return Views.find("heal.structure", in: window) != nil
+                }
+                try app.main { _ in
+                    guard let window = Views.editorWindow,
+                          let frame = Views.find("heal.structure", in: window)
+                    else { throw ScenarioFailure("Missing structure switch") }
+                    let point = NSPoint(x: frame.maxX - 14, y: frame.midY)
+                    let hit = window.contentView?.superview?.hitTest(point)
+                    guard let control = (Views.accessible("heal.structure", in: window) as? NSSwitch) ??
+                        (hit as? NSSwitch) ?? (hit?.superview as? NSSwitch)
+                    else { throw ScenarioFailure("No switch at \(Views.ancestry(hit))") }
+                    control.performClick(nil)
+                }
+                try app.wait("preserve structure") { $0.recipe.spots.last?.preserveStructure == state }
+            }
             for parameter in [ParameterID.spotSize, .spotFeather, .spotOpacity] {
                 try app.set(parameter, parameter.spec.clamp(parameter.spec.defaultValue + 5))
                 app.covered(.parameter(parameter), via: .model)

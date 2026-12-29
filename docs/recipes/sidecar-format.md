@@ -422,6 +422,7 @@ Remove, Heal and Clone spots apply in order, before everything else, each to the
 | `radius` | number | **Required.** A fraction of the image height: the circle's or brush's radius (the Size slider gives 0.004 to 0.204), or how far a region grows past its edge (0.005). |
 | `feather` | number | **Required.** 0 to 100: the share of the radius that fades out. |
 | `opacity` | number | **Required.** 0 to 100. |
+| `preserveStructure` | boolean | Optional, defaults to false. Try a single continuous source for a Remove spot before patch filling. Stored fills still take precedence. |
 | `fill` | generated fill? | A Remove spot's fill made by a generative model, used instead of filling the spot from the photo. A reader that doesn't know the field keeps it and fills the spot from the photo. |
 
 A spot whose opacity or radius is 0, or a Heal or Clone spot whose source is its center, changes nothing.

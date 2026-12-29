@@ -44,6 +44,23 @@ struct HealToolPanel: View {
                 )
             }
 
+            if let spot = selected, spot.mode == .remove, spot.fill == nil {
+                Toggle(
+                    String(localized: "Preserve lines and texture"),
+                    isOn: Binding(get: { spot.preserveStructure }, set: { active in
+                        model
+                            .updateSpot(spot.id, name: String(localized: "Preserve lines and texture")) {
+                                $0.preserveStructure = active
+                            }
+                    }),
+                ).toggleStyle(.switch).controlSize(.small).font(Theme.labelFont)
+                    .automationIdentifier("heal.structure")
+                    .help(
+                        String(
+                            localized: "Try one continuous source. Falls back to patch filling if the edges do not match.",
+                        ),
+                    )
+            }
             if (selected?.mode ?? model.spotMode) == .remove, model.offersGenerativeFill {
                 generativeRows(selected)
             }

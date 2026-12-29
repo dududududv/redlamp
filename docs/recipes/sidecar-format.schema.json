@@ -874,6 +874,7 @@
           "description": "The share of the radius that fades out."
         },
         "opacity": { "type": "number", "minimum": 0, "maximum": 100 },
+        "preserveStructure": { "type": "boolean", "default": false },
         "fill": {
           "$ref": "#/$defs/generatedFill",
           "description": "A Remove spot's fill made by a generative model, used instead of filling it from the photo."

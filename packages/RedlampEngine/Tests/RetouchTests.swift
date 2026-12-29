@@ -640,3 +640,65 @@ struct RetouchTests {
         #expect(RetouchStage.placement(outside, orientation: 1, width: 400, height: 300) == nil)
     }
 }
+
+extension RetouchTests {
+    @Test func `continuous donor`() throws {
+        let filler = ContentAwareFill(device: device, queue: queue, kernels: kernels)
+        let w = 132, h = 102
+        let mask = (0 ..< w * h).map { i in abs(i % w - 66) < 19 && abs(i / w - 51) < 15 }
+        for scene in 0 ... 2 {
+            var pixels = [SIMD3<Float>]()
+            for i in 0 ..< w * h {
+                let x = i % w, y = i / w
+                let code: Float = switch scene {
+                case 0: abs(x - 2 * y + 36) < 5 ? 0.9 : 0.16
+                case 1: (x % 16 < 3 || y % 12 < 3) ? 0.1 : 0.7
+                default: 0.36 + 0.092 * sin(Float(x) * 0.35 + Float(y) * 1.43) + 0.04 * cos(Float(x + y) * 0.9)
+                }
+                pixels.append(SIMD3(repeating: code + Float((i * 23) % 19) / 1100))
+            }
+            let r = ContentAwareFill.Region(width: w, height: h, pixels: pixels, hole: mask)
+            var errors = [Double]()
+            for flag in [false, true] {
+                let offsets = try filler.fill(r, preserveStructure: flag)
+                var error = 0.0, donors = Set<Int>(), bad = 0
+                for i in mask.indices where mask[i] {
+                    let j = i + Int(offsets[i].x) + w * Int(offsets[i].y)
+                    guard !mask[j] else { Issue.record("Sampled a removed pixel"); return }
+                    donors.insert(j)
+                    let delta = abs(pixels[i].x - pixels[j].x)
+                    error += Double(delta)
+                    if delta > 0.2 {
+                        bad += 1
+                    }
+                }
+                errors.append(error / Double(mask.filter(\.self).count))
+                try print("Donor", scene, flag, #require(errors.last), bad, donors.count)
+            }
+            #expect(errors[1] <= errors[0] + 0.003)
+            if scene == 1 {
+                #expect(errors[1] < 0.01)
+            }
+            var blocked = r
+            blocked.avoided = Array(repeating: true, count: w * h)
+            #expect(try filler.continuousSource(blocked) == nil)
+        }
+    }
+
+    @Test func `structure round trip`() throws {
+        var spot = RetouchSpot(
+            mode: .remove,
+            center: ImagePoint(x: 0.5, y: 0.5),
+            source: ImagePoint(x: 0, y: 0),
+            radius: 0.2,
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let data = try encoder.encode(spot)
+        #expect(!String(decoding: data, as: UTF8.self).contains("preserveStructure"))
+        spot.preserveStructure = true
+        #expect(try JSONDecoder().decode(RetouchSpot.self, from: encoder.encode(spot)) == spot)
+        spot.preserveStructure = false
+        #expect(try encoder.encode(spot) == data)
+    }
+}

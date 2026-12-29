@@ -55,6 +55,8 @@ public struct RetouchSpot: Codable, Sendable, Hashable, Identifiable {
     /// A Remove spot's fill made by a generative model (RM-10), in place of filling it from the
     /// photo around it. A build that doesn't know it keeps it and fills the spot from the photo.
     public var fill: GeneratedFill?
+    /// Opt in per spot. Omitted on existing recipes and when the switch is off.
+    public var preserveStructure = false
     /// Fields written by a newer Redlamp, written back unchanged.
     public var unknownFields: [String: JSONValue] = [:]
 
@@ -96,7 +98,7 @@ public struct RetouchSpot: Codable, Sendable, Hashable, Identifiable {
     }
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case id, mode, center, source, stroke, region, radius, feather, opacity, fill
+        case id, mode, center, source, stroke, region, radius, feather, opacity, fill, preserveStructure
     }
 
     public init(from decoder: Decoder) throws {
@@ -110,6 +112,7 @@ public struct RetouchSpot: Codable, Sendable, Hashable, Identifiable {
         radius = try container.decode(Double.self, forKey: .radius)
         feather = try container.decode(Double.self, forKey: .feather)
         opacity = try container.decode(Double.self, forKey: .opacity)
+        preserveStructure = try container.decodeIfPresent(Bool.self, forKey: .preserveStructure) ?? false
         fill = try container.decodeIfPresent(GeneratedFill.self, forKey: .fill)
         unknownFields = try decoder.container(keyedBy: DynamicCodingKey.self)
             .unknownFields(excluding: Set(CodingKeys.allCases.map(\.stringValue)))
@@ -130,6 +133,9 @@ public struct RetouchSpot: Codable, Sendable, Hashable, Identifiable {
         try container.encode(radius, forKey: .radius)
         try container.encode(feather, forKey: .feather)
         try container.encode(opacity, forKey: .opacity)
+        if preserveStructure {
+            try container.encode(true, forKey: .preserveStructure)
+        }
         try container.encodeIfPresent(fill, forKey: .fill)
     }
 }

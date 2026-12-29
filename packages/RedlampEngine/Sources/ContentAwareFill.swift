@@ -54,7 +54,10 @@ final class ContentAwareFill {
 
     /// Where each hole pixel copies from, as a move in the region's texels (zero outside the hole,
     /// and wherever no candidate fits).
-    func fill(_ region: Region) throws -> [SIMD2<Int32>] {
+    func fill(_ region: Region, preserveStructure: Bool = false) throws -> [SIMD2<Int32>] {
+        if preserveStructure, let moves = try continuousSource(region) {
+            return moves
+        }
         let (width, height, half) = (region.width, region.height, Self.half)
         let count = width * height
         var offsets = [SIMD2<Int32>](repeating: .zero, count: count)
@@ -341,5 +344,128 @@ final class ContentAwareFill {
             }
         }
         return sum
+    }
+}
+
+extension ContentAwareFill {
+    /// Use one continuous donor when the rim agrees on all sides. This keeps
+    /// line phase and texture intact, unlike independent patches. A donor box
+    /// includes a margin for reconstruction and cannot cross another removal.
+    func continuousSource(_ r: Region) throws -> [SIMD2<Int32>]? {
+        let w = r.width, h = r.height
+        guard w >= 16, h >= 16, w <= 600, h <= 600 else { return nil }
+        var left = w, right = 0, top = h, bottom = 0
+        var rim = [Int]()
+        var area = 0
+        let pitch = w + 1
+        var integral = [Int](repeating: 0, count: pitch * (h + 1))
+        for y in 0 ..< h {
+            var row = 0
+            for x in 0 ..< w {
+                let i = y * w + x
+                if r.avoids(i) || !r.knows(i) {
+                    row += 1
+                }
+                integral[(y + 1) * pitch + x + 1] = integral[y * pitch + x + 1] + row
+                if r.hole[i] {
+                    left = min(left, x)
+                    right = max(right, x)
+                    top = min(top, y)
+                    bottom = max(bottom, y)
+                    area += 1
+                } else if r.knows(i), !r.avoids(i), x >= 2, y >= 2, x < w - 2, y < h - 2,
+                          r.hole[i + 2] || r.hole[i - 2] || r.hole[i + 2 * w] || r.hole[i - 2 * w] {
+                    rim.append(i)
+                }
+            }
+        }
+        guard area >= 144, rim.count >= 32, left >= 3, top >= 3, right + 3 < w, bottom + 3 < h else { return nil }
+        let samples = (0 ..< min(80, rim.count)).map { rim[$0 * rim.count / min(80, rim.count)] }
+        var best = Float(samples.count) * 3 * 0.045 * 0.045
+        var move = SIMD2<Int32>.zero
+        for dy in (3 - top) ..< (h - 3 - bottom) {
+            try Task.checkCancellation()
+            let a = (top + dy - 3) * pitch, b = (bottom + dy + 4) * pitch
+            for dx in (3 - left) ..< (w - 3 - right) {
+                let l = left + dx - 3, u = right + dx + 4
+                guard integral[b + u] - integral[b + l] == integral[a + u] - integral[a + l] else { continue }
+                var cost: Float = 0
+                let shift = dy * w + dx
+                for i in samples {
+                    cost += simd_distance_squared(r.pixels[i], r.pixels[i + shift])
+                    if cost >= best {
+                        break
+                    }
+                }
+                if cost < best {
+                    best = cost
+                    move = SIMD2(Int32(dx), Int32(dy))
+                    if cost == 0 {
+                        break
+                    }
+                }
+            }
+            if best == 0 {
+                break
+            }
+        }
+        if move == .zero {
+            // A full row of windows may not fit on either side. Try two half
+            // donors only where their overlap and the entire rim agree.
+            for horizontal in [true, false] {
+                let lo = horizontal ? left : top
+                let hi = horizontal ? right : bottom
+                let end = horizontal ? w : h
+                let mid = (lo + hi) / 2
+                let first = max(mid - lo, hi - mid) + 5
+                let limit = min(lo, end - hi - 1) - 3
+                if first > limit {
+                    continue
+                }
+                for step in first ... limit {
+                    try Task.checkCancellation()
+                    let delta = horizontal ? step : step * w
+                    func clean(_ offset: Int, _ a: Int, _ b: Int) -> Bool {
+                        let x0 = horizontal ? a + offset : left - 3
+                        let x1 = horizontal ? b + offset : right + 3
+                        let y0 = horizontal ? top - 3 : a + offset
+                        let y1 = horizontal ? bottom + 3 : b + offset
+                        return integral[(y1 + 1) * pitch + x1 + 1] - integral[(y1 + 1) * pitch + x0] ==
+                            integral[y0 * pitch + x1 + 1] - integral[y0 * pitch + x0]
+                    }
+                    guard clean(-step, lo - 3, mid + 2), clean(step, mid - 2, hi + 3) else { continue }
+                    func near(_ i: Int) -> Bool {
+                        (horizontal ? i % w : i / w) <= mid
+                    }
+                    guard rim.allSatisfy({ i in simd_distance_squared(
+                        r.pixels[i],
+                        r.pixels[i + (near(i) ? -delta : delta)],
+                    ) < 0.005 }) else { continue }
+                    var agrees = true
+                    for v in (horizontal ? top : left) ... (horizontal ? bottom : right) {
+                        for u in mid - 2 ... mid + 2 {
+                            let i = horizontal ? v * w + u : u * w + v
+                            if !(simd_distance_squared(r.pixels[i - delta], r.pixels[i + delta]) < 0.005) {
+                                agrees = false
+                            }
+                        }
+                    }
+                    if agrees {
+                        let shift = horizontal ? SIMD2(Int32(step), 0) : SIMD2(0, Int32(step))
+                        return r.hole.indices.map { i in r.hole[i] ? (near(i) ? .zero &- shift : shift) : .zero }
+                    }
+                }
+            }
+            return nil
+        }
+        let shift = Int(move.y) * w + Int(move.x)
+        var error: Float = 0
+        for i in rim {
+            let delta = simd_distance_squared(r.pixels[i], r.pixels[i + shift])
+            guard delta < 0.12 else { return nil }
+            error += delta
+        }
+        guard error < Float(rim.count) * 3 * 0.045 * 0.045 else { return nil }
+        return r.hole.map { $0 ? move : .zero }
     }
 }

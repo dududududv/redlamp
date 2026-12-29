@@ -3937,3 +3937,5 @@
 "The enlargement did not produce a usable image." = "未能生成可用的放大图像。";
 "Reduced to 2× to stay within the memory budget." = "受内存预算限制，已改用 2 倍放大。";
 "Experimental · Uses the unedited original. Fine text and textures may change. Saves an 8-bit sRGB PNG." = "实验功能 · 使用未经编辑的原片，小字和纹理可能失真。保存为 8 位 sRGB PNG。";
+"Preserve lines and texture" = "保留线条和纹理";
+"Try one continuous source. Falls back to patch filling if the edges do not match." = "优先使用一片连续的纹理，边缘不匹配时沿用原修复。";

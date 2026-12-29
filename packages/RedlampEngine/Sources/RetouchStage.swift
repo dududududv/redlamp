@@ -419,7 +419,7 @@ final class RetouchStage: @unchecked Sendable {
                     try computeFill(
                         placement, window: window, texture: texture, owner: original,
                         avoiding: (later + earlier).compactMap { placements[$0] },
-                        replacing: later.compactMap { placements[$0] },
+                        replacing: later.compactMap { placements[$0] }, preserveStructure: spot.preserveStructure,
                     )
                 }
                 fillOrder.append(key)
@@ -771,7 +771,7 @@ final class RetouchStage: @unchecked Sendable {
     /// now is, copying from none of `avoiding` and matching on none of `replacing`.
     private func computeFill(
         _ placement: Placement, window: FillWindow, texture: any MTLTexture, owner: ImageSession,
-        avoiding: [Placement], replacing: [Placement],
+        avoiding: [Placement], replacing: [Placement], preserveStructure: Bool,
     ) throws -> FillMap? {
         fillsComputed += 1
         let (level, scale) = (window.level, window.scale)
@@ -817,7 +817,7 @@ final class RetouchStage: @unchecked Sendable {
         }
         let moves = try filler.fill(ContentAwareFill.Region(
             width: width, height: height, pixels: pixels, hole: hole, avoided: avoided, replaced: replaced,
-        ))
+        ), preserveStructure: preserveStructure)
         // Around the hole, each texel takes the nearest hole texel's move, so the fill reaches
         // the spot's rim, where Heal's seams are measured.
         var offsets = moves.map { SIMD2(Float($0.x), Float($0.y)) * scale }
