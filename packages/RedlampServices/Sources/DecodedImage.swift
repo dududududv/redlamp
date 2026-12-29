@@ -116,6 +116,7 @@ public struct DecodedImage: Sendable {
     public var dngProfile: DNGProfile?
     /// The lens correction the file carries (DNG opcodes, Sony's tags), EXIF-oriented.
     public var lensCorrection: LensCorrection?
+    public var stackLensApplied = false
     /// Row and column offsets from the optical-black margins, when they show banding.
     public var banding: BandingCorrection?
     /// Linear samples the camera has already multiplied by the as-shot white balance, as LibRaw

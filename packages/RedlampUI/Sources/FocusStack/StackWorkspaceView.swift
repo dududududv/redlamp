@@ -60,7 +60,7 @@ struct StackWorkspaceView: View {
                 Label(String(localized: "Retouch"), systemImage: "paintbrush.pointed")
             }
             .toggleStyle(.button)
-            .disabled(workspace.preview == nil)
+            .disabled(workspace.preview == nil || workspace.hasChanges)
             .help(String(localized: "Paint a frame, or another method's result, over the merge"))
             Toggle(String(localized: "Depth"), isOn: $workspace.showsDepth)
                 .toggleStyle(.button)
@@ -85,7 +85,7 @@ struct StackWorkspaceView: View {
                     .interpolation(.high)
                     .scaledToFit()
                     .overlay {
-                        if workspace.isRetouching, !workspace.isMerging {
+                        if workspace.isRetouching, !workspace.isMerging, !workspace.hasChanges {
                             RetouchCanvas(workspace: workspace)
                         }
                     }
@@ -112,15 +112,26 @@ struct StackWorkspaceView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack {
-                if let report = workspace.preview?.report {
+                if let message = workspace.errorMessage, workspace.preview != nil {
+                    Text(verbatim: message).foregroundStyle(.orange).lineLimit(1).help(message)
+                } else if let report = workspace.preview?.report {
                     Text(summary(report))
                 }
                 Spacer()
+                Toggle(String(localized: "Correct lens distortion before alignment"), isOn: $workspace.correctLens)
+                    .toggleStyle(.switch).controlSize(.small)
+                    .disabled(workspace.isMerging || !workspace.strokes.isEmpty)
+                    .help(
+                        String(
+                            localized: "Requires a fixed focal length and embedded RAW distortion data. Undo retouch strokes before changing geometry.",
+                        ),
+                    )
+                    .automationIdentifier("stack.correctLens")
             }
             .font(Theme.captionFont)
             .foregroundStyle(Theme.tertiaryLabel)
             .padding(.horizontal, 16)
-            .frame(height: 22)
+            .frame(height: 30)
         }
     }
 

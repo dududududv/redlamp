@@ -18,6 +18,8 @@ public struct FocusStackDocument: Codable, Sendable, Hashable {
     public static let fileExtension = "redlampstack"
 
     public var version = 1
+    /// Use the embedded distortion model before alignment. Missing on original stacks.
+    public var correctLens: Bool?
     /// Frame paths in focus order, relative to the document's folder when inside it.
     public var frames: [String]
     /// Frames the user left out, kept so they can be put back.

@@ -3,6 +3,7 @@ import Metal
 import MetalPerformanceShaders
 import RedlampEngineAPI
 import RedlampKernels
+import RedlampServices
 import simd
 
 /// Focus stacking on the GPU: analysis copies for alignment, warping frames into the reference,
@@ -74,7 +75,7 @@ final class FocusStacker {
         transform: Similarity,
         gain: SIMD3<Float>,
         into output: any MTLTexture,
-        commands: any MTLCommandBuffer,
+        commands: any MTLCommandBuffer, lens: LensCorrection? = nil,
     ) throws {
         guard let encoder = commands.makeComputeCommandEncoder() else { throw EngineError.gpuUnavailable }
         encoder.label = "Stack warp"
@@ -83,11 +84,68 @@ final class FocusStacker {
             gain: SIMD4(gain, 1),
             size: SIMD4(Int32(output.width), Int32(output.height), Int32(frame.width), Int32(frame.height)),
         )
+        let size = PixelSize(width: frame.width, height: frame.height)
+        let center = lens?.center ?? .zero
+        let scale = lens?.offsetScale(imageSize: size) ?? .zero
+        var optical = SIMD4<Float>(Float(center.x), Float(center.y), Float(scale.x), Float(scale.y))
+        let entries = lens.map(LensTable.entries) ?? LensTable.identity
+        encoder.setBytes(&optical, length: 16, index: 1)
+        entries.withUnsafeBytes { encoder.setBytes($0.baseAddress!, length: $0.count, index: 2) }
         encoder.setComputePipelineState(kernels.stackWarp)
         encoder.setTexture(frame, index: 0)
         encoder.setTexture(output, index: 1)
         encoder.setBytes(&params, length: MemoryLayout<StackWarpParams>.stride, index: 0)
         encoder.dispatchGrid(width: output.width, height: output.height, pipeline: kernels.stackWarp)
         encoder.endEncoding()
+    }
+}
+
+extension FocusStacker {
+    static func validateLens(_ frame: DecodedImage, against first: DecodedImage?) throws {
+        guard frame.isRaw, let focal = frame.info.focalLength, focal.isFinite, focal > 0,
+              let model = frame.info.model,!model.isEmpty,
+              let lens = frame.lensCorrection, lens.isValid, !lens.distortion.isEmpty,
+              first.map({ base in
+                  base.info.model == model && base.info.lens == frame.info.lens &&
+                      base.width == frame.width && base.height == frame.height &&
+                      base.orientation == frame.orientation && abs((base.info.focalLength ?? 0) - focal) <= 0.1
+              }) ?? true
+        else {
+            throw EngineError
+                .renderFailed(
+                    String(
+                        localized: "Use RAW frames with embedded distortion data, the same camera, lens and focal length.",
+                    ),
+                )
+        }
+    }
+
+    /// Both analysis and fusion start from a fresh demosaic. The same transform
+    /// also applies to any source a photographer brushes back over the merge.
+    func corrected(_ frame: any MTLTexture, lens: LensCorrection?) throws -> any MTLTexture {
+        guard let lens, lens.isValid, !lens.distortion.isEmpty,
+              (0 ... 1).contains(lens.center.x), (0 ... 1).contains(lens.center.y),
+              lens.distortion.allSatisfy({ (0.25 ... 2).contains($0.y) }),
+              let commands = queue.makeCommandBuffer()
+        else { throw EngineError.renderFailed(String(localized: "Missing or invalid distortion data.")) }
+        let size = PixelSize(width: frame.width, height: frame.height)
+        let filled = lens.filling(imageSize: size)
+        guard filled.isValid
+        else { throw EngineError.renderFailed(String(localized: "Missing or invalid distortion data.")) }
+        let out = try makeTexture(.rgba16Float, frame.width, frame.height)
+        try encodeWarp(
+            frame,
+            transform: .identity,
+            gain: SIMD3(repeating: 1),
+            into: out,
+            commands: commands,
+            lens: filled,
+        )
+        commands.commit()
+        commands.waitUntilCompleted()
+        if let error = commands.error {
+            throw error
+        }
+        return out
     }
 }

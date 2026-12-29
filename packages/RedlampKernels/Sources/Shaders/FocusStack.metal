@@ -23,6 +23,8 @@ kernel void rl_stack_warp(
     texture2d<float, access::read> source [[texture(0)]],
     texture2d<float, access::write> out [[texture(1)]],
     constant StackWarpParams &p [[buffer(0)]],
+    constant float4 &optical [[buffer(1)]],
+    constant float4 *lens [[buffer(2)]],
     uint2 gid [[thread_position_in_grid]])
 {
     if (int(gid.x) >= p.size.x || int(gid.y) >= p.size.y) return;
@@ -30,6 +32,15 @@ kernel void rl_stack_warp(
     float2 at = float2(
         p.transform.x * position.x - p.transform.y * position.y + p.transform.z,
         p.transform.y * position.x + p.transform.x * position.y + p.transform.w);
+    // Green-channel geometry only. Table layout and radial reach match LensTable.
+    if (optical.z > 0.0f) {
+        float2 size = float2(p.size.zw);
+        float2 offset = (at + 0.5f) / size - optical.xy;
+        float index = clamp(length(offset * optical.zw) * (63.0f / 1.5f), 0.0f, 63.0f);
+        int lo = min(int(index), 62);
+        float scale = mix(lens[lo].y, lens[lo + 1].y, index - float(lo));
+        at = (optical.xy + offset * scale) * size - 0.5f;
+    }
     int2 last = p.size.zw - 1;
     bool inside = at.x >= 0.0f && at.y >= 0.0f && at.x <= float(last.x) && at.y <= float(last.y);
     int2 base = int2(floor(at));

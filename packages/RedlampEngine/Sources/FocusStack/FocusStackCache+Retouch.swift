@@ -42,7 +42,12 @@ extension FocusStackCache {
         let frames = document.frameURLs(at: url)
         switch source {
         case let .strategy(strategy):
-            let other = try merged(frames, strategy: strategy, documentURL: url)
+            let other = try merged(
+                frames,
+                strategy: strategy,
+                documentURL: url,
+                correctLens: stack.decoded.stackLensApplied,
+            )
             return Self.recropped(other.decoded.samples, from: other.crop, to: stack.crop)
         case let .frame(path):
             guard let index = document.frames.firstIndex(of: path) else {
@@ -58,6 +63,10 @@ extension FocusStackCache {
         let builder = SessionBuilder(device: device, queue: queue, kernels: kernels)
         let stacker = FocusStacker(device: device, queue: queue, kernels: kernels)
         let frame = try builder.demosaic(decoder.decode(url))
+        let input = stack.decoded.stackLensApplied ? try stacker.corrected(
+            frame.texture,
+            lens: frame.decoded.lensCorrection,
+        ) : frame.texture
         let warped = try stacker.makeTexture(.rgba16Float, stack.frameWidth, stack.frameHeight)
         let crop = stack.crop
         let rowBytes = crop.width * 8
@@ -67,7 +76,7 @@ extension FocusStackCache {
             throw EngineError.gpuUnavailable
         }
         try stacker.encodeWarp(
-            frame.texture, transform: stack.alignment.transforms[index], gain: stack.alignment.gains[index],
+            input, transform: stack.alignment.transforms[index], gain: stack.alignment.gains[index],
             into: warped, commands: commands,
         )
         guard let blit = commands.makeBlitCommandEncoder() else { throw EngineError.gpuUnavailable }

@@ -22,6 +22,7 @@ struct StackMetadata: Codable {
     var make: String?
     var model: String?
     var lens: String?
+    var stackLensApplied: Bool?
     var iso: Double?
     var exposureTime: Double?
     var aperture: Double?
@@ -66,6 +67,7 @@ struct StackMetadata: Codable {
         make = info.make
         model = info.model
         lens = info.lens
+        stackLensApplied = decoded.stackLensApplied
         iso = info.iso
         exposureTime = info.exposureTime
         aperture = info.aperture
@@ -108,6 +110,7 @@ struct StackMetadata: Codable {
                 a: SIMD3(noiseA[0], noiseA[1], noiseA[2]), b: SIMD3(noiseB[0], noiseB[1], noiseB[2]),
             )
         }
+        decoded.stackLensApplied = stackLensApplied == true
         return decoded
     }
 }

@@ -47,7 +47,7 @@
             }
             do {
                 defer { try? app.main { $0.applyDebugCommand("filmstrip", "hidden") } }
-                let marked = frames.map { "\($0): suggested for a focus stack" }
+                let marked = frames.map { "\($0): \(String(localized: "suggested for a focus stack"))" }
                 do {
                     try app.wait("the filmstrip to mark the bracket's frames", timeout: 10) { _ in
                         filmstripMarks(frames) == marked
@@ -67,6 +67,18 @@
             try app.wait("the merge's preview", timeout: 240) { model in
                 model.stackWorkspace.map { $0.preview != nil && !$0.isMerging } ?? false
             }
+            let url = try app.main { $0.stackWorkspace!.documentURL }
+            let previous = try Data(contentsOf: url)
+            try app.run("reject an uncalibrated JPEG bracket") { model in
+                model.stackWorkspace?.correctLens = true
+                await model.stackWorkspace?.merge()
+            }
+            try app.wait("calibration error with previous preview") {
+                $0.stackWorkspace?.errorMessage != nil && $0.stackWorkspace?.preview != nil && $0.stackWorkspace?
+                    .correctLens == false
+            }
+            let unchanged = try Data(contentsOf: url)
+            try app.expect(previous == unchanged, "A failed optical merge changed the document")
             for strategy in FocusStackStrategy.allCases {
                 try app.run("the \(strategy) method", timeout: 300) { model in
                     model.stackWorkspace?.strategy = strategy

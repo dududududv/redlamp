@@ -3939,3 +3939,7 @@
 "Experimental · Uses the unedited original. Fine text and textures may change. Saves an 8-bit sRGB PNG." = "实验功能 · 使用未经编辑的原片，小字和纹理可能失真。保存为 8 位 sRGB PNG。";
 "Preserve lines and texture" = "保留线条和纹理";
 "Try one continuous source. Falls back to patch filling if the edges do not match." = "优先使用一片连续的纹理，边缘不匹配时沿用原修复。";
+"Correct lens distortion before alignment" = "对齐前校正镜头畸变";
+"Requires a fixed focal length and embedded RAW distortion data. Undo retouch strokes before changing geometry." = "需要固定焦段和 RAW 内嵌畸变数据。更改校正前请先撤销修补笔画。";
+"Use RAW frames with embedded distortion data, the same camera, lens and focal length." = "请选择同机身、同镜头、同焦段且包含畸变数据的 RAW 组。";
+"Missing or invalid distortion data." = "缺少有效的镜头畸变数据。";

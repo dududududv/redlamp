@@ -4,7 +4,7 @@ import Observation
 import RedlampEngineAPI
 
 /// The Stack workspace's state: which frames go in, how they are merged, and the result.
-/// Every merge rewrites the document first, so what's shown is always what's saved.
+/// Only a successfully previewed merge can replace the document.
 @MainActor
 @Observable
 public final class StackWorkspaceModel: Identifiable {
@@ -18,6 +18,7 @@ public final class StackWorkspaceModel: Identifiable {
     /// Included frames the preview's merge left out because they couldn't be read.
     public private(set) var unreadable: Set<URL> = []
     public var strategy = FocusStackStrategy.auto
+    public var correctLens = false
     public var showsDepth = false
     public private(set) var preview: FocusStackPreview?
     /// 0 ... 1 while merging, else nil.
@@ -64,6 +65,7 @@ public final class StackWorkspaceModel: Identifiable {
     @ObservationIgnored private var depthMap: DepthMap?
 
     private struct Settings: Equatable {
+        var correctLens: Bool
         var strategy: FocusStackStrategy
         var excluded: Set<URL>
         var strokes: [FocusStackStroke]
@@ -85,6 +87,7 @@ public final class StackWorkspaceModel: Identifiable {
                 $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending
             }
             strategy = document.strategy
+            correctLens = document.correctLens == true
             strokes = document.retouch ?? []
         } catch {
             errorMessage = error.localizedDescription
@@ -97,7 +100,7 @@ public final class StackWorkspaceModel: Identifiable {
 
     /// Whether the settings differ from what the preview shows.
     public var hasChanges: Bool {
-        merged != Settings(strategy: strategy, excluded: excluded, strokes: strokes)
+        merged != Settings(correctLens: correctLens, strategy: strategy, excluded: excluded, strokes: strokes)
     }
 
     public var isMerging: Bool {
@@ -122,7 +125,7 @@ public final class StackWorkspaceModel: Identifiable {
     /// Saves the document and merges it, or reads the merge from the cache.
     public func merge() async {
         guard !isMerging else { return }
-        let settings = Settings(strategy: strategy, excluded: excluded, strokes: strokes)
+        let settings = Settings(correctLens: correctLens, strategy: strategy, excluded: excluded, strokes: strokes)
         errorMessage = nil
         progress = 0
         defer { progress = nil }
@@ -131,15 +134,23 @@ public final class StackWorkspaceModel: Identifiable {
                 frames: included, excluded: frames.filter(excluded.contains), strategy: strategy, at: documentURL,
             )
             document.retouch = strokes.isEmpty ? nil : strokes
-            try document.write(to: documentURL)
+            document.correctLens = correctLens ? true : nil
+            // Validate in the same directory so relative source paths resolve.
+            // An unsupported bracket must leave the last usable document intact.
+            let trial = documentURL.deletingLastPathComponent()
+                .appendingPathComponent(".\(UUID().uuidString).redlampstack")
+            try document.write(to: trial)
+            defer { try? FileManager.default.removeItem(at: trial) }
             let preview = try await engine
-                .focusStack(at: documentURL, maxLongEdge: Self.previewLongEdge) { [weak self] value in
+                .focusStack(at: trial, maxLongEdge: Self.previewLongEdge) { [weak self] value in
                     Task { @MainActor [weak self] in
                         if self?.progress != nil {
                             self?.progress = value
                         }
                     }
                 }
+            try Task.checkCancellation()
+            try document.write(to: documentURL)
             let frames = included
             self.preview = preview
             unreadable = Set((preview.report.failedFrames ?? []).compactMap { failed in
@@ -151,6 +162,12 @@ public final class StackWorkspaceModel: Identifiable {
             depthMap = Self.depthMap(preview.depth)
             merged = settings
         } catch {
+            if let merged {
+                correctLens = merged.correctLens
+                strategy = merged.strategy
+                excluded = merged.excluded
+                strokes = merged.strokes
+            }
             errorMessage = error.localizedDescription
         }
     }

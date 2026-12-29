@@ -349,3 +349,70 @@ struct StackTestScene {
         return LumaImage(width: width, height: height, pixels: pixels)
     }
 }
+
+extension FocusStackTests {
+    @Test func `stack distortion`() throws {
+        let stacker = FocusStacker(device: device, queue: queue, kernels: kernels)
+        let w = 320, h = 240
+        let ramp = LumaImage(width: w, height: h, pixels: (0 ..< (w * h)).map { Float($0 % w) / Float(w) })
+        let src = try texture(ramp)
+        let lens = LensCorrection(
+            source: .sony,
+            center: SIMD2(repeating: 0.5),
+            radii: [0, 1],
+            distortion: [SIMD3(repeating: 1), SIMD3(repeating: 0.9)],
+            vignetting: [],
+        )
+        let corrected = try stacker.corrected(src, lens: lens)
+        let bytes = try halves(corrected, level: 0)
+        for x in [5, 160, 314] {
+            let offset = Double(x) + 0.5 - 160
+            let expected = 159.5 + offset * (1 - 0.1 * abs(offset) / 200)
+            let actual = Double(Float16(bitPattern: bytes[(120 * w + x) * 4])) * Double(w)
+            print("Stack geometry", x, expected, actual)
+            #expect(abs(actual - expected) < 0.3)
+        }
+        #expect(throws: (any Error).self) { try stacker.corrected(src, lens: nil) }
+        let scenes = syntheticStack(frames: 3, width: w, height: h) { x, _ in x < 160 ? 0 : 2 }
+        let merged = try stacker.merge(frameCount: 3, load: { i in
+            try stacker.corrected(self.texture(scenes[i]), lens: lens)
+        })
+        print("Stack corrected correlations", merged.alignment.correlations)
+        #expect(merged.alignment.correlations.allSatisfy { $0 > 0.75 })
+        let source = URL(fileURLWithPath: #filePath)
+        #expect(try FocusStackCache.key(frames: [source], strategy: .auto) != FocusStackCache.key(
+            frames: [source],
+            strategy: .auto,
+            correctLens: true,
+        ))
+    }
+}
+
+extension FocusStackTests {
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["REDLAMP_COMPOSITE_SAMPLES"] != nil))
+    func `embedded stack lens`() throws {
+        let root = try URL(fileURLWithPath: #require(ProcessInfo.processInfo.environment["REDLAMP_COMPOSITE_SAMPLES"]))
+        let stacker = FocusStacker(device: device, queue: queue, kernels: kernels)
+        let frames = syntheticStack(frames: 3, width: 384, height: 256) { x, _ in x < 192 ? 0 : 2 }
+        let urls = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension.lowercased() == "arw" }.sorted { $0.path < $1.path }
+        try #require(urls.count >= 2)
+        for url in [urls[0], urls[urls.count - 1]] {
+            try autoreleasepool {
+                let decoded = try ImageDecoder.decode(url)
+                print("Stack RAW", decoded.info.model ?? "unknown", decoded.lensCorrection?.distortion.count ?? 0)
+                guard decoded.lensCorrection?.distortion.isEmpty == false else {
+                    #expect(throws: (any Error).self) { try FocusStacker.validateLens(decoded, against: nil) }
+                    return
+                }
+                try FocusStacker.validateLens(decoded, against: decoded)
+                let result = try stacker.merge(
+                    frameCount: 3,
+                    load: { i in try stacker.corrected(self.texture(frames[i]), lens: decoded.lensCorrection) },
+                )
+                print("Embedded corrected", result.alignment.correlations)
+                #expect(result.alignment.correlations.allSatisfy { $0 > 0.7 })
+            }
+        }
+    }
+}

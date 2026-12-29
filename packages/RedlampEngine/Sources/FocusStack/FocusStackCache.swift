@@ -35,6 +35,7 @@ struct MergedStack: Sendable {
             baselineExposure: decoded.baselineExposure, info: info ?? decoded.info,
         )
         image.noiseProfile = decoded.noiseProfile
+        image.stackLensApplied = decoded.stackLensApplied
         return MergedStack(
             decoded: image, report: report, depth: depth, depthWidth: depthWidth, depthHeight: depthHeight,
             crop: crop, frameWidth: frameWidth, frameHeight: frameHeight, referenceURL: referenceURL,
@@ -104,13 +105,19 @@ final class FocusStackCache: Sendable {
         let folder = try root.appendingPathComponent(Self.key(
             frames: frames,
             strategy: document.strategy,
-            retouch: strokes,
+            retouch: strokes, correctLens: document.correctLens == true,
         ))
         if let cached = cached(folder, frames: frames, documentURL: url) {
             progress(1)
             return cached
         }
-        let merged = try merged(frames, strategy: document.strategy, documentURL: url, progress: progress)
+        let merged = try merged(
+            frames,
+            strategy: document.strategy,
+            documentURL: url,
+            correctLens: document.correctLens == true,
+            progress: progress,
+        )
         guard !strokes.isEmpty else { return merged }
         let retouched = try retouch(merged, with: strokes, document: document, at: url)
         try? save(retouched, to: folder, document: url)
@@ -119,14 +126,25 @@ final class FocusStackCache: Sendable {
 
     /// `frames` merged by `strategy` without retouching, from the cache or merged and cached now.
     func merged(
-        _ frames: [URL], strategy: FocusStackStrategy, documentURL: URL, progress: (Double) -> Void = { _ in },
+        _ frames: [URL], strategy: FocusStackStrategy, documentURL: URL, correctLens: Bool = false,
+        progress: (Double) -> Void = { _ in },
     ) throws -> MergedStack {
-        let folder = try root.appendingPathComponent(Self.key(frames: frames, strategy: strategy))
+        let folder = try root.appendingPathComponent(Self.key(
+            frames: frames,
+            strategy: strategy,
+            correctLens: correctLens,
+        ))
         if let cached = cached(folder, frames: frames, documentURL: documentURL) {
             progress(1)
             return cached
         }
-        let merged = try merge(frames, strategy: strategy, documentURL: documentURL, progress: progress)
+        let merged = try merge(
+            frames,
+            strategy: strategy,
+            documentURL: documentURL,
+            correctLens: correctLens,
+            progress: progress,
+        )
         try? save(merged, to: folder)
         return merged
     }
@@ -136,7 +154,11 @@ final class FocusStackCache: Sendable {
     func thumbnailFrame(for url: URL) -> URL? {
         guard let document = try? FocusStackDocument.read(url) else { return nil }
         let frames = document.frameURLs(at: url)
-        if let key = try? Self.key(frames: frames, strategy: document.strategy) {
+        if let key = try? Self.key(
+            frames: frames,
+            strategy: document.strategy,
+            correctLens: document.correctLens == true,
+        ) {
             let folder = root.appendingPathComponent(key)
             for candidate in [folder, Self.incomplete(folder)] {
                 if let data = try? Data(contentsOf: candidate.appendingPathComponent("stack.json")),
@@ -167,8 +189,16 @@ final class FocusStackCache: Sendable {
         folder.deletingLastPathComponent().appendingPathComponent(folder.lastPathComponent + "-incomplete")
     }
 
-    static func key(frames: [URL], strategy: FocusStackStrategy, retouch: [FocusStackStroke] = []) throws -> String {
+    static func key(
+        frames: [URL],
+        strategy: FocusStackStrategy,
+        retouch: [FocusStackStroke] = [],
+        correctLens: Bool = false,
+    ) throws -> String {
         var description = "v\(formatVersion) \(strategy.rawValue)"
+        if correctLens {
+            description += " optical-v1"
+        }
         if !retouch.isEmpty {
             let encoder = JSONEncoder()
             encoder.outputFormatting = .sortedKeys
@@ -193,14 +223,16 @@ final class FocusStackCache: Sendable {
     /// and reported, as long as two others do. A decoder that isn't available fails the merge at
     /// once, since no frame would decode.
     func merge(
-        _ urls: [URL], strategy: FocusStackStrategy, documentURL: URL?, progress: (Double) -> Void,
+        _ urls: [URL], strategy: FocusStackStrategy, documentURL: URL?, correctLens: Bool = false,
+        progress: (Double) -> Void,
     ) throws -> MergedStack {
         var included = Array(urls.indices)
         var failed: [FocusStackReport.FailedFrame] = []
         while true {
             do {
                 let merged = try mergeFrames(
-                    included.map { urls[$0] }, strategy: strategy, documentURL: documentURL, progress: progress,
+                    included.map { urls[$0] }, strategy: strategy, documentURL: documentURL, correctLens: correctLens,
+                    progress: progress,
                 )
                 return failed.isEmpty ? merged : merged.spread(over: included, of: urls.count, failed: failed)
             } catch let failure as FrameDecodeFailure {
@@ -219,10 +251,10 @@ final class FocusStackCache: Sendable {
     /// The first pass of a complete merge of `urls` by another method, kept in the cache, with its
     /// report: no merge method changes the frames' alignment or depth map.
     private func cachedAnalysis(
-        of urls: [URL], besides strategy: FocusStackStrategy,
+        of urls: [URL], besides strategy: FocusStackStrategy, correctLens: Bool,
     ) -> (analysis: StackAnalysis, report: FocusStackReport)? {
         for other in FocusStackStrategy.allCases where other != strategy {
-            guard let key = try? Self.key(frames: urls, strategy: other) else { continue }
+            guard let key = try? Self.key(frames: urls, strategy: other, correctLens: correctLens) else { continue }
             let folder = root.appendingPathComponent(key)
             guard let data = try? Data(contentsOf: folder.appendingPathComponent("stack.json")),
                   let metadata = try? JSONDecoder().decode(StackMetadata.self, from: data),
@@ -245,7 +277,8 @@ final class FocusStackCache: Sendable {
     }
 
     private func mergeFrames(
-        _ urls: [URL], strategy: FocusStackStrategy, documentURL: URL?, progress: (Double) -> Void,
+        _ urls: [URL], strategy: FocusStackStrategy, documentURL: URL?, correctLens: Bool = false,
+        progress: (Double) -> Void,
     ) throws -> MergedStack {
         guard urls.count >= 2 else { throw EngineError.renderFailed("a focus stack needs at least two frames") }
         guard let queue = device.makeCommandQueue() else { throw EngineError.gpuUnavailable }
@@ -253,7 +286,7 @@ final class FocusStackCache: Sendable {
         let builder = SessionBuilder(device: device, queue: queue, kernels: kernels)
         let stacker = FocusStacker(device: device, queue: queue, kernels: kernels)
         var metadata: [Int: DecodedImage] = [:]
-        let analysed = cachedAnalysis(of: urls, besides: strategy)
+        let analysed = cachedAnalysis(of: urls, besides: strategy, correctLens: correctLens)
         // The merge reads every frame twice, in order, or once when another method's merge has
         // analysed them; the next few decode on other cores (with their noise estimates) while
         // the GPU works on the current one.
@@ -289,9 +322,12 @@ final class FocusStackCache: Sendable {
                     throw failure
                 }
                 position += 1
+                if correctLens {
+                    try FocusStacker.validateLens(decoded, against: metadata[0])
+                }
                 let frame = try builder.demosaic(decoded)
                 metadata[index] = frame.decoded.calibration(noise: frame.noise)
-                return frame.texture
+                return correctLens ? try stacker.corrected(frame.texture, lens: decoded.lensCorrection) : frame.texture
             },
             progress: progress,
         )
@@ -311,9 +347,10 @@ final class FocusStackCache: Sendable {
             confidentDepthFraction: analysed?.report.confidentDepthFraction ?? Double(depth.confidentFraction),
             timings: timings,
         )
-        let decoded = reference.stacked(
+        var decoded = reference.stacked(
             samples: samples, width: crop.width, height: crop.height, frames: urls.count, url: documentURL,
         )
+        decoded.stackLensApplied = correctLens
         return MergedStack(
             decoded: decoded, report: report, depth: depth.depth, depthWidth: depth.width,
             depthHeight: depth.height, crop: crop, frameWidth: frameWidth,
