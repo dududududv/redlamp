@@ -11,6 +11,7 @@ final class LensProfileResolver: Sendable {
     /// The photo as the sensor recorded it, before its orientation, as lens profiles describe it.
     let sensorSize: PixelSize
     let orientation: Int
+    private let choices = Mutex<[LensProfileOption]?>(nil)
     private let resolved = Mutex<[LensProfileChoice: LensCorrection?]>([:])
 
     init(library: LCPProfileLibrary, info: ImageInfo, sensorSize: PixelSize, orientation: Int) {
@@ -33,6 +34,13 @@ final class LensProfileResolver: Sendable {
     }
 
     func options() -> [LensProfileOption] {
-        library.options(for: info)
+        choices.withLock { cached in
+            if let cached {
+                return cached
+            }
+            let result = library.options(for: info)
+            cached = result
+            return result
+        }
     }
 }

@@ -58,9 +58,16 @@ enum RawDecoder {
         }
 
         func write(to bytes: UnsafeMutableRawBufferPointer) {
-            for row in 0 ..< height {
-                bytes.baseAddress!.advanced(by: row * width * 2)
-                    .copyMemory(from: first + row * pitch, byteCount: width * 2)
+            // Fault in the large XPC reply on several cores. Each group owns
+            // whole rows, including when LibRaw's pitch exceeds the active width.
+            let groups = Swift.min(8, Swift.max(1, bytes.count / (16 << 20)))
+            let width = width, height = height, pitch = pitch
+            nonisolated(unsafe) let input = first
+            nonisolated(unsafe) let output = bytes.baseAddress!
+            DispatchQueue.concurrentPerform(iterations: groups) { group in
+                for row in (group * height / groups) ..< ((group + 1) * height / groups) {
+                    (output + row * width * 2).copyMemory(from: input + row * pitch, byteCount: width * 2)
+                }
             }
         }
     }

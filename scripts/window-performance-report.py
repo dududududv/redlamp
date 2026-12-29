@@ -94,6 +94,10 @@ def summarize(path, baseline):
     for camera in cameras:
         cold = [v for v in visits[:64] if v[2] == camera]
         warm = [v for v in visits[65:129] if v[2] == camera]
+        placeholders = [embedded[v[1]] for v in cold if v[1] in embedded]
+        print(camera, 'first ms %.1f / %.1f' % cold[0][-2:],
+              'embedded %d/%d' % (len(placeholders), len(cold)),
+              'P95 ms %.1f' % p95(placeholders) if placeholders else 'unavailable')
         times = p95([v[4] for v in cold]), p95([v[5] for v in cold]), p95([v[5] for v in warm])
         print(camera, 'cold/fit/warm P95 ms %.1f %.1f %.1f' % times,
               'native/export ms %.1f %.1f' % (detail[camera], exports[camera]))

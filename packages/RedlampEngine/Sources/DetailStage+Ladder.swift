@@ -376,7 +376,11 @@ extension DetailStage {
         encoder.setTexture(amounts ?? output, index: 4)
         encoder.setTexture(sharpening?.softening?.log ?? analysis, index: 5)
         encoder.setTexture(sharpening?.softening?.blurred ?? analysis, index: 6)
-        try encoder.setTexture(clarityBase(session), index: 7)
+        // The shader samples this base only in a live clarity band. Bind
+        // the existing texture when neither global nor local clarity can run.
+        let needsBase = clarity && (params.clarity.x != 0 || amounts != nil)
+        let base = try needsBase ? clarityBase(session) : session.clarityBase
+        encoder.setTexture(base, index: 7)
         encoder.setTexture(output, index: 8)
         encoder.setBytes(&params, length: MemoryLayout<DetailApplyParams>.stride, index: 0)
         encoder.dispatchGrid(width: work.size.x, height: work.size.y, pipeline: kernels.detailApply)

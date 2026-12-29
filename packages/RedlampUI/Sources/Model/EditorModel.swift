@@ -1626,10 +1626,7 @@ public final class EditorModel {
         holdOriginal(of: opened.url)
         recordOpening(opened, edited: sidecar != nil)
         availableAIMaskKinds = []
-        Task { await refreshAvailableMasks() }
-        Task { await refreshCameraProfiles() }
         lensProfileOptions = nil
-        Task { await refreshLensProfileOptions() }
         maskMessage = nil
         readOnlyReason = read.protection
         hasUnmergedEdits = read.hasUnmergedConflicts
@@ -1683,6 +1680,20 @@ public final class EditorModel {
             pendingCanvas = (frameSize, generation &+ 1)
         }
         requestRender()
+        // Scanning profile folders and populating the inspector can take
+        // longer than a cached frame. Skip these lists on a fly-by. The
+        // renderer resolves the recipe independently of the menu contents.
+        let deferLists = opened.isRaw && hasFrame && !loaded.baseLook.isAdobeProfile
+        Task { [weak self, visit = currentVisit] in
+            if deferLists {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            guard let self, let visit, currentVisit == visit else { return }
+            async let masks: Void = refreshAvailableMasks()
+            async let profiles: Void = refreshCameraProfiles()
+            async let lenses: Void = refreshLensProfileOptions()
+            _ = await (masks, profiles, lenses)
+        }
         if read.protection == nil {
             saves.enqueue(.track(read.base, opened: sidecarToSave), for: opened.url)
         }

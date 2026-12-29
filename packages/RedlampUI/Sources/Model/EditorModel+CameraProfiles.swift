@@ -29,12 +29,12 @@ public extension EditorModel {
 
     /// Lists the open photo's camera's profiles again: when it opens, and after files are chosen.
     func refreshCameraProfiles() async {
-        guard let url = info?.url else { return }
+        guard let visit = currentVisit else { return }
         let catalog = await engine.cameraProfileCatalog()
-        guard info?.url == url else { return }
+        guard currentVisit == visit else { return }
         cameraProfileLooks = catalog.looks
         unavailableProfiles = catalog.unavailable
-        cameraProfilesPhoto = url
+        cameraProfilesPhoto = visit.url
     }
 
     /// Adds `.dcp` and `.xmp` files, or folders of them, the photographer chose, and lists the

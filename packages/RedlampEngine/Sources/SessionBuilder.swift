@@ -415,45 +415,56 @@ struct SessionBuilder {
         )
         cfaDescriptor.usage = [.shaderRead, .shaderWrite]
         cfaDescriptor.storageMode = .private
-        guard let cfa = device.makeTexture(descriptor: cfaDescriptor),
-              let repaired = device.makeTexture(descriptor: cfaDescriptor),
-              let samples = decoded.withSampleBytes({
-                  device.makeBuffer(bytes: $0.baseAddress!, length: $0.count, options: .storageModeShared)
-              })
-        else {
-            throw EngineError.gpuUnavailable
-        }
-        let fade = try highlights?.fade.map { try (cell: $0.cell, texture: fadeTexture($0)) }
-
-        try commands.withComputeEncoder { encoder in
-            var params = CFAParams(
-                width: UInt32(width), height: UInt32(height), channels: 1,
-                patternWidth: UInt32(pattern.width), patternHeight: UInt32(pattern.height),
-                white: decoded.whiteLevel, multipliers: multipliers,
-            )
-            params.keepBelowBlack = keepsBelowBlack ? 1 : 0
-            var blacks = decoded.blackLevels
-            var colors = pattern.colors
-            encoder.setComputePipelineState(kernels.cfaNormalize)
-            encoder.setBuffer(samples, offset: 0, index: 0)
-            encoder.setBuffer(belowBlack, offset: 0, index: 6)
-            encoder.setBytes(&params, length: MemoryLayout<CFAParams>.stride, index: 1)
-            encoder.setBytes(&blacks, length: blacks.count * MemoryLayout<Float>.stride, index: 2)
-            encoder.setBytes(&colors, length: colors.count, index: 3)
-            let banding = decoded.banding
-            let lines = [(banding?.rows ?? [], height), (banding?.columns ?? [], width)]
-            for (index, (offsets, count)) in lines.enumerated() {
-                let values = offsets.count == count ? offsets : [Float](repeating: 0, count: count)
-                guard let buffer = device.makeBuffer(
-                    bytes: values, length: count * MemoryLayout<Float>.stride, options: .storageModeShared,
-                ) else {
-                    throw EngineError.gpuUnavailable
+        guard let cfa = device.makeTexture(descriptor: cfaDescriptor) else { throw EngineError.gpuUnavailable }
+        // The upload alone costs 115 MiB at 60 MP. Finish normalization before allocating
+        // the other full sensor plane so Metal can release that buffer before demosaicing.
+        let separateUpload = width * height >= 40_000_000
+        try autoreleasepool {
+            guard let upload = separateUpload ? queue.makeCommandBuffer() : commands,
+                  let samples = decoded.withSampleBytes({
+                      device.makeBuffer(bytes: $0.baseAddress!, length: $0.count, options: .storageModeShared)
+                  }) else { throw EngineError.gpuUnavailable }
+            try upload.withComputeEncoder { encoder in
+                var params = CFAParams(
+                    width: UInt32(width), height: UInt32(height), channels: 1,
+                    patternWidth: UInt32(pattern.width), patternHeight: UInt32(pattern.height),
+                    white: decoded.whiteLevel, multipliers: multipliers,
+                )
+                params.keepBelowBlack = keepsBelowBlack ? 1 : 0
+                var blacks = decoded.blackLevels
+                var colors = pattern.colors
+                encoder.setComputePipelineState(kernels.cfaNormalize)
+                encoder.setBuffer(samples, offset: 0, index: 0)
+                encoder.setBuffer(belowBlack, offset: 0, index: 6)
+                encoder.setBytes(&params, length: MemoryLayout<CFAParams>.stride, index: 1)
+                encoder.setBytes(&blacks, length: blacks.count * MemoryLayout<Float>.stride, index: 2)
+                encoder.setBytes(&colors, length: colors.count, index: 3)
+                let banding = decoded.banding
+                let lines = [(banding?.rows ?? [], height), (banding?.columns ?? [], width)]
+                for (index, (offsets, count)) in lines.enumerated() {
+                    let values = offsets.count == count ? offsets : [Float](repeating: 0, count: count)
+                    guard let buffer = device.makeBuffer(
+                        bytes: values, length: count * MemoryLayout<Float>.stride, options: .storageModeShared,
+                    ) else {
+                        throw EngineError.gpuUnavailable
+                    }
+                    encoder.setBuffer(buffer, offset: 0, index: 4 + index)
                 }
-                encoder.setBuffer(buffer, offset: 0, index: 4 + index)
+                encoder.setTexture(cfa, index: 0)
+                encoder.dispatchGrid(width: width, height: height, pipeline: kernels.cfaNormalize)
             }
-            encoder.setTexture(cfa, index: 0)
-            encoder.dispatchGrid(width: width, height: height, pipeline: kernels.cfaNormalize)
-
+            if separateUpload {
+                upload.commit()
+                upload.waitUntilCompleted()
+                if let error = upload.error {
+                    throw EngineError.renderFailed(error.localizedDescription)
+                }
+            }
+        }
+        guard let repaired = device.makeTexture(descriptor: cfaDescriptor) else { throw EngineError.gpuUnavailable }
+        let fade = try highlights?.fade.map { try (cell: $0.cell, texture: fadeTexture($0)) }
+        try commands.withComputeEncoder { encoder in
+            var colors = pattern.colors
             var hotParams = HotPixelParams(
                 width: UInt32(width), height: UInt32(height),
                 patternWidth: UInt32(pattern.width), patternHeight: UInt32(pattern.height),
