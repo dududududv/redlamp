@@ -145,7 +145,8 @@ public struct EditRecipe: Sendable, Hashable {
     /// 34: Lift middle tones and roll off the highlights of a standalone Sony Camera ST profile.
     /// 35: Reduce overlapping shadow lift in RAW profiles that also compress highlights.
     /// 36: Keep a RAW profile’s exposure gain from lifting the same shadows twice.
-    public static let currentProcessVersion = 36
+    /// 37: Carry paired RAW upper-curve reductions through the middle tones.
+    public static let currentProcessVersion = 37
     public static let linearPointCurve = [CurvePoint(x: 0, y: 0), CurvePoint(x: 1, y: 1)]
 
     /// Sidecars written before process versions existed are version 1.

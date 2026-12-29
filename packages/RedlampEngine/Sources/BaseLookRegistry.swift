@@ -52,7 +52,18 @@ final class BaseLookRegistry: @unchecked Sendable {
                     result[parameter] = value
                 }
             }
-            for (parameter, adjustment) in adjustments {
+            var offsets = adjustments
+            if edit.processVersion >= 37, calibration != nil, !parameters.isMonochrome,
+               let lights = adjustments[.curveLights], lights < 0,
+               let highlights = adjustments[.curveHighlights], highlights < 0 {
+                // Our parametric lobes meet more narrowly in the middle. Spread half
+                // the shared cut across both sides of the midpoint. Sum before
+                // clamping, so neither dictionary order nor Amount changes the mix.
+                let shoulder = max(lights, highlights) / 2
+                offsets[.curveDarks, default: 0] += shoulder
+                offsets[.curveLights] = lights + shoulder
+            }
+            for (parameter, adjustment) in offsets {
                 switch parameter {
                 case .gradeShadowsHue, .gradeShadowsSaturation, .gradeHighlightsHue, .gradeHighlightsSaturation:
                     continue

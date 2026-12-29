@@ -143,6 +143,8 @@ Each render, `rl_develop` (`Develop.metal`) multiplies balanced camera RGB by `I
 
 **RAW profile exposure (process 36).** Subtract the profile's own positive exposure from its remaining positive shadow lift, using 1.6 stops per 100 shadow units at full weight. Floor the lift at zero before scaling the offsets by Amount. Manual exposure and shadow changes remain independent. See [B114](roadmap/B114.md).
 
+**Calibrated colour looks (process 37).** Where the profile reduces both parametric Lights and Highlights, extend half their shared reduction into Darks and Lights. Sum before scaling by Amount and clamping. Grayscale profiles, single bands and changes to the user's own curve are outside this rule. See [B115](roadmap/B115.md).
+
 **Lightroom creative profiles.** JPEG and other bitmap inputs can use output-referred XMP looks without a camera restriction or a named base profile, even without EXIF. They use a display-referred table after tone mapping, without camera matrices or a second tone curve. Their local reference uses `bitmap` in place of the camera profile digest. The XMP digest includes any non-identity red, green and blue curves. Redlamp reports additional settings that it does not reproduce in the profile summary. Profile files stay in place and are required when reopening or exporting an edit.
 
 Temperature and Tint give the white's chromaticity by Robertson's method (`ColorTemperature`), Tint being a distance from the Planckian locus; the camera's matrix turns that white into a camera neutral, whose inverse gives the gains (`CameraColorModel.multipliers(for:)`). Low temperatures with a strong positive tint reach past x + y = 1, where Z would be negative and no light lies, so such a white is scaled back onto that line, keeping x : y.

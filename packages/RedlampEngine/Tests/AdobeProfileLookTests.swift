@@ -729,6 +729,69 @@ struct AdobeProfileLookTests {
         #expect(look.applyingProfile(to: edit)[.shadows] == -7)
     }
 
+    @Test func `paired profile shoulder spans both midtone bands only on calibrated colour looks`() throws {
+        var look = try rawSettings([.curveLights: -20, .curveHighlights: -33, .curveDarks: 3])
+        var edit = EditRecipe()
+        edit[.curveDarks] = 6
+        edit[.curveLights] = 15
+        edit.processVersion = 36
+        let old = look.applyingProfile(to: edit)
+        #expect(old[.curveDarks] == 9 && old[.curveLights] == -5)
+        edit.processVersion = 37
+        for amount in [0.0, 50, 100, 200, 0] {
+            edit.baseLook = edit.baseLook.withAmount(amount)
+            let result = look.applyingProfile(to: edit)
+            #expect(result[.curveDarks] == 6 - 7 * amount / 100)
+            #expect(result[.curveLights] == 15 - 30 * amount / 100)
+            #expect(result[.curveHighlights] == -33 * amount / 100)
+            #expect(result[.curveShadows] == 0)
+            #expect(edit[.curveLights] == 15)
+        }
+        edit.baseLook = edit.baseLook.withAmount(100)
+        look.adjustments[.curveHighlights] = -8
+        look.adjustments[.curveDarks] = nil
+        #expect(look.applyingProfile(to: edit)[.curveDarks] == 2)
+        look.adjustments[.curveHighlights] = 8
+        #expect(look.applyingProfile(to: edit)[.curveDarks] == 6)
+        look.adjustments[.curveHighlights] = -33
+        look.calibration = nil
+        #expect(look.applyingProfile(to: edit)[.curveDarks] == 6)
+    }
+
+    @Test func `monochrome gray ramp stays neutral and ordered with paired profile reductions`() throws {
+        let dcp = Synthetic.dcp(
+            name: "Adobe Standard",
+            camera: "Canon EOS R5",
+            colorMatrices: [Self.colorMatrix],
+            illuminants: [21],
+            forwardMatrices: [Self.forward],
+        )
+        let data = Synthetic.xmpLook(
+            name: "Mono Ramp",
+            grayscale: true,
+            lookTable: .uniform(shift: SIMD3(0, 1, 1)),
+            settings: ["ParametricLights": "-20", "ParametricHighlights": "-33"],
+        )
+        let (engine, root) = try engine(with: ["CameraProfiles/Standard.dcp": dcp, "Settings/Mono.xmp": data])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let parsed = try AdobeLook(xmp: data)
+        let prefix = try BaseLookReference.adobeIDPrefix + #require(DCPProfile(data: dcp)).identity + "/"
+        let ref = BaseLookReference(id: prefix + parsed.identity, version: 2, name: parsed.name)
+        let photo = try session([Float(0.01), 0.05, 0.1, 0.2, 0.4, 0.6, 0.85].map { SIMD3(repeating: $0) })
+        let resolved = engine.resolveBaseLook(ref, session: photo)
+        #expect(resolved.isAvailable && resolved.parameters.isMonochrome)
+        #expect(resolved.adjustments[.curveLights] == -20)
+        let pixels = try render(photo, look: ref, engine: engine)
+        let legacy = try render(photo, look: ref, engine: engine, process: 36)
+        #expect(pixels == legacy)
+        for p in pixels {
+            #expect(p.max() - p.min() < 0.001)
+        }
+        for (lo, hi) in zip(pixels, pixels.dropFirst()) {
+            #expect(lo.x < hi.x)
+        }
+    }
+
     @Test func `profile tone settings move a grey ramp without touching saved sliders or old looks`() throws {
         let dcp = Synthetic.dcp(
             name: "Adobe Standard",
