@@ -28,9 +28,8 @@ struct Sample {
     let grid: [Double]
     let hash: String
 
-    init(width: Int, height: Int, bytes: Data, preview: Bool) throws {
+    init(width: Int, height: Int, bytes: Data, preview: Bool, side: Int = 40) throws {
         guard width > 0, height > 0, bytes.count == width * height * 8 else { throw Failure.input }
-        let side = 40
         let cols = (width + side - 1) / side
         let rows = (height + side - 1) / side
         var counts = [Int](repeating: 0, count: rows * cols)
@@ -56,7 +55,7 @@ struct Sample {
         hash = digest(bytes)
     }
 
-    init(frame: RenderedFrame) throws {
+    init(frame: RenderedFrame, side: Int = 40) throws {
         let surface = frame.surface
         guard IOSurfaceLock(surface, .readOnly, nil) == 0 else { throw Failure.preview }
         defer { IOSurfaceUnlock(surface, .readOnly, nil) }
@@ -70,7 +69,7 @@ struct Sample {
             let row = (IOSurfaceGetBaseAddress(surface) + y * stride).assumingMemoryBound(to: UInt8.self)
             data.append(row, count: width * 8)
         }
-        try self.init(width: width, height: frame.size.height, bytes: data, preview: true)
+        try self.init(width: width, height: frame.size.height, bytes: data, preview: true, side: side)
     }
 
     init(image: CGImage) throws {
@@ -320,7 +319,140 @@ func viewport(_ url: URL) async throws {
     withExtendedLifetime(engine) {}
 }
 
+/// Sharpening can disappear at fit. Compare the exact pixels of a native
+/// region against the same rectangle of a full 16-bit export instead.
+func nativeDetail(
+    _ engine: RedlampEngine,
+    recipe: EditRecipe,
+    size: PixelSize,
+    generation: UInt64,
+) async throws -> Pair {
+    let side = 512
+    let x = (size.width - side) / 2, y = (size.height - side) / 2
+    let w = Double(size.width), h = Double(size.height)
+    let region = ImageRect(x: Double(x) / w, y: Double(y) / h, width: Double(side) / w, height: Double(side) / h)
+    let view = PixelSize(width: side, height: side)
+    let frame = try await nextFrame(
+        engine,
+        RenderRequest(recipe: recipe, targetSize: view, region: region, generation: generation),
+    )
+    guard frame.size == view, frame.region == region else { throw Failure.preview }
+    let shown = try Sample(frame: frame, side: 1)
+    let image = try await engine.renderStill(StillRequest(
+        recipe: recipe,
+        colorSpace: .displayP3,
+        bitsPerComponent: 16,
+        purpose: .export,
+    ))
+    guard image.width == size.width, image.height == size.height, image.bitsPerComponent == 16,
+          image.bitsPerPixel == 64,
+          image.colorSpace?.name == CGColorSpace.displayP3, let data = image.dataProvider?.data,
+          let start = CFDataGetBytePtr(data),
+          CFDataGetLength(data) >= image.bytesPerRow * image.height else { throw Failure.export }
+    var crop = Data(capacity: side * side * 8)
+    withExtendedLifetime(data) {
+        for row in y ..< y + side {
+            crop.append(start + row * image.bytesPerRow + x * 8, count: side * 8)
+        }
+    }
+    return try Pair(preview: shown, export: Sample(width: side, height: side, bytes: crop, preview: false, side: 1))
+}
+
+/// R004. Redraw a saved recipe on a warm session, then return to the original
+/// pixels. Only judge the strength of edits that are visible at fit resolution.
+func adjustments(_ url: URL) async throws {
+    let engine = try RedlampEngine(decoder: InProcessDecoder(), lensProfiles: .user, cameraProfiles: .user)
+    var initial = EditRecipe()
+    engine.expect(initial.rawRevision, for: url)
+    let info = try await engine.open(url)
+    guard info.isRaw, let model = info.model, let wb = info.asShotWhiteBalance else { throw Failure.input }
+    initial[.temperature] = wb.temperature
+    initial[.tint] = wb.tint
+    let size = info.pixelSize.fitted(within: target)
+    print(model, info.pixelSize, "lens", info.lensCorrection != nil, "Bayer", String(describing: info.aiDenoise))
+    var tests = [(String, EditRecipe)]()
+    func add(_ name: String, _ change: (inout EditRecipe) -> Void) {
+        var recipe = initial
+        change(&recipe)
+        tests.append((name, recipe))
+    }
+    add("exposure") { $0[.exposure] = 1 }
+    add("curve") { $0.pointCurve = [CurvePoint(x: 0, y: 0), CurvePoint(x: 0.45, y: 0.62), CurvePoint(x: 1, y: 1)] }
+    add("mask") {
+        var layer = MaskLayer(name: "Left", components: [MaskComponent(shape: .linear(LinearMask(
+            start: ImagePoint(x: 0.3, y: 0.5), end: ImagePoint(x: 0.5, y: 0.5),
+        )))])
+        layer[.localExposure] = 1
+        $0.masks = [layer]
+    }
+    add("balance") {
+        $0.whiteBalanceMode = .custom
+        $0[.temperature] = wb.temperature < 5000 ? 7200 : 3500
+    }
+    add("noise") { $0[.noiseLuminance] = 85 }
+    add("sharp") { $0[.sharpenAmount] = 110 }
+    if info.lensCorrection != nil {
+        add("profile") { $0[.lensProfile] = initial[.lensProfile] > 0.5 ? 0 : 1 }
+    }
+    add("lens") { $0[.lensDistortion] = 20 }
+    var generation: UInt64 = 1
+    let base = try await render(engine, recipe: initial, size: size, generation: generation)
+    print("default", base.error)
+    guard base.error < 3 else { throw Failure.preview }
+    var valid = true
+    for (name, recipe) in tests {
+        generation += 1
+        let first = try await render(engine, recipe: recipe, size: size, generation: generation)
+        let saved = try JSONEncoder().encode(recipe)
+        let reopened = try JSONDecoder().decode(EditRecipe.self, from: saved)
+        generation += 1
+        let replay = try await render(engine, recipe: reopened, size: size, generation: generation)
+        generation += 1
+        let back = try await render(engine, recipe: initial, size: size, generation: generation)
+        let detail = ["sharp", "noise"].contains(name)
+        let delta = try? first.change(from: base)
+        let visible = delta.map { $0.0 > 0.85 && (0.8 ... 1.25).contains($0.1) } ?? false
+        let changed = first.export.hash != base.export.hash && (detail || first.preview.hash != base.preview.hash)
+        let ok = first.error < 3 && changed && (visible || detail) && first.matches(replay) && back.matches(base)
+        print(
+            name,
+            first.error,
+            delta?.0 ?? 0,
+            delta?.1 ?? 0,
+            "changed",
+            changed,
+            "repeat",
+            first.matches(replay),
+            "reset",
+            back.matches(base),
+            ok ? "pass" : "FAIL",
+        )
+        valid = valid && ok
+    }
+    generation += 1
+    let reference = try await nativeDetail(engine, recipe: initial, size: info.pixelSize, generation: generation)
+    print("native-default", reference.error)
+    valid = valid && reference.error < 3
+    for (name, recipe) in tests where ["noise", "sharp"].contains(name) {
+        generation += 1
+        let pair = try await nativeDetail(engine, recipe: recipe, size: info.pixelSize, generation: generation)
+        let (cosine, ratio) = try pair.change(from: reference)
+        print("native-" + name, pair.error, cosine, ratio)
+        valid = valid && pair.error < 3 && cosine > 0.85 && (0.8 ... 1.25).contains(ratio)
+    }
+    await engine.releaseResources()
+    if !valid {
+        throw Failure.stale
+    }
+}
+
 do {
+    if CommandLine.arguments.count >= 3, CommandLine.arguments[1] == "--adjustments" {
+        for path in CommandLine.arguments.dropFirst(2) {
+            try await adjustments(URL(fileURLWithPath: path))
+        }
+        exit(0)
+    }
     if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--viewport" {
         try await viewport(URL(fileURLWithPath: CommandLine.arguments[2]))
         exit(0)
