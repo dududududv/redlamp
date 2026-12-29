@@ -87,6 +87,15 @@ func reference(_ source: CGImageSource, input: Capture, name: String) throws {
     }
 }
 
+struct Registration {
+    var usable = 0
+    var shifted = 0
+    var maximum = 0
+    var sameFrame: Bool {
+        usable >= 3 && shifted < 2
+    }
+}
+
 struct Sample {
     var rgb: [UInt8]
     var luminance: [Double]
@@ -118,6 +127,86 @@ struct Sample {
             sum += abs(luma[i] - luma[i - 1]) + abs(luma[i] - luma[i - width])
         }
         edges = sum / Double(2 * (width - 1) * (height - 1))
+    }
+
+    /// Signed luma-gradient correlation on a fixed grid. Inspect framing independently of
+    /// the tone error. Never warp pixels or fit exposure to bring down the reported MAE.
+    static func registration(_ luminance: [Double], to reference: [Double]) -> Registration {
+        var usable = 0, shifted = 0, maximum = 0
+        for row in 0 ..< 4 {
+            for col in 0 ..< 4 {
+                var points = [(Int, Double, Double)]()
+                var energy = 0.0
+                for y in stride(from: row * 100 + 10, to: row * 100 + 90, by: 3) {
+                    for x in stride(from: col * 150 + 10, to: col * 150 + 140, by: 3) {
+                        let i = y * width + x
+                        let gx = reference[i + 1] - reference[i - 1]
+                        let gy = reference[i + width] - reference[i - width]
+                        points.append((i, gx, gy))
+                        energy += gx * gx + gy * gy
+                    }
+                }
+                guard energy > Double(points.count) * 4 else { continue }
+                var best = 0.0, zero = 0.0, distance = 0
+                for y in -8 ... 8 {
+                    for x in -8 ... 8 {
+                        var dot = 0.0, norm = 0.0
+                        for (i, gx, gy) in points {
+                            let j = i + y * width + x
+                            let dx = luminance[j + 1] - luminance[j - 1]
+                            let dy = luminance[j + width] - luminance[j - width]
+                            dot += gx * dx + gy * dy
+                            norm += dx * dx + dy * dy
+                        }
+                        let score = dot / sqrt(max(1, energy * norm))
+                        if x == 0, y == 0 {
+                            zero = score
+                        }
+                        if score > best {
+                            best = score
+                            distance = max(abs(x), abs(y))
+                        }
+                    }
+                }
+                guard best >= 0.55 else { continue }
+                usable += 1
+                if best > zero + 0.04 {
+                    shifted += 1
+                    maximum = max(maximum, distance)
+                }
+            }
+        }
+        return Registration(usable: usable, shifted: shifted, maximum: maximum)
+    }
+
+    /// Paired areas use the same pixels for every profile, including the shadow and light
+    /// masks selected on Lightroom Standard. A missing tonal band is reported as such.
+    func regions(_ ref: Sample, from base: (lr: Sample, rl: Sample)) -> [String] {
+        var count = [Int](repeating: 0, count: 19)
+        var sums = [SIMD4<Double>](repeating: .zero, count: 19)
+        for i in luminance.indices {
+            let tile = i / width / 100 * 4 + (i % width) / 150
+            let tone = base.lr.luminance[i]
+            let band = tone < 64 ? 16 : (tone < 192 ? 17 : 18)
+            let bias = luminance[i] - ref.luminance[i]
+            let baseBias = base.rl.luminance[i] - base.lr.luminance[i]
+            var rgbError = 0, change = 0
+            for j in 4 * i ..< 4 * i + 3 {
+                let difference = Int(rgb[j]) - Int(ref.rgb[j])
+                rgbError += abs(difference)
+                change += abs(difference - Int(base.rl.rgb[j]) + Int(base.lr.rgb[j]))
+            }
+            let value = SIMD4(Double(rgbError) / 3, Double(change) / 3, bias, bias - baseBias)
+            sums[tile] += value
+            sums[band] += value
+            count[tile] += 1
+            count[band] += 1
+        }
+        return count.indices.map { i in
+            guard count[i] > 0 else { return "-" }
+            let v = sums[i] / Double(count[i])
+            return String(format: "%d/%.3f/%.3f/%.3f/%.3f", count[i], v.x, v.y, v.z, v.w)
+        }
     }
 
     /// Diagnostic for split toning. Each render supplies its own dark-pixel mask.
@@ -171,6 +260,24 @@ func save(_ image: CGImage, to url: URL) throws {
 }
 
 do {
+    if CommandLine.arguments.dropFirst().elementsEqual(["--self-test"]) {
+        // Synthetic sensor structure. A change in contrast alone must not look like a crop.
+        var seed: UInt64 = 17
+        let field = (0 ..< width * height).map { _ -> Double in
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1
+            return Double(seed >> 56)
+        }
+        let flat = [Double](repeating: 12, count: field.count)
+        let offset = width * 2 + 4
+        let moved = Array(field.dropFirst(offset)) + Array(field.prefix(offset))
+        let result = Sample.registration(moved, to: field)
+        guard Sample.registration(field.map { $0 * 0.7 + 5 }, to: field).sameFrame,
+              !Sample.registration(flat, to: flat).sameFrame,
+              !result.sameFrame, result.maximum == 4, result.shifted == 16
+        else { throw Failure.mismatch("self-test", "registration") }
+        print("Registration checks passed")
+        exit(0)
+    }
     guard CommandLine.arguments.count == 4 else { throw Failure.arguments }
     let input = URL(fileURLWithPath: CommandLine.arguments[1])
     let refs = URL(fileURLWithPath: CommandLine.arguments[2])
@@ -185,26 +292,34 @@ do {
         try reference(source, input: capture, name: name)
         return source
     }
+    let references = try sources.enumerated().map { _, source in
+        guard let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+              image.width == 2400, image.height == 1600, image.bitsPerComponent == 16,
+              image.colorSpace?.name == CGColorSpace.sRGB else { throw Failure.invalidInput }
+        return try Sample(image)
+    }
+    for index in references.indices.dropFirst() {
+        let check = Sample.registration(references[index].luminance, to: references[0].luminance)
+        guard check.sameFrame else {
+            throw Failure.mismatch(names[index], "TIFF framing or insufficient structure")
+        }
+    }
     try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
     let engine = try RedlampEngine(decoder: InProcessDecoder(), cameraProfiles: .user)
     let info = try await engine.open(input)
     guard info.isRaw else { throw Failure.invalidInput }
     let available = await engine.cameraProfileLooks()
     var base: (lr: Sample, rl: Sample)?
+    let labels = ["matched", "shifted", "maxOffset"] + (1 ... 16).map { "tile\($0)" } + ["dark", "mid", "light"]
     print(
-        "profile\tMAE\tP95\tbiasY\tedgeDelta\toldMAE\toldEdgeDelta\tedgeLR\tedgeRL\tchangeMAE\toldChangeMAE\tshadowLR\tshadowRL",
+        "profile\tMAE\tP95\tbiasY\tedgeDelta\toldMAE\toldEdgeDelta\tedgeLR\tedgeRL\tchangeMAE\toldChangeMAE\tshadowLR\tshadowRL\t" +
+            labels.joined(separator: "\t"),
     )
     for (index, name) in names.enumerated() {
         let key = String(format: "sample%02d", index + 1)
         guard let profile = available.first(where: { $0.reference.name == name })
         else { throw Failure.unavailable(name) }
-        guard let image = CGImageSourceCreateImageAtIndex(
-            sources[index],
-            0,
-            nil,
-        ), image.width == 2400, image.height == 1600, image.bitsPerComponent == 16,
-        image.colorSpace?.name == CGColorSpace.sRGB else { throw Failure.invalidInput }
-        let ref = try Sample(image)
+        let ref = references[index]
         var edit = EditRecipe()
         edit[.sharpenAmount] = 0
         edit[.noiseLuminance] = 0
@@ -219,13 +334,21 @@ do {
             bitsPerComponent: 16,
             purpose: .export,
         ))
-        try save(current, to: output.appending(path: key + ".png"))
         let sample = try Sample(current)
         let metrics = sample.compare(ref)
         let standard = base ?? (lr: ref, rl: sample)
         if base == nil {
             base = standard
         }
+        let framing = Sample.registration(sample.luminance, to: ref.luminance)
+        if index > 0 {
+            let check = Sample.registration(sample.luminance, to: standard.rl.luminance)
+            guard check.sameFrame else {
+                throw Failure.mismatch(name, "render framing or insufficient structure")
+            }
+        }
+        guard framing.usable >= 3 else { throw Failure.mismatch(name, "no reliable shared structure") }
+        try save(current, to: output.appending(path: key + ".png"))
         let change = sample.changeError(ref, from: standard)
         var oldChange = change
         var old = metrics
@@ -244,7 +367,8 @@ do {
         }
         let numbers = metrics + [old[0], old[3], ref.edges, sample.edges, change, oldChange]
         let columns = [name] + numbers.map { String(format: "%.3f", $0) } + [ref.shadowRGB, sample.shadowRGB]
-        print(columns.joined(separator: "\t"))
+        let alignment = [framing.usable, framing.shifted, framing.maximum].map(String.init)
+        print((columns + alignment + sample.regions(ref, from: standard)).joined(separator: "\t"))
     }
 } catch {
     let message = switch error {
