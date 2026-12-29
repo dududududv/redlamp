@@ -50,6 +50,7 @@ public protocol EditingEngine: AnyObject, Sendable {
 
     /// The white balance that makes the area around `point` neutral. `point` is in
     /// normalised, oriented image coordinates (0...1, origin top-left).
+    /// An unreliable sample returns nil. Keep the current edit in that case.
     func whiteBalance(sampledAt point: CGPoint) async -> WhiteBalanceValue?
 
     /// Suggested Basic-panel values for the current image (the "Auto" tone button).

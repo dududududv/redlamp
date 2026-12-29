@@ -51,6 +51,57 @@ struct InCameraBalanceTests {
         #expect(abs(auto.tint - asShot.tint) < 1, "\(auto), as shot \(asShot)")
     }
 
+    @Test func `the white balance picker rejects unusable light and out of bounds coordinates`() throws {
+        let invalid: [SIMD3<Float>] = [.zero, SIMD3(repeating: 0.001), SIMD3(repeating: 1), SIMD3(0.8, 0.02, 0.02)]
+        for value in invalid {
+            let photo = try session(value, balancedInCamera: true)
+            let model = try #require(photo.colorModel)
+            #expect(ImageAnalysis.whiteBalance(session: photo, model: model, at: SIMD2(0.5, 0.5)) == nil)
+        }
+        for balanced in [false, true] {
+            let photo = try session(balanced ? SIMD3(repeating: 0.25) : Self.card, balancedInCamera: balanced)
+            let model = try #require(photo.colorModel)
+            let shot = try #require(photo.info.asShotWhiteBalance)
+            for x: Double in [.nan, .infinity, -0.1, 1.1] {
+                #expect(ImageAnalysis.whiteBalance(session: photo, model: model, at: SIMD2(x, 0)) == nil)
+            }
+            for x: Double in [0, 0.5, 1] {
+                let wb = try #require(ImageAnalysis.whiteBalance(session: photo, model: model, at: SIMD2(x, x)))
+                #expect(abs(wb.temperature - shot.temperature) < 30)
+                #expect(abs(wb.tint - shot.tint) < 1)
+            }
+        }
+    }
+
+    @Test func `picking a tinted grey improves neutrality on both raw balance paths`() throws {
+        let surface = SIMD3<Float>(0.26, 0.25, 0.225)
+        for balanced in [false, true] {
+            let color = balanced ? surface : surface / SIMD3<Float>(Self.asShot)
+            let photo = try session(color, balancedInCamera: balanced)
+            let model = try #require(photo.colorModel)
+            let wb = try #require(ImageAnalysis.whiteBalance(session: photo, model: model, at: SIMD2(0.5, 0.5)))
+            var edit = EditRecipe()
+            edit.whiteBalanceMode = .custom
+            edit[.temperature] = wb.temperature
+            edit[.tint] = wb.tint
+            let corrected = SIMD3<Double>(surface) * photo.whiteBalanceRatio(for: edit)
+            #expect(corrected.max() - corrected.min() < 0.005)
+        }
+    }
+
+    @Test func `picker ignores isolated coloured reflections without averaging competing light sources`() throws {
+        let white = SIMD3<Float>(0.42, 0.30, 0.23)
+        let other = SIMD3<Float>(0.22, 0.3, 0.5)
+        func pick(_ pixels: [SIMD3<Float>]) -> SIMD3<Double>? {
+            ImageAnalysis.sampledNeutral(AnalysisImage(width: 5, height: 5, pixels: pixels), at: SIMD2(0.5, 0.5))
+        }
+        let cast = (0 ..< 25).map { $0 < 5 ? other : white * (Float($0) / 25) }
+        let clean = try #require(pick(cast))
+        #expect(abs(clean - SIMD3<Double>(white / white.y)).max() < 0.0001)
+        #expect(pick((0 ..< 25).map { $0 < 12 ? other : white }) == nil)
+        #expect(pick((0 ..< 25).map { $0 < 12 ? .zero : white }) == nil)
+    }
+
     @Test func `coloured light and a single bright patch cannot set a global white`() throws {
         let amber = SIMD3<Float>(0.75, 0.30, 0.08)
         let photo = try session(amber, balancedInCamera: true)

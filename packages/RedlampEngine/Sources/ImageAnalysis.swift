@@ -61,19 +61,44 @@ enum ImageAnalysis {
         model: CameraColorModel,
         at point: SIMD2<Double>,
     ) -> WhiteBalanceValue? {
-        let analysis = session.analysis
         let source = sourceCoordinate(point, orientation: session.orientation)
-        let cx = Int(source.x * Double(analysis.width))
-        let cy = Int(source.y * Double(analysis.height))
-        var sum = SIMD3<Float>(repeating: 0)
-        for dy in -2 ... 2 {
-            for dx in -2 ... 2 {
-                sum += analysis.pixel(x: cx + dx, y: cy + dy)
+        guard let sample = sampledNeutral(session.analysis, at: source) else { return nil }
+        let camera = sample / session.balanceMultipliers
+        let wb = model.whiteBalance(forCameraNeutral: camera)
+        // A strongly coloured surface can put the inferred white beyond the
+        // temperature/tint range. Don't silently apply a clipped correction.
+        let corrected = camera * model.multipliers(for: wb)
+        guard abs(corrected / corrected.y - 1).max() < 0.1 else { return nil }
+        return wb
+    }
+
+    /// Reject a split between two lights rather than inventing a white between
+    /// them. Unlike Auto, this sample can have a strong cast: the photographer
+    /// has identified a neutral surface. Compare chromaticity, not brightness.
+    static func sampledNeutral(_ image: AnalysisImage, at point: SIMD2<Double>) -> SIMD3<Double>? {
+        guard image.width > 0, image.height > 0,
+              (0 ... 1).contains(point.x), (0 ... 1).contains(point.y) else { return nil }
+        let cx = min(Int(point.x * Double(image.width)), image.width - 1)
+        let cy = min(Int(point.y * Double(image.height)), image.height - 1)
+        let xs = max(0, cx - 2) ... min(image.width - 1, cx + 2)
+        let ys = max(0, cy - 2) ... min(image.height - 1, cy + 2)
+        var samples = [SIMD3<Double>]()
+        for y in ys {
+            for x in xs {
+                let v = image.pixel(x: x, y: y)
+                guard all(v .> 0.002), v.max() > 0.01, v.max() < 0.98 else { continue }
+                samples.append(SIMD3<Double>(v / v.y))
             }
         }
-        let average = sum / 25 / SIMD3<Float>(session.balanceMultipliers)
-        guard average.min() > 1e-5 else { return nil }
-        return model.whiteBalance(forCameraNeutral: SIMD3<Double>(average))
+        let minimum = (xs.count * ys.count * 2 + 2) / 3
+        guard samples.count >= minimum else { return nil }
+        func median(_ channel: Int) -> Double {
+            samples.map { $0[channel] }.sorted()[samples.count / 2]
+        }
+        let center = SIMD3(median(0), 1, median(2))
+        let agreeing = samples.filter { abs($0 / center - 1).max() <= 0.12 }
+        guard agreeing.count >= minimum else { return nil }
+        return agreeing.reduce(.zero, +) / Double(agreeing.count)
     }
 
     /// Meter a Display P3 preview for bitmap headroom. Keep separate histograms for perceived
