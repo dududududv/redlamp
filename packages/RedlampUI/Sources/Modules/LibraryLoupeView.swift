@@ -52,6 +52,10 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
     private(set) var focus = CGPoint(x: 0.5, y: 0.5)
     private var drag: (start: CGPoint, focus: CGPoint, moved: Bool)?
     private let detail = FullPhotoLoad()
+    private var rawFit: Task<Void, Never>?
+    private var rawSource: PhotoPreviews.RawSource?
+    private(set) var showsRawPreview = false
+    private var generation = 0
 
     init(model: EditorModel) {
         self.model = model
@@ -131,7 +135,7 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
     /// An edited photo the library renders shows an image without its edit, and is marked so.
     var showsUneditedPreview: Bool {
         guard image != nil, shownEdit == nil, let shown, let item = item(shown) else { return false }
-        return model.editRenders.renders(item)
+        return model.editRenders.renders(item) || (rawSource != nil && !showsRawPreview && !showsFullPhoto)
     }
 
     /// The row of the photo `photo` names, while it's shown and read.
@@ -342,6 +346,11 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
 extension LibraryLoupeView {
     private func show(_ photo: PhotoAddress?) {
         guard photo != shown else { return }
+        generation &+= 1
+        rawFit?.cancel()
+        rawFit = nil
+        rawSource = nil
+        showsRawPreview = false
         shown = photo
         showsPreview = false
         detail.reset()
@@ -354,6 +363,7 @@ extension LibraryLoupeView {
             setAccessibilityLabel(nil)
             return
         }
+        rawSource = source(for: item)
         badges.metadata = item.metadata
         name.stringValue = item.name
         showCaption(nil)
@@ -374,8 +384,9 @@ extension LibraryLoupeView {
             let thumbnail = model.thumbnailLoader.cachedThumbnail(item)
             setImage(thumbnail?.image, edit: thumbnail?.edit)
             if thumbnail.map({ $0.edit != edit }) ?? true {
-                model.thumbnailLoader.request(item) { [weak self] image in
-                    guard let self, shown == photo, !showsPreview, !showsFullPhoto, let image else { return }
+                model.thumbnailLoader.request(item) { [weak self, generation] image in
+                    guard let self, self.generation == generation, shown == photo, !showsPreview, !showsFullPhoto,
+                          let image else { return }
                     setImage(image, edit: edit)
                 }
             }
@@ -383,13 +394,50 @@ extension LibraryLoupeView {
         }
         if zoom != .fit || model.libraryJudging.magnification != nil {
             loadFullPhoto(item)
+        } else {
+            loadRawFit(item)
+        }
+    }
+
+    private func source(for item: LibraryItem) -> PhotoPreviews.RawSource? {
+        guard model.editRenders.makeEngine != nil, !model.editRenders.renders(item) else { return nil }
+        return PhotoPreviews.RawSource(item)
+    }
+
+    /// An embedded preview is useful while scrubbing. Only the selected RAW gets a
+    /// sensor render, never its read-ahead neighbours. Existing edited previews use
+    /// the library's digest-indexed store.
+    private func loadRawFit(_ item: LibraryItem) {
+        guard let rawSource, rawFit == nil, !showsFullPhoto, !showsRawPreview else { return }
+        rawFit = Task { [weak self, model, generation] in
+            if model.previews.developed?.key.source != rawSource {
+                do { try await Task.sleep(for: .milliseconds(45)) } catch { return }
+            }
+            guard !Task.isCancelled else { return }
+            let result = await model.fullPhoto(
+                for: item,
+                expectedSize: nil,
+                space: nil,
+                fitEdge: PhotoPreviews.pixelSize,
+            )
+            guard let self, !Task.isCancelled, self.generation == generation else { return }
+            rawFit = nil
+            guard let result, shown == item.address, model.module == .library, model.libraryView == .loupe,
+                  model.selection == item.url, self.rawSource == rawSource,
+                  let current = self.item(item.address), source(for: current) == rawSource,
+                  zoom == .fit, !showsFullPhoto else { return }
+            pixelSize = result.pixelSize
+            showsRawPreview = true
+            showsPreview = true
+            setImage(result.image, edit: result.edit)
         }
     }
 
     private func requestPreview(of item: LibraryItem) {
         let edit = model.editRenders.shownEdit(for: item)
-        model.previews.request(item) { [weak self] preview in
-            guard let self, shown == item.address, !showsFullPhoto, let preview,
+        model.previews.request(item) { [weak self, generation] preview in
+            guard let self, self.generation == generation, shown == item.address,
+                  !showsFullPhoto, !showsRawPreview, let preview,
                   edit == model.editRenders.shownEdit(at: item.address) else { return }
             setImage(preview, edit: edit)
             showsPreview = true
@@ -399,13 +447,23 @@ extension LibraryLoupeView {
     /// The shown photo's badges, as a culling change or the library leaves them.
     private func libraryChanged(_ diff: LibraryDiff) {
         guard let shown, diff.reset || model.library.index(of: shown).map(diff.updated.contains) == true else { return }
-        badges.metadata = item(shown)?.metadata
+        let current = item(shown)
+        badges.metadata = current?.metadata
+        if let current, rawSource != source(for: current) {
+            show(nil)
+            show(shown)
+        }
     }
 
     /// The previews of these photos show another edit: the one shown is asked for again.
     private func editsShown(_ photos: [PhotoAddress]) {
         guard let shown, photos.contains(shown), let item = item(shown) else { return }
         let edit = model.editRenders.shownEdit(for: item)
+        if rawSource != nil || source(for: item) != nil {
+            show(nil)
+            show(shown)
+            return
+        }
         if showsFullPhoto, edit == shownEdit {
             if zoom == .fit, model.libraryJudging.magnification == nil {
                 zoomChanged()
@@ -427,7 +485,8 @@ extension LibraryLoupeView {
     private func showDetails(of item: LibraryItem) {
         guard let details = details.details(for: item.url) else { return }
         showCaption(details)
-        if let width = details.width, let height = details.height, width > 0, height > 0, !showsFullPhoto {
+        if let width = details.width, let height = details.height, width > 0, height > 0, !showsFullPhoto,
+           !showsRawPreview {
             pixelSize = CGSize(width: width, height: height)
             layoutPhoto()
         }
@@ -473,19 +532,33 @@ extension LibraryLoupeView {
             detail.cancelPending()
             // Fit can use the preview again. Keep the rendered pixels on screen
             // until a preview of the same edit is available.
-            if showsFullPhoto, let shown, let item = item(shown),
-               shownEdit == model.editRenders.shownEdit(for: item) {
-                detail.reset()
-                requestPreview(of: item)
+            if let shown, let item = item(shown) {
+                if rawSource != nil {
+                    // Keep the full sensor image until the smaller one is ready.
+                    if showsFullPhoto {
+                        showsRawPreview = false
+                        detail.reset()
+                    }
+                    loadRawFit(item)
+                } else if showsFullPhoto, shownEdit == model.editRenders.shownEdit(for: item) {
+                    detail.reset()
+                    requestPreview(of: item)
+                }
             }
         }
         layoutPhoto()
     }
 
     private func loadFullPhoto(_ item: LibraryItem) {
+        rawFit?.cancel()
+        rawFit = nil
         detail.start(item, model: model, size: pixelSize, space: window?.colorSpace?.cgColorSpace) { [weak self] full in
             guard let self else { return }
             pixelSize = CGSize(width: full.image.width, height: full.image.height)
+            if rawSource != nil {
+                generation &+= 1
+                showsRawPreview = true
+            }
             setImage(full.image, edit: full.edit)
             if case .relative = zoom, model.libraryView == .loupe {
                 model.setLoupeZoom(zoom.resolved(at: fitScale))

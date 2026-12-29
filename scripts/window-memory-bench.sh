@@ -1,12 +1,15 @@
 #!/bin/bash
 # Export BENCH_SIGN_IDENTITY with your Apple Development certificate SHA-1.
 # Run a signed Release editor window behind other apps, in its own bundle and
-# on disposable copies. Args: stages|cycle|edit|batch|cancel|speed|library, source directory, count.
+# on disposable copies. Args: stages|cycle|edit|batch|cancel|speed|library|rawpreview, source directory, count.
 set -euo pipefail
-[[ $# == 3 && "$1" =~ ^(stages|cycle|edit|batch|cancel|speed|library)$ && "$3" =~ ^[1-9][0-9]*$ && -d "$2" ]] || exit 2
+[[ $# == 3 && "$1" =~ ^(stages|cycle|edit|batch|cancel|speed|library|rawpreview)$ && "$3" =~ ^[1-9][0-9]*$ && -d "$2" ]] || exit 2
 root="$(cd "$(dirname "$0")/.." && pwd)"
 products="$root/build/DerivedData/Build/Products/Release"
 flags=(-parse-as-library)
+if [[ "$1" == rawpreview ]]; then
+    flags+=(-D RAW_PREVIEW_BENCH "$root/scripts/window-raw-preview.swift")
+fi
 if [[ "$1" == library && -n "${LIBRARY_BENCH_PRODUCTS:-}" ]]; then
     products="$LIBRARY_BENCH_PRODUCTS"
 fi
@@ -68,7 +71,7 @@ xcrun swiftc -O "${flags[@]}" -target arm64-apple-macos26.0 -F "$products" -I "$
   "$root/scripts/memory-footprint.swift" "$root/scripts/window-memory-bench.swift" -o "$bundle/Contents/MacOS/WindowBench"
 codesign --sign "$BENCH_SIGN_IDENTITY" "$bundle"
 check_bench_identity "$bundle"
-if [[ "$1" == library ]]; then
+if [[ "$1" == library || "$1" == rawpreview ]]; then
     mkdir "$folder/home"
     export CFFIXED_USER_HOME="$folder/home"
 fi

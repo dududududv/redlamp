@@ -97,7 +97,7 @@ import RedlampServices
         }
         model.makeWorkerEngine = { try? engine(worker: true) }
         model.editRenders.makeEngine = { try? engine(worker: true) }
-        if mode == "library" {
+        if mode == "library" || mode == "rawpreview" {
             model.showLibrary(.grid)
         } else {
             model.showModule(.develop)
@@ -118,7 +118,8 @@ import RedlampServices
         let started = Date()
         model.open([root])
         try await wait("load") {
-            model.library.count >= count && (mode == "library" || model.hasFrame && !model.isLoading)
+            model.library
+                .count >= count && (mode == "library" || mode == "rawpreview" || model.hasFrame && !model.isLoading)
         }
         var urls = Array(model.items.prefix(count).map(\.url))
         check(urls.count == count && Set(urls).count == count, "missing or repeated URLs")
@@ -274,6 +275,11 @@ import RedlampServices
 
             try await detail()
         }
+        #if RAW_PREVIEW_BENCH
+            if mode == "rawpreview" {
+                try await rawPreviews(model, in: w, urls: urls)
+            }
+        #endif
         if mode == "stages" {
             for (name, v) in [("jpg", "jpg"), ("raw", "arw")] {
                 guard let u = urls.first(where: { $0.pathExtension == v }) else { throw EngineError.decodeFailed(v) }
@@ -376,7 +382,7 @@ import RedlampServices
                     check(SidecarStore().load(for: urls[0])?.recipe[.exposure] == 0.35, "lost concurrent edit")
                 }
             #endif
-        } else if mode != "stages", mode != "library" {
+        } else if mode != "stages", mode != "library", mode != "rawpreview" {
             for r in 1 ... rounds {
                 var times = [Double]()
                 for (i, u) in urls.enumerated() {

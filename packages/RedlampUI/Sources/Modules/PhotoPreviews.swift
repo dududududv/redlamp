@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import RedlampDocument
+import RedlampEngineAPI
 import RedlampLibrary
 
 /// Photos' previews at screen size, for the Library loupe and for Develop until a photo's render lands:
@@ -39,6 +40,39 @@ public final class PhotoPreviews {
     private var ahead: Set<Key> = []
     private var generation = 0
 
+    /// One selected sensor render, separate from the embedded JPEGs and prefetch queue.
+    /// Only the active loupe fills this slot. The grid never schedules RAW development.
+    struct RawSource: Equatable {
+        let photo: PhotoAddress
+        let size: Int64
+        let modified: Date
+        let sidecarModified: Date?
+        let hasSidecar: Bool
+        let hasEdits: Bool
+        let renderedEdit: EditDigest?
+
+        init?(_ item: LibraryItem) {
+            guard SupportedFormats.isRaw(item.url), item.isLocal, !item.isSettling, item.sidecarIsLocal else {
+                return nil
+            }
+            photo = item.address
+            size = item.size
+            modified = item.modified
+            sidecarModified = item.sidecarModified
+            hasSidecar = item.hasSidecar
+            hasEdits = item.hasEdits
+            renderedEdit = item.renderedEdit
+        }
+    }
+
+    struct RawKey: Equatable {
+        let source: RawSource
+        let recipe: EditDigest
+        let edge: Int
+    }
+
+    var developed: (key: RawKey, result: LibraryFullPhoto)?
+
     private struct Key: Hashable {
         let url: URL
         let edit: EditDigest?
@@ -67,7 +101,12 @@ public final class PhotoPreviews {
     /// The preview of the photo `photo` names, a file's own or one of its versions, if it's one of the last decoded:
     /// of the edit it's to show, else, until that's decoded, of its embedded preview.
     public func cached(_ photo: PhotoAddress) -> CGImage? {
-        cachedPreview(photo)?.image
+        if let developed, developed.key.source.photo == photo, developed.key.edge == Self.pixelSize,
+           developed.result.edit == nil, let item = renders?.item(photo),
+           RawSource(item) == developed.key.source, !item.hasEdits {
+            return developed.result.image
+        }
+        return cachedPreview(photo)?.image
     }
 
     /// The preview of the file's own photo at `url`, not one of its versions'.
@@ -117,6 +156,7 @@ public final class PhotoPreviews {
         prefetch([])
         cancel()
         recent.removeAll()
+        developed = nil
     }
 
     /// Drops the preview being waited for, unless it's being read ahead; its requests complete with nil.

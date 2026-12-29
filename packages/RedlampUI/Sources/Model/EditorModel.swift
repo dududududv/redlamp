@@ -1444,7 +1444,7 @@ public final class EditorModel {
     }
 
     /// A photo's sidecar as read when it opens.
-    private struct OpenedSidecar: Sendable {
+    struct OpenedSidecar: Sendable {
         var sidecar: Sidecar?
         /// What the photo's saves go over (nil: the sidecar as it is when the photo opens).
         var base: SidecarBase?
@@ -1491,6 +1491,30 @@ public final class EditorModel {
         guard var read, read.lightroom != nil else { return read }
         read.adobeProfiles = await adobeProfiles(of: opened)
         return read
+    }
+
+    /// Both the first Develop visit and a selected RAW in Library must honour an
+    /// embedded Lightroom edit. Looking at it in Library never writes a sidecar.
+    private func convertedRecipe(_ read: OpenedSidecar, held: Sidecar, opened: ImageInfo) -> EditRecipe? {
+        read.protection == nil && held.recipe.isPristine && held.versions.isEmpty
+            ? read.lightroom.map {
+                Self.converting(
+                    $0.edit, photo: $0.photo, opened, slotLooks: recipes.library.filledSlots,
+                    adobeProfiles: read.adobeProfiles,
+                )
+            } : nil
+    }
+
+    func libraryRecipe(_ recipe: EditRecipe, read: OpenedSidecar?, info: ImageInfo) async -> EditRecipe {
+        let converted: EditRecipe? = if let read, read.lightroom != nil, let profiled = await withAdobeProfiles(
+            read,
+            of: info,
+        ) {
+            convertedRecipe(profiled, held: read.sidecar ?? Sidecar(recipe: recipe), opened: info)
+        } else {
+            nil
+        }
+        return withPhotoAnchor(Self.asShot(converted ?? recipe, info), of: info, changed: converted != nil)
     }
 
     /// Reads again the sidecar of `url`, open read-only because its read failed, and opens it
@@ -1598,13 +1622,7 @@ public final class EditorModel {
             metadataChangesWhileOpening = []
         }
         held.changeMetadata(of: version) { $0 = metadata }
-        let converted = read.protection == nil && held.recipe.isPristine && held.versions.isEmpty
-            ? read.lightroom.map {
-                Self.converting(
-                    $0.edit, photo: $0.photo, opened, slotLooks: recipes.library.filledSlots,
-                    adobeProfiles: read.adobeProfiles,
-                )
-            } : nil
+        let converted = convertedRecipe(read, held: held, opened: opened)
         if let converted {
             held.recipe = converted
         }

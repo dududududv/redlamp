@@ -2,6 +2,8 @@ import AppKit
 import CoreGraphics
 import Foundation
 import ImageIO
+import RedlampEngineAPI
+import RedlampLibrary
 import SwiftUI
 import Testing
 import UniformTypeIdentifiers
@@ -74,6 +76,126 @@ struct LibraryLoupeTests {
                 loupe.mouseUp(with: event)
             }
         }
+    }
+
+    @Test func `only the selected RAW replaces its placeholder and 1 to 1 uses sensor pixels`() async throws {
+        let fixture = ModuleFixture()
+        defer { fixture.cleanUp() }
+        let worker = StubEngine()
+        let model = fixture.model
+        fixture.engine.decodedThumbnail = { _, _ in ModuleFixture.image(960) }
+        model.editRenders.makeEngine = { worker }
+        try await fixture.open(count: 3)
+        let loupe = fixture.showModules().content.library.loupe
+        model.showLibrary(.loupe)
+        try await fixture.eventually { loupe.showsRawPreview }
+        #expect(loupe.showsPreview && !loupe.showsFullPhoto && !loupe.showsUneditedPreview)
+        #expect(loupe.pixelSize == CGSize(width: 600, height: 400))
+        #expect(worker.stills.map(\.source) == [fixture.photos[0]])
+        #expect(worker.stills.first?.maxLongEdge == PhotoPreviews.pixelSize)
+        let fit = try #require(loupe.image)
+        #expect(model.previews.cached(fixture.photos[0]) === fit)
+        model.setLoupeZoom(.actual)
+        try await fixture.eventually { loupe.showsFullPhoto }
+        #expect(worker.stills.count == 2 && worker.stills.last?.maxLongEdge == nil)
+        model.setLoupeZoom(.fit)
+        try await fixture.eventually { !loupe.showsFullPhoto && loupe.showsRawPreview && loupe.image === fit }
+        #expect(worker.stills.count == 2)
+        model.showLibrary(.grid)
+        try await fixture.eventually { loupe.image == nil }
+        model.previews.dropUnused()
+        #expect(model.previews.developed == nil)
+    }
+
+    @Test func `a delayed RAW open cannot cover the new selection or a closed loupe`() async throws {
+        let fixture = ModuleFixture()
+        defer { fixture.cleanUp() }
+        let started = ModuleFixture.Counter()
+        let release = DispatchSemaphore(value: 0)
+        defer { release.signal() }
+        let slow = StubEngine()
+        let fast = StubEngine()
+        fixture.engine.decodedThumbnail = { _, _ in ModuleFixture.image(960) }
+        let model = fixture.model
+        model.editRenders.makeEngine = {
+            started.increment()
+            if started.value == 1 {
+                _ = release.wait(timeout: .now() + 10)
+                return slow
+            }
+            return fast
+        }
+        try await fixture.open(count: 3)
+        let loupe = fixture.showModules().content.library.loupe
+        model.showLibrary(.loupe)
+        try await fixture.eventually { started.value == 1 && loupe.showsPreview }
+        #expect(loupe.showsUneditedPreview && !loupe.showsRawPreview)
+        model.select(fixture.photos[1])
+        try await fixture.eventually { loupe.showsRawPreview }
+        release.signal()
+        try await fixture.settle()
+        #expect(slow.stills.isEmpty)
+        #expect(fast.stills.map(\.source) == [fixture.photos[1]])
+        #expect(loupe.accessibilityLabel() == fixture.photos[1].lastPathComponent)
+        model.select(fixture.photos[2])
+        model.showLibrary(.grid)
+        try await fixture.eventually { loupe.image == nil }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!loupe.showsRawPreview && fast.stills.count == 1)
+    }
+
+    @Test func `a RAW revisited after undo cannot reuse the adjusted fit render`() async throws {
+        let fixture = ModuleFixture()
+        defer { fixture.cleanUp() }
+        let worker = StubEngine()
+        let model = fixture.model
+        model.editRenders.makeEngine = { worker }
+        try await fixture.open(count: 1)
+        let loupe = fixture.showModules().content.library.loupe
+        let url = try #require(fixture.photos.first)
+        model.setValue(.exposure, 1)
+        model.saveNow()
+        await model.saves.wait(for: url)
+        model.showLibrary(.loupe)
+        try await fixture.eventually { loupe.showsRawPreview }
+        #expect(worker.stills.last?.recipe[.exposure] == 1)
+        let adjusted = try #require(loupe.image)
+        model.showModule(.develop)
+        try await fixture.eventually { loupe.image == nil && model.info?.url == url && !model.isLoading }
+        model.undo()
+        #expect(model.recipe[.exposure] == 0)
+        model.saveNow()
+        await model.saves.wait(for: url)
+        model.showLibrary(.loupe)
+        try await fixture.eventually { loupe.showsRawPreview }
+        #expect(worker.stills.last?.recipe[.exposure] == 0)
+        #expect(loupe.image !== adjusted)
+    }
+
+    @Test func `RAW preview identity includes revision recipe file and version`() throws {
+        var item = LibraryItem(url: URL(fileURLWithPath: "/photo.ARW"))
+        let source = try #require(PhotoPreviews.RawSource(item))
+        var recipe = EditRecipe()
+        let digest = try #require(EditDigest(rendering: recipe))
+        let key = PhotoPreviews.RawKey(source: source, recipe: digest, edge: 2048)
+        #expect(key != PhotoPreviews.RawKey(source: source, recipe: digest, edge: 1024))
+        recipe[.exposure] = 1
+        let edited = try #require(EditDigest(rendering: recipe))
+        #expect(key != PhotoPreviews.RawKey(source: source, recipe: edited, edge: 2048))
+        recipe = EditRecipe()
+        recipe.processVersion -= 1
+        let older = try #require(EditDigest(rendering: recipe))
+        #expect(key != PhotoPreviews.RawKey(source: source, recipe: older, edge: 2048))
+        item.version = UUID()
+        #expect(PhotoPreviews.RawSource(item) != source)
+        item.version = nil
+        item.sidecarModified = Date()
+        #expect(PhotoPreviews.RawSource(item) != source)
+        item.sidecarModified = nil
+        item.size = 1
+        #expect(PhotoPreviews.RawSource(item) != source)
+        item.isLocal = false
+        #expect(PhotoPreviews.RawSource(item) == nil)
     }
 
     @Test func `fit replaces a full image and a hidden loupe drops its pixels`() async throws {

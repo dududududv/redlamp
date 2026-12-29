@@ -26,6 +26,8 @@ import AppKit
         public let showsEdit: Bool
         /// At 1:1: the image is the photo itself.
         public let showsFullPhoto: Bool
+        /// The selected RAW has replaced its camera JPEG with sensor pixels.
+        public var showsRawPreview = false
 
         public var description: String {
             func size(_ size: CGSize?) -> String {
@@ -45,6 +47,7 @@ import AppKit
                         filename: loupe.accessibilityLabel(), ready: loupe.showsPreview || loupe.showsFullPhoto,
                         frame: loupe.photoFrame, contents: loupe.image, pixelSize: loupe.pixelSize,
                         showsEdit: loupe.shownEdit != nil, showsFullPhoto: loupe.showsFullPhoto,
+                        showsRawPreview: loupe.showsRawPreview,
                     )
                 }
                 if let photo = view as? ComparePhotoView {
