@@ -219,6 +219,12 @@ public extension DecodedImage {
             guard width > 0, height > 0, !pixelsOverflow, !samplesOverflow, samples == sampleCount,
                   GainMap.areValid(gainMaps)
             else { return false }
+            if let blackCount {
+                guard blackLevels.count == blackCount, whiteLevel > 0,
+                      blackLevels.allSatisfy({ $0 < whiteLevel }),
+                      earlierWhiteLevel.map({ white in white > 0 && blackLevels.allSatisfy { $0 < white } }) ?? true
+                else { return false }
+            }
             let swapped = orientation == 5 || orientation == 6
             let orientedSize = swapped ? PixelSize(width: height, height: width) : PixelSize(
                 width: width,
@@ -227,7 +233,7 @@ public extension DecodedImage {
             if balancedInCamera {
                 guard case .linearRGB = layout, asShotMultipliers.min() > 0 else { return false }
             }
-            return blackCount.map { blackLevels.count == $0 } ?? true && blackLevels.allSatisfy(\.isFinite)
+            return blackLevels.allSatisfy(\.isFinite)
                 && whiteLevel.isFinite && earlierWhiteLevel?.isFinite ?? true
                 && (asShotMultipliers * 0).sum() == 0 && baselineExposure.isFinite
                 && Self.isMatrix(cameraToSRGB) && xyzToCamera.map(Self.isMatrix) ?? true
@@ -240,6 +246,27 @@ public extension DecodedImage {
 
         static func isMatrix(_ values: [Double]) -> Bool {
             values.count == 9 && values.allSatisfy(\.isFinite)
+        }
+    }
+
+    private func header(sampleCount: Int) -> Header {
+        Header(
+            width: width, height: height, layout: layout, sampleCount: sampleCount, blackLevels: blackLevels,
+            whiteLevel: whiteLevel, asShotMultipliers: asShotMultipliers, cameraToSRGB: cameraToSRGB,
+            xyzToCamera: xyzToCamera, orientation: orientation, baselineExposure: baselineExposure, info: info,
+            noiseProfile: noiseProfile, gainMaps: gainMaps, dngColor: dngColor, dngProfile: dngProfile,
+            lensCorrection: lensCorrection, banding: banding, balancedInCamera: balancedInCamera,
+            colorMatrixRevision: colorMatrixRevision, whiteLevelRevision: whiteLevelRevision,
+            earlierWhiteLevel: earlierWhiteLevel,
+        )
+    }
+
+    /// All session inputs, including CLI decodes and reconstructed stacks, must satisfy
+    /// the same contract as a service reply. Do not copy the bitmap body to count it.
+    func validateForRendering() throws {
+        let bytes = withSampleBytes { $0.count }
+        guard bytes.isMultiple(of: 2), header(sampleCount: bytes / 2).isValid else {
+            throw EngineError.decodeFailed("invalid image dimensions, sensor layout or calibration")
         }
     }
 
@@ -256,15 +283,7 @@ public extension DecodedImage {
     internal func archive(
         sampleCount: Int, fill: (UnsafeMutableRawBufferPointer) throws -> Void,
     ) throws -> Data {
-        let header = try JSONEncoder().encode(Header(
-            width: width, height: height, layout: layout, sampleCount: sampleCount, blackLevels: blackLevels,
-            whiteLevel: whiteLevel, asShotMultipliers: asShotMultipliers, cameraToSRGB: cameraToSRGB,
-            xyzToCamera: xyzToCamera, orientation: orientation, baselineExposure: baselineExposure, info: info,
-            noiseProfile: noiseProfile, gainMaps: gainMaps, dngColor: dngColor, dngProfile: dngProfile,
-            lensCorrection: lensCorrection, banding: banding, balancedInCamera: balancedInCamera,
-            colorMatrixRevision: colorMatrixRevision, whiteLevelRevision: whiteLevelRevision,
-            earlierWhiteLevel: earlierWhiteLevel,
-        ))
+        let header = try JSONEncoder().encode(header(sampleCount: sampleCount))
         let offset = (8 + header.count + 63) & ~63
         guard sampleCount >= 0, sampleCount <= (Int.max - offset) / 2 else {
             throw EngineError.decodeFailed("image too large")
@@ -293,7 +312,7 @@ public extension DecodedImage {
             throw EngineError.decodeFailed("the decode service sent a damaged image")
         }
         let length = Int(stored)
-        guard var header = try? JSONDecoder().decode(Header.self, from: data.subdata(in: 8 ..< 8 + length)) else {
+        guard var header = try? JSONDecoder().decode(Header.self, from: data.dropFirst(8).prefix(length)) else {
             throw EngineError.decodeFailed("the decode service sent a damaged image")
         }
         if let url {

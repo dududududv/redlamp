@@ -103,6 +103,7 @@ enum RawDecoder {
             blackLevels = (0 ..< 3).map { black + Float(rl_cblack(raw, Int32($0))) }
         } else if let rawImage = sony ?? raw.pointee.rawdata.raw_image, filters != 0 {
             let pattern = try cfaPattern(raw, filters: filters)
+            guard pattern.isValid else { throw EngineError.decodeFailed("unsupported color filter layout") }
             layout = .mosaic(pattern)
             var histogram = [UInt32](repeating: 0, count: 65536)
             // LibRaw applies a Phase One back's black levels and calibration only in raw2image: its

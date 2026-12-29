@@ -16,8 +16,12 @@ public struct CFAPattern: Codable, Sendable, Hashable {
 
     /// Decoding skips `init`'s check: a pattern read from elsewhere is checked with this.
     var isValid: Bool {
-        (1 ... 16).contains(width) && (1 ... 16).contains(height) && colors.count == width * height
-            && colors.allSatisfy { $0 <= 3 }
+        // The GPU has only Bayer and X-Trans kernels. LibRaw's second green (3)
+        // must already be folded into green before indexing the three RGB channels.
+        guard width == height, width == 2 || width == 6, colors.count == width * height,
+              colors.allSatisfy({ $0 < 3 }), colors.contains(0), colors.contains(1), colors.contains(2)
+        else { return false }
+        return width == 6 || (colors[0] == 1 && colors[3] == 1) || (colors[1] == 1 && colors[2] == 1)
     }
 
     public func color(x: Int, y: Int) -> UInt8 {
@@ -51,7 +55,9 @@ public struct DecodedImage: Sendable {
     public let width: Int
     public let height: Int
     public let layout: Layout
-    /// Raw samples; float16 bit patterns for `.linearSRGBHalf`.
+    /// Active pixels in sensor order, margins removed, before applying orientation.
+    /// Samples are tightly packed, without clipping below black or above sensor white.
+    /// Half layouts hold Float16 bit patterns in the colour space specified by the layout.
     public var samples: [UInt16] {
         guard let bitmapReply else { return storedSamples }
         return Self.copySamples(bitmapReply)

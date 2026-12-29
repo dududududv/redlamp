@@ -45,6 +45,7 @@ struct DecodeServiceTests {
             let decoded = try DecodedImage(archive: archive)
             expectSame(decoded, expected, type.identifier)
             #expect(decoded.samples.count == 137 * 91 * 4)
+            try decoded.validateForRendering()
             #expect(decoded.bitmapReply != nil)
             #expect(decoded.withSampleBytes { Data($0) } == decoded.samples.withUnsafeBytes { Data($0) })
         }
@@ -95,6 +96,52 @@ struct DecodeServiceTests {
     @Test func `a damaged archive is an error, not a crash`() {
         #expect(throws: EngineError.self) { _ = try DecodedImage(archive: Data([1, 2, 3])) }
         #expect(throws: (any Error).self) { _ = try DecodedImage(archive: Data(repeating: 0xFF, count: 64)) }
+    }
+
+    @Test func `a sensor must describe usable RGB sites and a nonempty linear range`() throws {
+        var historical = image()
+        historical.whiteLevelRevision = .sixth
+        historical.earlierWhiteLevel = 0
+        let invalid = [
+            historical, image(samples: 7), image(orientation: 5), image(cameraToSRGB: [1]),
+            image(layout: .mosaic(CFAPattern(width: 2, height: 2, colors: [0, 2, 1, 1]))),
+            image(layout: .mosaic(CFAPattern(width: 2, height: 2, colors: [0, 1, 3, 2]))),
+            image(layout: .mosaic(CFAPattern(width: 4, height: 1, colors: [0, 1, 1, 2]))),
+            image(blackLevels: [20, 1000, 20, 20]),
+            image(whiteLevel: 0),
+        ]
+        for decoded in invalid {
+            #expect(throws: EngineError.self) { try decoded.validateForRendering() }
+            let reply = try decoded.archived()
+            #expect(throws: EngineError.self) { try DecodedImage(archive: reply) }
+        }
+    }
+
+    @Test func `the active frame stays in sensor order across both decode paths`() throws {
+        let url = URL(fileURLWithPath: "/caller.dng")
+        for orientation in [0, 3, 5, 6] {
+            let size = orientation > 3 ? PixelSize(width: 2, height: 4) : PixelSize(width: 4, height: 2)
+            // Include samples below black and above white. Preflight must not clip them.
+            let frame = image(
+                blackLevels: [2, 2, 2, 2],
+                whiteLevel: 5,
+                multipliers: SIMD3(2, 1, 1.5),
+                xyzToCamera: Self.identity,
+                orientation: orientation,
+                baselineExposure: -0.5,
+                pixelSize: size,
+            )
+            try frame.validateForRendering()
+            var transport = Data([0, 1, 2])
+            try transport.append(frame.archived())
+            let reply = try DecodedImage(archive: transport.dropFirst(3), url: url)
+            try reply.validateForRendering()
+            #expect(reply.info.url == url)
+            #expect(reply.orientedSize == size && reply.orientation == orientation)
+            #expect(reply.width == 4 && reply.height == 2)
+            #expect(reply.samples == frame.samples)
+            #expect(reply.asShotMultipliers == frame.asShotMultipliers && reply.baselineExposure == -0.5)
+        }
     }
 
     @Test func `a reply whose levels, matrices or orientation the app couldn't use is an error`() throws {

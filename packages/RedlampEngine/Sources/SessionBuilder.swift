@@ -49,7 +49,7 @@ struct SessionBuilder {
 
     /// The photo's session, its raw stages at `revision`.
     func build(_ decoded: DecodedImage, revision: RawRevision = .current) throws -> ImageSession {
-        try Self.checkGainMaps(decoded)
+        try decoded.validateForRendering()
         let url = decoded.info.url
         let files = files
         let mattes = Prefetch(on: .global(qos: .userInitiated)) { files.embeddedMattes(in: url) }
@@ -130,6 +130,7 @@ struct SessionBuilder {
         denoised: DecodedImage? = nil,
     ) throws -> ImageSession? {
         guard let source = photo.rawSource else { return nil }
+        try denoised?.validateForRendering()
         let decoded = Self.taken(denoised ?? source.decoded, at: revision)
         // A raw the camera balanced has variants only across the fourth revision, and a small raw
         // whose white level was measured only across the revision that brings it, either of which
@@ -274,7 +275,7 @@ struct SessionBuilder {
     /// the camera balanced keeps that balance all the same, as from the fourth (#480), and a Canon
     /// small raw its measured white level, as from the sixth (CAM-33).
     func demosaic(_ decoded: DecodedImage) throws -> DemosaicedFrame {
-        try Self.checkGainMaps(decoded)
+        try decoded.validateForRendering()
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .rgba16Float, width: decoded.width, height: decoded.height, mipmapped: false,
         )
@@ -579,14 +580,6 @@ struct SessionBuilder {
         var model = [SIMD4<Float>(blend.a, 0), SIMD4<Float>(blend.b, 0)]
         encoder.setBytes(&model, length: model.count * MemoryLayout<SIMD4<Float>>.stride, index: 2)
         dispatch(kernels.menonRBAtRB, [working, directions, pyramid, mosaic, noiseGain])
-    }
-
-    /// Checked before any encoder opens: an encoder left open by a throw aborts under Metal's
-    /// validation layer.
-    private static func checkGainMaps(_ decoded: DecodedImage) throws {
-        guard GainMap.areValid(decoded.gainMaps) else {
-            throw EngineError.decodeFailed("the photo's lens shading is damaged")
-        }
     }
 
     /// Gain maps as kernel buffers; a neutral placeholder when there are none.

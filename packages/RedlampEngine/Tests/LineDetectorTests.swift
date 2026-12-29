@@ -102,11 +102,14 @@ struct LineDetectorTests {
             whiteLevel: 65535, asShotMultipliers: SIMD3(1, 1, 1), cameraToSRGB: [1, 0, 0, 0, 1, 0, 0, 0, 1],
             xyzToCamera: nil, orientation: orientation, baselineExposure: 0,
             info: ImageInfo(
-                url: URL(fileURLWithPath: "/bars.dng"), pixelSize: PixelSize(width: width, height: height),
+                url: URL(fileURLWithPath: "/bars.dng"),
+                pixelSize: orientation == 5 || orientation == 6
+                    ? PixelSize(width: height, height: width) : PixelSize(width: width, height: height),
                 isRaw: true, sensorDescription: "synthetic",
             ),
         )
         let session = try SessionBuilder(device: device, queue: queue, kernels: kernels).build(decoded)
+        #expect(session.orientedSize == decoded.info.pixelSize)
         let lines = LineDetector.lines(in: session)
         #expect(lines.count >= 6, "\(lines.count) lines")
         let size = session.orientedSize
