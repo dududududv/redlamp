@@ -67,6 +67,10 @@ extension WindowMemoryBench {
         let engine = try engine(worker: true)
         engine.expect(recipe.rawRevision, for: url)
         _ = try await engine.open(url)
+        if recipe.baseLook.isAdobeProfile {
+            _ = await engine.cameraProfileLooks()
+            check(engine.canRender(recipe.baseLook), "reference engine missing profile")
+        }
         let edge = max(image.width, image.height)
         let request = RenderRequest(
             recipe: recipe,
@@ -176,6 +180,14 @@ extension WindowMemoryBench {
         }
         let initial = model.recipe
         var edit = initial
+        if let name = ProcessInfo.processInfo.environment["REDLAMP_BENCH_PROFILE"] {
+            let profiles = await model.engine.cameraProfileLooks()
+            guard let selected = profiles.first(where: { $0.reference.name == name }),
+                  model.engine.canRender(selected.reference)
+            else { throw EngineError.decodeFailed("profile unavailable") }
+            edit.baseLook = selected.reference.withAmount(100)
+            print("profile", name, edit.processVersion)
+        }
         edit[.exposure] = 0.65
         edit.orientation = ImageOrientation(quarterTurns: 1)
         edit.crop = CropRect(left: 0.08, top: 0.15, right: 0.77, bottom: 0.93)

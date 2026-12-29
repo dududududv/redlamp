@@ -1866,7 +1866,9 @@ public final class EditorModel {
         displayed = bordered(displayed)
         // A new frame size shows once a frame of that size arrives.
         let frameSize = displayed.borderedSize(imageSize: info.pixelSize)
-        if pendingCanvas == nil, frameSize != canvas.imageSize, canvas.imageSize.width > 0 {
+        // Undo can change the requested geometry again before its first frame
+        // arrives. Advance the barrier even when returning to the displayed size.
+        if frameSize != (pendingCanvas?.imageSize ?? canvas.imageSize), canvas.imageSize.width > 0 {
             pendingCanvas = (frameSize, generation &+ 1)
         }
         let target = pendingCanvas.map { CanvasController.RenderTarget(size: canvas.fitRenderSize(for: $0.imageSize)) }

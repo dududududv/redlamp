@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import RedlampDocument
 import RedlampEngineAPI
 import Testing
 @testable import RedlampUI
@@ -31,6 +32,35 @@ struct FrameLatencyTests {
             try await Task.sleep(for: .milliseconds(5))
         }
         try #require(model.debugFrameCount == engine.framesSent)
+    }
+
+    @Test func `undo and redo before the first resized frame skip both superseded geometries`() async throws {
+        let (model, engine, cleanup) = try await openEditor()
+        defer { cleanup() }
+        let initial = model.recipe
+        var edit = initial
+        edit.orientation = ImageOrientation(quarterTurns: 1)
+        edit.crop = CropRect(left: 0.08, top: 0.15, right: 0.77, bottom: 0.93)
+        let info = try #require(model.info)
+        let size = edit.borderedSize(imageSize: info.pixelSize)
+        try #require(size != model.canvas.imageSize)
+        let before = model.debugFrameCount
+        let requests = engine.framesSent
+        // GatedEngine queues these on the stream before the main actor can
+        // consume any. Only the last geometry belongs on the canvas.
+        model.applySnapshot(Snapshot(name: "Rotated", recipe: edit))
+        model.undo()
+        model.redo()
+        try #require(engine.framesSent == requests + 3)
+        // Fitting the new canvas may enqueue a follow-up at the final size.
+        // Account for every request, including that follow-up, and require
+        // exactly the two superseded frames to be discarded.
+        for _ in 0 ..< 400 where model.frames.current?.generation != engine.base.lastRender?.generation {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(model.frames.current?.generation == engine.base.lastRender?.generation)
+        #expect(model.canvas.imageSize == size)
+        #expect(engine.framesSent - requests - (model.debugFrameCount - before) == 2)
     }
 
     private func holdMainActor(for seconds: TimeInterval) {
