@@ -164,9 +164,21 @@ struct HandCodedTypeTests {
         try check(shaped, notWritten: ["osBuild", "instance", "part", "refinements"])
     }
 
+    /// The opt-in field must survive when enabled, and preserve legacy bytes when disabled.
+    private func checkSpot(_ spot: RetouchSpot, omitting keys: Set<String>) throws {
+        var full = spot
+        full.preserveStructure = true
+        try check(full, notWritten: keys)
+        full.preserveStructure = false
+        let bytes = try JSONEncoder.sidecar.encode(full)
+        let fields = try JSONDecoder().decode([String: JSONValue].self, from: bytes)
+        #expect(fields["preserveStructure"] == nil)
+        #expect(try JSONDecoder.sidecar.decode(RetouchSpot.self, from: bytes) == full)
+    }
+
     @Test func `spots, recipes and looks`() throws {
-        try check(everything.recipe.spots[1], notWritten: ["region", "fill"])
-        try check(everything.recipe.spots[2], notWritten: ["stroke", "fill"])
+        try checkSpot(everything.recipe.spots[1], omitting: ["region", "fill"])
+        try checkSpot(everything.recipe.spots[2], omitting: ["stroke", "fill"])
         let generated = RetouchSpot(
             mode: .remove, center: ImagePoint(x: 0.5, y: 0.6), source: ImagePoint(x: 0.5, y: 0.6), radius: 0.04,
             fill: GeneratedFill(
@@ -176,7 +188,7 @@ struct HandCodedTypeTests {
                 prompt: "remove",
             ),
         )
-        try check(generated, notWritten: ["stroke", "region"])
+        try checkSpot(generated, omitting: ["stroke", "region"])
         try check(#require(generated.fill))
         try check(#require(everything.recipe.appliedRecipe))
         try check(everything.recipe.baseLook)

@@ -15,7 +15,9 @@ struct AppCommands: Commands {
     let onExport: () -> Void
     let onExportWithPrevious: () -> Void
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.openURL) private var openURL
+    #if !REDLAMP_APP_STORE
+        @Environment(\.openURL) private var openURL
+    #endif
 
     var body: some Commands {
         #if DEBUG || REDLAMP_PROFILING
@@ -454,7 +456,9 @@ struct AppCommands: Commands {
             Button(AcknowledgementsWindowController.menuTitle) {
                 AcknowledgementsWindowController.show(engine: model.engine)
             }
-            Button(String(localized: "Support Redlamp")) { openURL(SettingsView.supportURL) }
+            #if !REDLAMP_APP_STORE
+                Button(String(localized: "Support Redlamp")) { openURL(SettingsView.supportURL) }
+            #endif
         }
     }
 

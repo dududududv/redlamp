@@ -5,8 +5,9 @@ import SwiftUI
 
 /// The Settings window (⌘,): one tab per section, each a grouped form.
 public struct SettingsView: View {
-    /// Where donations go. App Review rejects links to outside payment, so an App Store build needs a tip jar instead.
-    public static let supportURL = URL(string: "https://ko-fi.com/pdcgomes")!
+    #if !REDLAMP_APP_STORE
+        public static let supportURL = URL(string: "https://ko-fi.com/pdcgomes")!
+    #endif
 
     @Bindable var theme: ThemeSettings
     let engine: (any EditingEngine)?
@@ -220,8 +221,10 @@ private struct AboutSettings: View {
             Text(String(localized: "Redlamp develops your raw photos without ever touching the originals."))
                 .multilineTextAlignment(.center)
                 .padding(.top, 10)
-            Link(String(localized: "Support Redlamp"), destination: SettingsView.supportURL)
-                .padding(.top, 4)
+            #if !REDLAMP_APP_STORE
+                Link(String(localized: "Support Redlamp"), destination: SettingsView.supportURL)
+                    .padding(.top, 4)
+            #endif
             if let engine {
                 Button(String(localized: "Acknowledgements and Trademarks")) {
                     AcknowledgementsWindowController.show(engine: engine)
