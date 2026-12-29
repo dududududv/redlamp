@@ -35,8 +35,13 @@ enum Delivery {
     }
 
     static func main() async {
-        do { try await deliver() }
-        catch let failure as Failure {
+        do {
+            #if DELIVERY_TRIAL
+                try await trial()
+            #else
+                try await deliver()
+            #endif
+        } catch let failure as Failure {
             print("Failed at", failure.stage)
             exit(1)
         } catch {
@@ -142,6 +147,15 @@ enum Delivery {
             try check(abs((edit?.masks.first?[.localExposure] ?? 0) + 0.1 + Double(i) / 100) < 1e-7, "mask \(i)")
         }
         progress("selected, local masks and sync verified \(chosen.count)")
+        try await exportAndCheck(root, chosen, progress: progress)
+    }
+
+    static func exportAndCheck(
+        _ root: URL,
+        _ chosen: [URL],
+        recover: Bool = false,
+        progress: (String) -> Void,
+    ) async throws {
         for printCopy in [false, true] {
             let name = printCopy ? "print" : "web"
             let target = root.appending(path: name, directoryHint: .isDirectory)
@@ -171,13 +185,35 @@ enum Delivery {
             )
             let batch = BatchExport()
             batch.makeEngine = { try? RedlampEngine(decoder: InProcessDecoder(), worker: true) }
-            let report: BatchExport.Report = await withCheckedContinuation { cont in
-                batch.run(.init(
-                    targets: names.targets,
-                    settings: settings,
-                    open: nil,
-                    done: { cont.resume(returning: $0) },
-                ))
+            func run(_ targets: [ExportNames.Target]) async -> BatchExport.Report {
+                await withCheckedContinuation { cont in
+                    batch.run(.init(
+                        targets: targets,
+                        settings: settings,
+                        open: nil,
+                        done: { cont.resume(returning: $0) },
+                    ))
+                }
+            }
+            var report: BatchExport.Report
+            if recover, !printCopy, let first = names.targets.first {
+                // Another writer wins between naming and export. Never replace its file.
+                let marker = Data("reserved".utf8)
+                try marker.write(to: first.url, options: .withoutOverwriting)
+                report = await run(names.targets)
+                try check(
+                    report.failures.map(\.photo) == [first.photo] && report.written.count == chosen.count - 1,
+                    "collision isolation",
+                )
+                try check(Data(contentsOf: first.url) == marker, "collision protection")
+                try FileManager.default.removeItem(at: first.url)
+                let retry = await run([first])
+                try check(retry.failures.isEmpty && retry.written == [first.url], "retry")
+                report.written += retry.written
+                report.failures = []
+                progress("one late collision protected, only failed photo retried")
+            } else {
+                report = await run(names.targets)
             }
             progress(
                 "\(name) written \(report.written.count) failed \(report.failures.count) skipped \(report.skipped)",
