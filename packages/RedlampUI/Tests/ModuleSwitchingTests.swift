@@ -10,6 +10,41 @@ import Testing
 /// views are built once; a switch opens, lists and decodes nothing.
 @MainActor
 struct ModuleSwitchingTests {
+    @Test func `develop does not flash default raw over an edit or another selection`() async throws {
+        let fixture = ModuleFixture()
+        defer { fixture.cleanUp() }
+        try await fixture.open(count: 3)
+        let model = fixture.model
+        let plain = fixture.photos[1], edited = fixture.photos[2]
+        var recipe = EditRecipe()
+        recipe[.exposure] = 1.5
+        try SidecarStore().save(Sidecar(recipe: recipe), for: edited)
+        let image = try #require(ModuleFixture.image(800))
+        let delivered = ModuleFixture.Counter()
+        let firstGate = AsyncStream<Void>.makeStream()
+        let gate = AsyncStream<Void>.makeStream()
+        defer { gate.continuation.finish(); firstGate.continuation.finish() }
+        fixture.engine.onPreview = { url, show in
+            show(image)
+            delivered.increment()
+            for await _ in url == plain ? firstGate.stream : gate.stream {
+                break
+            }
+        }
+        model.select(plain)
+        try await fixture.eventually { model.sensorPreviewURL == plain && model.selectionThumbnail === image }
+        #expect(model.isLoading && !model.hasFrame)
+        model.select(edited)
+        try await fixture.eventually { delivered.value == 2 }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(model.isLoading)
+        #expect(model.sensorPreviewURL == nil)
+        #expect(model.selectionThumbnail !== image)
+        gate.continuation.finish()
+        try await fixture.eventually { model.info?.url == edited }
+        #expect(model.recipe[.exposure] == 1.5 && model.sensorPreviewURL == nil)
+    }
+
     @Test func `the modules' keys are Lightroom Classic's G, E, C, N, D, ⌥⌘1, ⌥⌘2 and ⌥⌘↑, and D stays the Edit tool`() {
         let keys: [(KeyCombo, ShortcutAction)] = [
             (.char("g"), .gridView), (.char("e"), .loupeView), (.char("c"), .compareView), (.char("n"), .surveyView),

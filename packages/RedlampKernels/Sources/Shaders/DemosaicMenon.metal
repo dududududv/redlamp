@@ -107,8 +107,10 @@ kernel void rl_menon_rb_at_green(
     texture2d<float, access::write> out [[texture(2)]],
     constant MenonParams &p [[buffer(0)]],
     constant uchar *pattern [[buffer(1)]],
-    uint2 gid [[thread_position_in_grid]])
+    constant uint2 &band [[buffer(3)]],
+    uint2 localID [[thread_position_in_grid]])
 {
+    uint2 gid = localID + uint2(0, band.x);
     if (gid.x >= p.width || gid.y >= p.height) return;
     int x = int(gid.x);
     int y = int(gid.y);
@@ -128,13 +130,15 @@ kernel void rl_menon_rb_at_green(
     } else {
         rgb[color] = cfaAt(cfa, x, y, p);
     }
-    out.write(float4(rgb, 1.0f), gid);
+    out.write(float4(rgb, 1.0f), localID);
 }
 
 // A green site's difference between one colour and green, from pass 3.
 static inline float differenceAt(texture2d<float, access::read> partial, int x, int y, uint channel,
-                                 constant MenonParams &p) {
-    float4 q = partial.read(uint2(reflectIndex(x, int(p.width)), reflectIndex(y, int(p.height))));
+                                 constant MenonParams &p, uint firstRow) {
+    // Reflect at the sensor boundary, never at an interior strip boundary.
+    uint row = uint(reflectIndex(y, int(p.height))) - firstRow;
+    float4 q = partial.read(uint2(reflectIndex(x, int(p.width)), row));
     return q[channel] - q.g;
 }
 
@@ -151,18 +155,22 @@ kernel void rl_menon_rb_at_rb(
     constant MenonParams &p [[buffer(0)]],
     constant uchar *pattern [[buffer(1)]],
     constant float4 *noise [[buffer(2)]],
-    uint2 gid [[thread_position_in_grid]])
+    constant uint2 &band [[buffer(3)]],
+    uint2 localID [[thread_position_in_grid]])
 {
+    uint2 gid = localID + uint2(0, band.y);
     if (gid.x >= p.width || gid.y >= p.height) return;
     int x = int(gid.x);
     int y = int(gid.y);
-    float4 here = partial.read(gid);
+    float4 here = partial.read(uint2(gid.x, gid.y - band.x));
     float3 rgb = here.rgb;
     uint color = colorAt(pattern, x, y, p);
     if (color != 1) {
         uint missing = 2 - color;
-        float rows = 0.5f * (differenceAt(partial, x - 1, y, missing, p) + differenceAt(partial, x + 1, y, missing, p));
-        float columns = 0.5f * (differenceAt(partial, x, y - 1, missing, p) + differenceAt(partial, x, y + 1, missing, p));
+        float rows = 0.5f * (differenceAt(partial, x - 1, y, missing, p, band.x)
+            + differenceAt(partial, x + 1, y, missing, p, band.x));
+        float columns = 0.5f * (differenceAt(partial, x, y - 1, missing, p, band.x)
+            + differenceAt(partial, x, y + 1, missing, p, band.x));
         float direction = directions.read(gid).x;
         float d = direction > 0.0f ? rows : (direction < 0.0f ? columns : 0.5f * (rows + columns));
         rgb[missing] = rgb.g + d;

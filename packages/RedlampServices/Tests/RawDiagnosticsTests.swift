@@ -31,6 +31,82 @@ struct RawDiagnosticsTests {
         #expect(!decode())
     }
 
+    /// Independent encoder for every category of the fixed Sony table.
+    /// Alternate negative/positive deltas in each channel so no predictor
+    /// leaves the sensor range. Includes stuffed FF and 24-bit codes.
+    @Test func `sony fast and long codes agree with predictor`() throws {
+        let codes = [
+            "111110",
+            "1111110",
+            "11110",
+            "11100",
+            "1100",
+            "100",
+            "011",
+            "00",
+            "010",
+            "101",
+            "1101",
+            "11101",
+            "11111110",
+            "111111110",
+            "1111111110",
+        ]
+        var bytes = SonyTiles.header
+        var byte: UInt8 = 0, count = 0
+        func emit(_ value: Int, _ bits: Int) {
+            for bit in (0 ..< bits).reversed() {
+                byte = (byte << 1) | UInt8((value >> bit) & 1)
+                count += 1
+                if count == 8 {
+                    bytes.append(byte)
+                    if byte == 255 {
+                        bytes.append(0)
+                    }
+                    byte = 0
+                    count = 0
+                }
+            }
+        }
+        var expected = [UInt16](repeating: 0, count: 512 * 512)
+        var first = [Int](repeating: 8192, count: 4)
+        for y in 0 ..< 256 {
+            var current = first
+            for x in 0 ..< 256 {
+                for channel in 0 ..< 4 {
+                    let n = (x / 2 + y / 2 + 3 * channel) % codes.count
+                    let magnitude = n == 0 ? 0 : 1 << (n - 1)
+                    let negative = x == 0 ? y % 2 == 0 : (current[channel] >= 8192)
+                    let delta = negative ? -magnitude : magnitude
+                    current[channel] += delta
+                    let value = delta < 0 ? delta + (1 << n) - 1 : delta
+                    try emit(#require(Int(codes[n], radix: 2)), codes[n].count)
+                    emit(value, n)
+                    expected[(y * 2 + channel / 2) * 512 + x * 2 + channel % 2] = UInt16(current[channel])
+                }
+                if x == 0 {
+                    first = current
+                }
+            }
+        }
+        if count > 0 {
+            emit(255, 8 - count)
+        }
+        bytes += [255, 217]
+        var pixels = [UInt16](repeating: 0, count: expected.count)
+        func decode() -> Bool {
+            bytes.withUnsafeBufferPointer { input in
+                pixels.withUnsafeMutableBufferPointer { out in
+                    SonyTiles.decode(input, into: out.baseAddress!, stride: 512)
+                }
+            }
+        }
+        #expect(decode())
+        #expect(pixels == expected)
+        bytes[bytes.count - 1] = 0xD8
+        #expect(!decode())
+    }
+
     static let samples = DecodeRegressionTests.fixtures + DecodeRegressionTests.cameras
     /// Newer Canon CR3s embed their preview as HEVC, which isn't a JPEG to compare with.
     static let hevcPreviews: Set = ["Canon_EOS-R5-Mark-II.CR3"]

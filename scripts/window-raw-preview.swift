@@ -18,7 +18,7 @@ extension WindowMemoryBench {
         return cells
     }
 
-    private static func grid(_ image: CGImage) throws -> [SIMD3<Float>] {
+    static func grid(_ image: CGImage) throws -> [SIMD3<Float>] {
         let width = image.width, height = image.height
         guard let p3 = CGColorSpace(name: CGColorSpace.displayP3),
               let bitmap = CGContext(
@@ -44,7 +44,7 @@ extension WindowMemoryBench {
         }
     }
 
-    private static func grid(_ frame: RenderedFrame) throws -> [SIMD3<Float>] {
+    static func grid(_ frame: RenderedFrame) throws -> [SIMD3<Float>] {
         let surface = frame.surface
         guard IOSurfaceGetBytesPerElement(surface) == 8,
               frame.size.width <= IOSurfaceGetWidth(surface), frame.size.height <= IOSurfaceGetHeight(surface),
@@ -161,7 +161,7 @@ extension WindowMemoryBench {
         }
     }
 
-    private static func difference(_ preview: [SIMD3<Float>], _ canvas: [SIMD3<Float>]) -> Float {
+    static func difference(_ preview: [SIMD3<Float>], _ canvas: [SIMD3<Float>]) -> Float {
         zip(preview, canvas).reduce(Float.zero) { sum, pair in
             let d = pair.0 - pair.1
             return sum + abs(d.x) + abs(d.y) + abs(d.z)

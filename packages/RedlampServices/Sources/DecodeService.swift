@@ -273,8 +273,10 @@ public extension DecodedImage {
     /// A compact binary form for crossing process boundaries: a header length (8 bytes,
     /// little-endian), the header as JSON, then the samples.
     func archived() throws -> Data {
-        try archive(sampleCount: samples.count) { destination in
-            samples.withUnsafeBytes { destination.copyMemory(from: $0) }
+        try withSampleBytes { bytes in
+            try archive(sampleCount: bytes.count / 2) { destination in
+                destination.copyMemory(from: bytes)
+            }
         }
     }
 
@@ -323,10 +325,16 @@ public extension DecodedImage {
             throw EngineError.decodeFailed("the decode service sent a damaged image")
         }
         let body = data.suffix(bodyCount)
-        let bitmap: Data? = if case .linearSRGBHalf = header.layout {
+        let bitmap: Data? = switch header.layout {
+        case .linearSRGBHalf: body
+        case .mosaic:
+            // Camera replies are page-aligned. Keep the checked slice for
+            // analysis, provisional fit and GPU upload. Unaligned archives
+            // (e.g. older headers) still get an aligned copy before use.
             body
-        } else {
-            nil
+                .withUnsafeBytes { Int(bitPattern: $0.baseAddress).isMultiple(of: MemoryLayout<UInt16>.alignment) } ?
+                body : nil
+        default: nil
         }
         let samples = bitmap == nil ? Self.copySamples(body) : []
         self.init(

@@ -7,7 +7,12 @@ import sys
 from pathlib import Path
 
 
-def summarize(path):
+def summarize(path, thousand=False):
+    checkpoints, saved, exported, frames = [], [], [], []
+    verified = False
+    operations = []
+    measuring_detail = False
+    detail_peaks = []
     samples, idle, groups, probes = [], {}, [], {}
     pending = None
     finished = False
@@ -21,15 +26,44 @@ def summarize(path):
             if len(pair) != 2 or min(pair) < 0:
                 raise ValueError('footprint unavailable')
             samples.append(pair)
+            if measuring_detail:
+                detail_peaks[-1] = max(detail_peaks[-1], sum(pair))
+            if len(checkpoints) < len(groups):
+                checkpoints.append(pair)
             if pending:
                 idle[pending] = pair
                 pending = None
         elif kind == 'idle' and fields[2] == '30':
             pending = fields[1]
         elif kind == 'group':
+            if thousand and len(checkpoints) != len(groups):
+                raise ValueError('missing checkpoint')
             groups.append((fields[1], fields[2], float(fields[3])))
         elif kind == 'probe':
-            probes[fields[1]] = float(fields[3])
+            if thousand:
+                times = json.loads(line.split(maxsplit=4)[4])
+                if len(times) != 25 or any(not math.isfinite(t) or t <= 0 for t in times):
+                    raise ValueError('invalid navigation probe')
+                probes[fields[1]] = sorted(times)[23]
+            else:
+                probes[fields[1]] = float(fields[3])
+        elif thousand and kind == 'settled':
+            if measuring_detail:
+                raise ValueError('missing native frame')
+            detail_peaks.append(0)
+            measuring_detail = True
+        elif thousand and kind == 'detail':
+            measuring_detail = False
+        elif thousand and kind == 'frame':
+            frames.append((int(fields[1]), int(fields[2])))
+        elif thousand and kind == 'saved':
+            saved.append(int(fields[1]))
+        elif thousand and kind == 'export':
+            exported.append((int(fields[1]), int(fields[2])))
+        elif thousand and kind in ('sync', 'undo'):
+            operations.append(kind)
+        elif thousand and kind == 'verified':
+            verified = fields[1:] == ['1000']
         elif kind == 'FAIL':
             raise ValueError(line)
         elif kind == 'PASS':
@@ -47,6 +81,20 @@ def summarize(path):
         limit = {'grid': 500, 'finalgrid': 500, 'jpg': 1024, 'raw': 1536}.get(name, math.inf)
         if sum(pair) > limit or (name in ('grid', 'finalgrid', 'raw') and sum(pair) == limit) or pair[1] > 100:
             failures.append(name)
+    if thousand:
+        expected = list(range(100, 1001, 100))
+        if (measuring_detail or len(detail_peaks) != 10 or not all(detail_peaks) or not verified
+                or operations != ['sync', 'undo'] or 'undo' not in idle or saved != expected
+                or frames != [(1, n) for n in range(1, 1001)]
+                or exported != [(n, int(n % 100 == 50)) for n in range(50, 1001, 50)]
+                or [(r, n) for r, n, _ in groups] != [('1', str(n)) for n in expected]
+                or any(not math.isfinite(p) or p <= 0 for _, _, p in groups)
+                or len(checkpoints) != 10 or set(probes) != {'begin', 'end'}):
+            raise ValueError('incomplete thousand-photo edit, export or undo')
+        print('  MiB during 1:1', ', '.join(f'{n:.1f}' for n in detail_peaks))
+        if max(detail_peaks) >= 3072:
+            failures.append('native interaction')
+        print('  MiB after each 100', ', '.join(f'{sum(pair):.1f}' for pair in checkpoints))
     if 'round3' in idle:
         growth = sum(idle['round3']) / sum(idle['round1']) - 1
         print(f'  growth {growth:.2%}')
@@ -87,6 +135,7 @@ def latency(path):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--thousand', action='store_true', help='require a full 1000-photo edit log')
     parser.add_argument('--speed', nargs=2, type=Path, metavar=('BASELINE', 'CURRENT'),
                         help='compare warm P95 across three laps in the same order')
     parser.add_argument('logs', type=Path, nargs='*')
@@ -96,8 +145,8 @@ if __name__ == '__main__':
     failed = False
     for path in args.logs:
         try:
-            summarize(path)
-        except (ValueError, OSError, KeyError) as problem:
+            summarize(path, args.thousand)
+        except (ValueError, OSError, KeyError, IndexError, TypeError) as problem:
             print(path.name, problem, file=sys.stderr)
             failed = True
     if args.speed:

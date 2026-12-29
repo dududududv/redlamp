@@ -48,11 +48,15 @@ struct SessionBuilder {
     static let hotPixelRatio: Float = 2
 
     /// The photo's session, its raw stages at `revision`.
-    func build(_ decoded: DecodedImage, revision: RawRevision = .current) throws -> ImageSession {
+    func build(
+        _ decoded: DecodedImage,
+        revision: RawRevision = .current,
+        provisional: Bool = false,
+    ) throws -> ImageSession {
         try decoded.validateForRendering()
         let url = decoded.info.url
         let files = files
-        let mattes = Prefetch(on: .global(qos: .userInitiated)) { files.embeddedMattes(in: url) }
+        let mattes = Prefetch(on: .global(qos: .userInitiated)) { provisional ? [] : files.embeddedMattes(in: url) }
         let balance = Self.balance(decoded)
         let taken = Self.taken(decoded, at: revision)
         let noise = taken.noise
@@ -69,7 +73,14 @@ struct SessionBuilder {
             changes.insert(decoded.whiteLevelRevision)
         }
         let pyramid = built.pyramid
-        let maps = try Self.maps(of: pyramid, airlight: nil, device: device, queue: queue, kernels: kernels)
+        let maps = try Self.maps(
+            of: pyramid,
+            airlight: nil,
+            device: device,
+            queue: queue,
+            kernels: kernels,
+            analysisEdge: provisional ? 128 : Self.analysisLongEdge,
+        )
         let colorModel = decoded.isRaw ? decoded.xyzToCamera.flatMap(CameraColorModel.init(xyzToCameraRowMajor:)) : nil
         var info = decoded.info
         info.asShotWhiteBalance = colorModel?.whiteBalance(forMultipliers: decoded.asShotMultipliers)
@@ -210,10 +221,10 @@ struct SessionBuilder {
     /// retouched copy, so nothing it removed lives on in them.
     static func maps(
         of pyramid: any MTLTexture, airlight known: SIMD3<Float>?, device: any MTLDevice, queue: any MTLCommandQueue,
-        kernels: KernelLibrary,
+        kernels: KernelLibrary, analysisEdge: Int = Self.analysisLongEdge,
     ) throws -> ImageMaps {
         let levels = pyramid.mipmapLevelCount
-        let analysisLevel = max(0, levels - 1 - Int(log2(Double(Self.analysisLongEdge))))
+        let analysisLevel = max(0, levels - 1 - Int(log2(Double(analysisEdge))))
         let analysisWidth = max(1, pyramid.width >> analysisLevel)
         let analysisHeight = max(1, pyramid.height >> analysisLevel)
         let rowBytes = analysisWidth * 8
@@ -402,7 +413,7 @@ struct SessionBuilder {
         cfaDescriptor.storageMode = .private
         guard let cfa = device.makeTexture(descriptor: cfaDescriptor),
               let repaired = device.makeTexture(descriptor: cfaDescriptor),
-              let samples = decoded.samples.withUnsafeBytes({
+              let samples = decoded.withSampleBytes({
                   device.makeBuffer(bytes: $0.baseAddress!, length: $0.count, options: .storageModeShared)
               })
         else {
@@ -549,37 +560,46 @@ struct SessionBuilder {
     ) throws {
         let width = mosaic.width
         let height = mosaic.height
-        func texture(_ format: MTLPixelFormat) throws -> any MTLTexture {
+        func texture(_ format: MTLPixelFormat, rows: Int) throws -> any MTLTexture {
             let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-                pixelFormat: format, width: width, height: height, mipmapped: false,
+                pixelFormat: format, width: width, height: rows, mipmapped: false,
             )
             descriptor.usage = [.shaderRead, .shaderWrite]
             descriptor.storageMode = .private
             guard let texture = device.makeTexture(descriptor: descriptor) else { throw EngineError.gpuUnavailable }
             return texture
         }
-        // Pass 1's estimates, then pass 3's partial RGB.
-        let working = try texture(.rgba16Float)
-        let directions = try texture(.r8Snorm)
+        // Pass 1 can borrow level 0 until pass 2 consumes it. Pass 4 only
+        // needs one row of neighbours from pass 3. Keep a strip of those
+        // half-float values instead of a second full-resolution RGB texture.
+        let strip = 512
+        let partial = try texture(.rgba16Float, rows: min(height, strip + 2))
+        let directions = try texture(.r8Snorm, rows: height)
         var params = params
         var colors = colors
-        func dispatch(_ pipeline: any MTLComputePipelineState, _ textures: [any MTLTexture]) {
+        func dispatch(_ pipeline: any MTLComputePipelineState, _ textures: [any MTLTexture], rows: Int) {
             encoder.setComputePipelineState(pipeline)
             for (index, texture) in textures.enumerated() {
                 encoder.setTexture(texture, index: index)
             }
             encoder.setBytes(&params, length: MemoryLayout<DemosaicParams>.stride, index: 0)
             encoder.setBytes(&colors, length: colors.count, index: 1)
-            encoder.dispatchGrid(width: width, height: height, pipeline: pipeline)
+            encoder.dispatchGrid(width: width, height: rows, pipeline: pipeline)
         }
-        dispatch(kernels.menonDirectional, [mosaic, working])
-        dispatch(kernels.menonGreen, [mosaic, working, spare, directions])
-        dispatch(kernels.menonRBAtGreen, [mosaic, spare, working])
+        dispatch(kernels.menonDirectional, [mosaic, pyramid], rows: height)
+        dispatch(kernels.menonGreen, [mosaic, pyramid, spare, directions], rows: height)
         // Without noise every site counts as detail, which turns the blend off.
         let blend = dualDemosaic ? noise : NoiseModel(a: .zero, b: .zero)
         var model = [SIMD4<Float>(blend.a, 0), SIMD4<Float>(blend.b, 0)]
         encoder.setBytes(&model, length: model.count * MemoryLayout<SIMD4<Float>>.stride, index: 2)
-        dispatch(kernels.menonRBAtRB, [working, directions, pyramid, mosaic, noiseGain])
+        for start in stride(from: 0, to: height, by: strip) {
+            let end = min(height, start + strip)
+            let first = max(0, start - 1)
+            var band = SIMD2<UInt32>(UInt32(first), UInt32(start))
+            encoder.setBytes(&band, length: MemoryLayout<SIMD2<UInt32>>.stride, index: 3)
+            dispatch(kernels.menonRBAtGreen, [mosaic, spare, partial], rows: min(height, end + 1) - first)
+            dispatch(kernels.menonRBAtRB, [partial, directions, pyramid, mosaic, noiseGain], rows: end - start)
+        }
     }
 
     /// Gain maps as kernel buffers; a neutral placeholder when there are none.
@@ -623,7 +643,7 @@ struct SessionBuilder {
         into pyramid: any MTLTexture,
         commands: any MTLCommandBuffer,
     ) throws {
-        guard let samples = decoded.samples.withUnsafeBytes({
+        guard let samples = decoded.withSampleBytes({
             device.makeBuffer(bytes: $0.baseAddress!, length: $0.count, options: .storageModeShared)
         }) else {
             throw EngineError.gpuUnavailable
@@ -669,5 +689,84 @@ struct SessionBuilder {
             destinationOrigin: MTLOrigin(x: 0, y: 0, z: 0),
         )
         blit.endEncoding()
+    }
+}
+
+extension DecodedImage {
+    /// Pool complete Bayer cells, normalizing each site before combining the
+    /// two greens. Keep the sensor field of view even when a dimension is not
+    /// divisible by the reduction factor. For a transient fit preview only.
+    func pooledSensorImage() -> DecodedImage? {
+        guard (try? validateForRendering()) != nil, case let .mosaic(pattern) = layout, pattern.width == 2,
+              pattern.height == 2,
+              let red = pattern.colors.firstIndex(of: 0), let blue = pattern.colors.firstIndex(of: 2),
+              let green = pattern.colors.firstIndex(of: 1), let secondGreen = pattern.colors.lastIndex(of: 1),
+              blackLevels.count == 4, blackLevels.allSatisfy({ $0 < whiteLevel }),
+              width >= 2048, height >= 2048, max(width, height) <= 16384,
+              asShotMultipliers.min() > 0, gainMaps.isEmpty, !balancedInCamera, dngProfile == nil,
+              dngColor == nil else { return nil }
+        let step = 2 * ((max(width, height) + 2047) / 2048)
+        let w = width / step, h = height / step
+        let blacks = SIMD4<Float>(blackLevels)
+        let scale = 1 / (SIMD4<Float>(repeating: whiteLevel) - blacks)
+        let wb = SIMD3<Float>(asShotMultipliers / asShotMultipliers.min())
+        guard wb.max() <= 32, blackLevels.allSatisfy({ $0 >= 0 && whiteLevel - $0 >= 64 }) else { return nil }
+        let samples = [UInt16](unsafeUninitializedCapacity: w * h * 4) { dest, n in
+            withSampleBytes { data in
+                nonisolated(unsafe) let src = data.bindMemory(to: UInt16.self)
+                nonisolated(unsafe) let output = dest.baseAddress!
+                DispatchQueue.concurrentPerform(iterations: h) { y in
+                    let top = 2 * (y * (height / 2) / h)
+                    let bottom = 2 * ((y + 1) * (height / 2) / h)
+                    for x in 0 ..< w {
+                        let left = 2 * (x * (width / 2) / w)
+                        let right = 2 * ((x + 1) * (width / 2) / w)
+                        let normalizer = 4 / Float((right - left) * (bottom - top))
+                        var total = SIMD4<UInt32>.zero
+                        for row in stride(from: top, to: bottom, by: 2) {
+                            let offset = row * width + left
+                            for p in stride(from: offset, to: offset + right - left, by: 2) {
+                                total &+= SIMD4<UInt32>(
+                                    UInt32(src[p]),
+                                    UInt32(src[p + 1]),
+                                    UInt32(src[p + width]),
+                                    UInt32(src[p + width + 1]),
+                                )
+                            }
+                        }
+                        let q = (SIMD4<Float>(total) * normalizer - blacks) * scale
+                        let rgb = SIMD3<Float>(q[red], (q[green] + q[secondGreen]) * 0.5, q[blue]) * wb
+                        let i = (y * w + x) * 4
+                        output[i] = Float16(rgb.x).bitPattern
+                        output[i + 1] = Float16(rgb.y).bitPattern
+                        output[i + 2] = Float16(rgb.z).bitPattern
+                        output[i + 3] = Float16(1).bitPattern
+                    }
+                }
+            }
+            n = w * h * 4
+        }
+        var meta = info
+        meta.pixelSize = orientation == 5 || orientation == 6 ? PixelSize(width: h, height: w) : PixelSize(
+            width: w,
+            height: h,
+        )
+        var result = DecodedImage(
+            width: w,
+            height: h,
+            layout: .balancedCameraHalf(pattern),
+            samples: samples,
+            blackLevels: blackLevels,
+            whiteLevel: whiteLevel,
+            asShotMultipliers: asShotMultipliers,
+            cameraToSRGB: cameraToSRGB,
+            xyzToCamera: xyzToCamera,
+            orientation: orientation,
+            baselineExposure: baselineExposure,
+            info: meta,
+        )
+        result.lensCorrection = lensCorrection
+        result.noiseProfile = .quantization
+        return result
     }
 }

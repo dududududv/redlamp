@@ -78,4 +78,53 @@ struct OpenOrderingTests {
         _ = try await engine.open(first)
         #expect(engine.currentSession()?.info.url == first)
     }
+
+    @Test func `sensor preview normalizes each site and keeps oriented extent`() throws {
+        let size = PixelSize(width: 2054, height: 2048)
+        let pair = Array(repeating: [UInt16(225), UInt16(380)], count: 1024).flatMap(\.self)
+            + Array(repeating: [UInt16(620), UInt16(750)], count: 1024).flatMap(\.self)
+        let pixels = Array(repeating: pair, count: 1027).flatMap(\.self)
+        func mosaic(_ colors: [UInt8], _ samples: [UInt16]) -> DecodedImage {
+            DecodedImage(
+                width: 2048,
+                height: 2054,
+                layout: .mosaic(CFAPattern(width: 2, height: 2, colors: colors)),
+                samples: samples,
+                blackLevels: [100, 200, 300, 400],
+                whiteLevel: 1100,
+                asShotMultipliers: SIMD3(2, 1, 1.5),
+                cameraToSRGB: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+                xyzToCamera: nil,
+                orientation: 6,
+                baselineExposure: 0,
+                info: ImageInfo(
+                    url: URL(fileURLWithPath: "/test.arw"),
+                    pixelSize: size,
+                    isRaw: true,
+                    sensorDescription: "test",
+                ),
+            )
+        }
+        let cases: [([UInt8], [Float])] = [
+            ([UInt8(0), 1, 1, 2], [Float(0.25), 0.3, 0.75, 1]),
+            ([2, 1, 1, 0], [1, 0.3, 0.1875, 1]),
+        ]
+        for (colors, expected) in cases {
+            let raw = mosaic(colors, pixels)
+            let reduced = try #require(raw.pooledSensorImage())
+            try reduced.validateForRendering()
+            #expect(reduced.info.pixelSize == PixelSize(width: 513, height: 512))
+            #expect(reduced.orientation == 6)
+            for offset in [0, reduced.samples.count - 4] {
+                for i in 0 ..< 4 {
+                    let actual = Float(Float16(bitPattern: reduced.samples[offset + i]))
+                    #expect(abs(actual - expected[i]) < 0.001)
+                }
+            }
+            #expect(raw.samples == pixels)
+            #expect(reduced.pooledSensorImage() == nil)
+        }
+        #expect(mosaic([0, 1, 1, 2], []).pooledSensorImage() == nil)
+        #expect(mosaic([0, 0, 1, 2], pixels).pooledSensorImage() == nil)
+    }
 }

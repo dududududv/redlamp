@@ -66,6 +66,27 @@ struct DemosaicTests {
         #expect(dual < single * 0.85)
     }
 
+    @Test func `menon strip boundaries match an unsplit crop`() throws {
+        // The last strip contains a single row. Each test crop starts on
+        // the same Bayer phase and preserves the sensor's actual bottom.
+        let width = 128, height = 1025
+        var rng = SeededRandom(seed: 257)
+        let pixels = (0 ..< (width * height)).map { _ in
+            SIMD3<Float>(rng.gaussian(), rng.gaussian(), rng.gaussian()) * 0.08 + 0.4
+        }
+        let full = try demosaic(Image(width: width, height: height, pixels: pixels), .menon)
+        for boundary in [512, 1024] {
+            let top = boundary - 64, bottom = min(boundary + 64, height)
+            let crop = Image(width: width, height: bottom - top, pixels: Array(pixels[top * width ..< bottom * width]))
+            let reference = try demosaic(crop, .menon)
+            for y in boundary - 3 ... min(boundary + 3, height - 1) {
+                let local = (y - top) * width
+                let actual = full.pixels[y * width ..< (y + 1) * width]
+                #expect(actual.elementsEqual(reference.pixels[local ..< local + width]))
+            }
+        }
+    }
+
     // MARK: - Helpers
 
     struct Image {

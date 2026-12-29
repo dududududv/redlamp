@@ -78,8 +78,16 @@ struct LibraryLoupeTests {
         }
     }
 
-    @Test func `only the selected RAW replaces its placeholder and 1 to 1 uses sensor pixels`() async throws {
+    /// The synthetic files are complete. A delayed filesystem notification
+    /// must not start a two-second copy wait during the callback assertions.
+    private func settledRAWFixture() -> ModuleFixture {
         let fixture = ModuleFixture()
+        fixture.model.library.clock = { Date().addingTimeInterval(60) }
+        return fixture
+    }
+
+    @Test func `only the selected RAW replaces its placeholder and 1 to 1 uses sensor pixels`() async throws {
+        let fixture = settledRAWFixture()
         defer { fixture.cleanUp() }
         let worker = StubEngine()
         let model = fixture.model
@@ -97,18 +105,93 @@ struct LibraryLoupeTests {
         #expect(model.previews.cached(fixture.photos[0]) === fit)
         model.setLoupeZoom(.actual)
         try await fixture.eventually { loupe.showsFullPhoto }
-        #expect(worker.stills.count == 2 && worker.stills.last?.maxLongEdge == nil)
+        #expect(worker.stills.count == 1)
+        #expect(fixture.engine.stills.last?.source == fixture.photos[0])
+        #expect(fixture.engine.stills.last?.maxLongEdge == nil)
         model.setLoupeZoom(.fit)
         try await fixture.eventually { !loupe.showsFullPhoto && loupe.showsRawPreview && loupe.image === fit }
-        #expect(worker.stills.count == 2)
+        #expect(worker.stills.count == 1)
+        model.select(fixture.photos[1])
+        try await fixture.eventually { worker.stills.last?.source == fixture.photos[1] && loupe.showsRawPreview }
+        model.setLoupeZoom(.actual)
+        try await fixture.eventually { loupe.showsFullPhoto }
+        #expect(worker.stills.last?.source == fixture.photos[1] && worker.stills.last?.maxLongEdge == nil)
+        #expect(fixture.engine.stills.last?.source == fixture.photos[0])
         model.showLibrary(.grid)
         try await fixture.eventually { loupe.image == nil }
         model.previews.dropUnused()
         #expect(model.previews.developed == nil)
     }
 
+    @Test func `the native RAW loupe borrows a live edit but reopens a parked one`() async throws {
+        let fixture = settledRAWFixture()
+        defer { fixture.cleanUp() }
+        let model = fixture.model
+        let worker = StubEngine()
+        model.editRenders.makeEngine = { worker }
+        try await fixture.open(count: 1)
+        let item = try #require(model.library.items.row(0))
+        model.setValue(.exposure, 0.5)
+        model.showLibrary(.loupe)
+        let first = await model.fullPhoto(for: item, expectedSize: nil, space: nil)
+        #expect(first != nil && worker.stills.isEmpty)
+        #expect(fixture.engine.stills.last?.recipe[.exposure] == 0.5)
+        model.libraryIdleDelay = .milliseconds(10)
+        model.showLibrary(.grid)
+        try await fixture.eventually { model.parkedPhoto == item.url }
+        model.showLibrary(.loupe)
+        let second = await model.fullPhoto(for: item, expectedSize: nil, space: nil)
+        #expect(second != nil && worker.stills.last?.source == item.url)
+        #expect(worker.stills.last?.recipe[.exposure] == 0.5)
+    }
+
+    @Test func `provisional raw is transient and late delivery cannot replace another photo`() async throws {
+        let fixture = settledRAWFixture()
+        defer { fixture.cleanUp() }
+        let model = fixture.model
+        let worker = StubEngine()
+        let provisional = try #require(ModuleFixture.image(800))
+        let stream = AsyncStream<@Sendable (CGImage) -> Void>.makeStream()
+        defer { stream.continuation.finish() }
+        let gate = AsyncStream<Void>.makeStream()
+        defer { gate.continuation.finish() }
+        try await fixture.open(count: 3)
+        let first = fixture.photos[0]
+        worker.onPreview = { url, show in
+            guard url == first else { return }
+            stream.continuation.yield(show)
+            show(provisional)
+            for await _ in gate.stream {
+                break
+            }
+        }
+        model.editRenders.makeEngine = { worker }
+        let loupe = fixture.showModules().content.library.loupe
+        model.showLibrary(.loupe)
+        try await fixture.eventually { loupe.image === provisional }
+        #expect(!loupe.showsRawPreview && model.previews.developed == nil)
+        gate.continuation.finish()
+        try await fixture.eventually { loupe.showsRawPreview && loupe.image !== provisional }
+        model.select(fixture.photos[1])
+        try await fixture.eventually {
+            loupe.showsRawPreview && loupe.accessibilityLabel() == fixture.photos[1].lastPathComponent &&
+                model.previews.developed?.key.source.photo.url == fixture.photos[1] &&
+                model.previews.cached(fixture.photos[1]) === loupe.image
+        }
+        let current = try #require(loupe.image)
+        stream.continuation.finish()
+        for await show in stream.stream {
+            show(provisional)
+        }
+        try await Task.sleep(for: .milliseconds(25))
+        #expect(loupe.image === current)
+        #expect(loupe.image !== provisional)
+        #expect(model.previews.developed?.result.image === current)
+        #expect(model.previews.cached(fixture.photos[1]) === current)
+    }
+
     @Test func `a delayed RAW open cannot cover the new selection or a closed loupe`() async throws {
-        let fixture = ModuleFixture()
+        let fixture = settledRAWFixture()
         defer { fixture.cleanUp() }
         let started = ModuleFixture.Counter()
         let release = DispatchSemaphore(value: 0)
@@ -145,7 +228,7 @@ struct LibraryLoupeTests {
     }
 
     @Test func `a RAW revisited after undo cannot reuse the adjusted fit render`() async throws {
-        let fixture = ModuleFixture()
+        let fixture = settledRAWFixture()
         defer { fixture.cleanUp() }
         let worker = StubEngine()
         let model = fixture.model

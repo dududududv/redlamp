@@ -177,17 +177,17 @@ import UniformTypeIdentifiers
     }
 
     private var statusLayer: some View {
-        ZStack {
+        let developed = model.sensorPreviewURL != nil && model.sensorPreviewURL == model.selection
+        return ZStack {
             if !model.hasFrame, let thumbnail = model.selectionThumbnail {
                 Image(decorative: thumbnail, scale: 1)
                     .resizable()
                     .scaledToFit()
-                    .padding(24)
-                    .opacity(0.85)
+                    .opacity(developed ? 1 : 0.85)
                     .allowsHitTesting(false)
             }
 
-            if model.isLoading {
+            if model.isLoading, !developed {
                 ProgressView()
                     .controlSize(.large)
                     .padding(18)

@@ -64,9 +64,19 @@ public struct DecodedImage: Sendable {
     }
 
     private let storedSamples: [UInt16]
-    /// A validated bitmap body can go straight to Metal. Keep the Data alive for
+    /// A validated bitmap or aligned sensor body can go straight to Metal. Keep the Data alive for
     /// the upload and only materialise an array for callers that need one.
     var bitmapReply: Data?
+
+    /// Avoid materialising a second sensor plane when analysing an XPC reply.
+    func withSamples<T>(_ body: (UnsafeBufferPointer<UInt16>) throws -> T) rethrows -> T {
+        try withSampleBytes { bytes in
+            if Int(bitPattern: bytes.baseAddress) % MemoryLayout<UInt16>.alignment != 0 {
+                return try samples.withUnsafeBufferPointer(body)
+            }
+            return try body(bytes.bindMemory(to: UInt16.self))
+        }
+    }
 
     static func copySamples(_ bytes: Data) -> [UInt16] {
         [UInt16](unsafeUninitializedCapacity: bytes.count / 2) { buffer, count in

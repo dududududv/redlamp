@@ -1,12 +1,21 @@
 #!/bin/bash
 # Export BENCH_SIGN_IDENTITY with your Apple Development certificate SHA-1.
 # Run a signed Release editor window behind other apps, in its own bundle and
-# on disposable copies. Args: stages|cycle|edit|batch|cancel|speed|library|rawpreview, source directory, count.
+# on disposable copies. Args: stages|cycle|edit|batch|cancel|speed|library|rawpreview|qualify, source directory, count.
 set -euo pipefail
-[[ $# == 3 && "$1" =~ ^(stages|cycle|edit|batch|cancel|speed|library|rawpreview)$ && "$3" =~ ^[1-9][0-9]*$ && -d "$2" ]] || exit 2
+[[ $# == 3 && "$1" =~ ^(stages|cycle|edit|batch|cancel|speed|library|rawpreview|qualify)$ && "$3" =~ ^[1-9][0-9]*$ && -d "$2" ]] || exit 2
 root="$(cd "$(dirname "$0")/.." && pwd)"
 products="$root/build/DerivedData/Build/Products/Release"
 flags=(-parse-as-library)
+if [[ "$1" == qualify ]]; then
+    flags+=(-D PERF_BENCH "$root/scripts/window-performance.swift")
+    flags+=(-I "$root/vendor/build/LibRaw.xcframework/macos-arm64/Headers" -I "$root/vendor/build/libjxl.xcframework/macos-arm64/Headers")
+    if [[ -n "${BENCH_BASELINE:-}" ]]; then
+        products=$BENCH_BASELINE
+    else
+        flags+=(-D PROGRESSIVE_BENCH "$root/scripts/window-raw-preview.swift")
+    fi
+fi
 if [[ "$1" == rawpreview ]]; then
     flags+=(-D RAW_PREVIEW_BENCH "$root/scripts/window-raw-preview.swift")
 fi

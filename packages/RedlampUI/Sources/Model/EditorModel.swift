@@ -38,6 +38,8 @@ public final class EditorModel {
     @ObservationIgnored public let thumbnailLoader: ThumbnailLoader
     /// The selected photo's thumbnail, shown while it decodes.
     public internal(set) var selectionThumbnail: CGImage?
+    @ObservationIgnored @_spi(Harness) public private(set) var sensorPreviewURL: URL?
+    @ObservationIgnored private var previewVisit = 0
     @ObservationIgnored private var selectionThumbnailRequest: UInt64?
     /// Where the selection is in `items`, so a deleted photo's neighbour can take its place.
     @ObservationIgnored var selectionIndex: Int?
@@ -1062,6 +1064,8 @@ public final class EditorModel {
     private func open(_ url: URL, keepingSelection: Bool) {
         parkedPhoto = nil
         openStarted = .now
+        previewVisit += 1
+        sensorPreviewURL = nil
         // Made again before the photo is read, over the base its saves were tracking, so what
         // another writer saved meanwhile is merged, and the read shows the result.
         retry(url)
@@ -1122,13 +1126,27 @@ public final class EditorModel {
         }
         leave(for: url, keepingSelection: keepingSelection, ready: false)
         showPlaceholder(for: url)
-        openTask = Task { [engine] in
+        openTask = Task { [self, engine] in
             // Several navigation events can arrive in a single main-actor turn.
             // Don't start a sidecar read or decode for a visit already superseded.
             guard !Task.isCancelled else { return }
             let loading = Task { await readSidecar() }
             do {
-                let opened = try await engine.open(url)
+                let visit = previewVisit
+                let opened: ImageInfo = if SupportedFormats.isRaw(url), openingVersion == nil {
+                    try await engine.open(url, sensorPreview: { [weak self] image in
+                        Task { @MainActor [weak self] in
+                            guard let read = await loading.value, !read.failed, read.protection == nil,
+                                  read.sidecar == nil, read.lightroom == nil,
+                                  let self, previewVisit == visit, selection == url, openingVersion == nil,
+                                  isLoading, !hasFrame, module == .develop, windowIsOpen else { return }
+                            sensorPreviewURL = url
+                            selectionThumbnail = image
+                        }
+                    })
+                } else {
+                    try await engine.open(url)
+                }
                 let read = await withAdobeProfiles(loading.value, of: opened)
                 guard selection == url else { return }
                 didOpen(opened, read ?? .notRead)
@@ -1220,6 +1238,8 @@ public final class EditorModel {
     }
 
     private func stopOpening() {
+        previewVisit += 1
+        sensorPreviewURL = nil
         openTask?.cancel()
         openingFallback?.cancel()
         opening = nil
@@ -1416,7 +1436,7 @@ public final class EditorModel {
         guard previews.cached(photo) == nil, let item = library.index(of: photo).flatMap({ library.items.row($0) })
         else { return }
         previews.request(item) { [weak self] image in
-            guard let self, let image, selection == url, !hasFrame else { return }
+            guard let self, let image, selection == url, !hasFrame, sensorPreviewURL == nil else { return }
             selectionThumbnail = image
         }
     }

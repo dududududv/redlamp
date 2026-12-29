@@ -55,6 +55,7 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
     private var rawFit: Task<Void, Never>?
     private var rawSource: PhotoPreviews.RawSource?
     private(set) var showsRawPreview = false
+    private var provisional = false
     private var generation = 0
 
     init(model: EditorModel) {
@@ -349,6 +350,7 @@ extension LibraryLoupeView {
         generation &+= 1
         rawFit?.cancel()
         rawFit = nil
+        provisional = false
         rawSource = nil
         showsRawPreview = false
         shown = photo
@@ -419,6 +421,16 @@ extension LibraryLoupeView {
                 expectedSize: nil,
                 space: nil,
                 fitEdge: PhotoPreviews.pixelSize,
+                provisional: { [weak self] image in
+                    guard let self, self.generation == generation, rawFit != nil, shown == item.address,
+                          model.module == .library, model.libraryView == .loupe, model.selection == item.url,
+                          self.rawSource == rawSource, let current = self.item(item.address),
+                          source(for: current) == rawSource, zoom == .fit, !showsFullPhoto,
+                          !showsRawPreview else { return }
+                    provisional = true
+                    showsPreview = true
+                    setImage(image, edit: nil)
+                },
             )
             guard let self, !Task.isCancelled, self.generation == generation else { return }
             rawFit = nil
@@ -426,6 +438,7 @@ extension LibraryLoupeView {
                   model.selection == item.url, self.rawSource == rawSource,
                   let current = self.item(item.address), source(for: current) == rawSource,
                   zoom == .fit, !showsFullPhoto else { return }
+            provisional = false
             pixelSize = result.pixelSize
             showsRawPreview = true
             showsPreview = true
@@ -437,7 +450,7 @@ extension LibraryLoupeView {
         let edit = model.editRenders.shownEdit(for: item)
         model.previews.request(item) { [weak self, generation] preview in
             guard let self, self.generation == generation, shown == item.address,
-                  !showsFullPhoto, !showsRawPreview, let preview,
+                  !showsFullPhoto, !showsRawPreview, !provisional, let preview,
                   edit == model.editRenders.shownEdit(at: item.address) else { return }
             setImage(preview, edit: edit)
             showsPreview = true

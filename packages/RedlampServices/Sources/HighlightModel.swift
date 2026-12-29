@@ -43,9 +43,11 @@ public struct HighlightModel: Sendable, Hashable {
         let bright = revision >= .second
             ? SIMD3<Double>(repeating: Double(clip.min()) * 0.5) : SIMD3<Double>(clip) * 0.5
         var reference: [SIMD3<Double>] = []
-        for index in clipped.indices where rim[index] && !clipped[index] {
-            if let means = grid.means(ofBlock: index), all(means .>= bright) {
-                reference.append(SIMD3(means.x.cubeRoot, means.y.cubeRoot, means.z.cubeRoot))
+        image.withSamples { samples in
+            for index in clipped.indices where rim[index] && !clipped[index] {
+                if let means = grid.means(ofBlock: index, samples: samples), all(means .>= bright) {
+                    reference.append(SIMD3(means.x.cubeRoot, means.y.cubeRoot, means.z.cubeRoot))
+                }
             }
         }
         return HighlightModel(
@@ -189,7 +191,7 @@ private struct BlockGrid {
             }
             let masks = (0 ..< 4).map { i in UInt8(1) << pattern.color(x: i % 2, y: i / 2) }
             let width = image.width
-            image.samples.withUnsafeBufferPointer { source in
+            image.withSamples { source in
                 colours.withUnsafeMutableBufferPointer { result in
                     nonisolated(unsafe) let samples = source
                     nonisolated(unsafe) let output = result
@@ -219,7 +221,7 @@ private struct BlockGrid {
             }
             return colours
         }
-        image.samples.withUnsafeBufferPointer { samples in
+        image.withSamples { samples in
             for y in 0 ..< rows * block {
                 let rowStart = (y / block) * columns
                 for x in 0 ..< columns * block {
@@ -255,7 +257,7 @@ private struct BlockGrid {
     }
 
     /// White-balanced mean of each colour in a block.
-    func means(ofBlock index: Int) -> SIMD3<Double>? {
+    func means(ofBlock index: Int, samples: UnsafeBufferPointer<UInt16>) -> SIMD3<Double>? {
         let x0 = (index % columns) * block
         let y0 = (index / columns) * block
         var sums = SIMD3<Double>.zero
@@ -265,7 +267,7 @@ private struct BlockGrid {
             for x in x0 ..< x0 + block {
                 let color = Int(pattern.color(x: x, y: y))
                 let black = black(x: x, y: y)
-                let value = (Float(image.samples[y * image.width + x]) - black) / max(white - black, 1)
+                let value = (Float(samples[y * image.width + x]) - black) / max(white - black, 1)
                 sums[color] += Double(max(value, 0) * balance[color])
                 counts[color] += 1
             }

@@ -72,7 +72,7 @@ import RedlampServices
         let mode = args[1]
         let count = Int(args[2])!, seconds = 30, rounds = mode == "cycle" ? 3 : 1
         let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
-        timer.schedule(deadline: .now(), repeating: .milliseconds(250))
+        timer.schedule(deadline: .now(), repeating: .milliseconds(mode == "qualify" || mode == "edit" ? 50 : 250))
         timer.setEventHandler { sample() }
         timer.resume()
         let primary = try engine()
@@ -98,7 +98,7 @@ import RedlampServices
         }
         model.makeWorkerEngine = { try? engine(worker: true) }
         model.editRenders.makeEngine = { try? engine(worker: true) }
-        if mode == "library" || mode == "rawpreview" {
+        if mode == "library" || mode == "rawpreview" || mode == "qualify" {
             model.showLibrary(.grid)
         } else {
             model.showModule(.develop)
@@ -120,7 +120,9 @@ import RedlampServices
         model.open([root])
         try await wait("load") {
             model.library
-                .count >= count && (mode == "library" || mode == "rawpreview" || model.hasFrame && !model.isLoading)
+                .count >= count &&
+                (mode == "library" || mode == "rawpreview" || mode == "qualify" || model.hasFrame && !model
+                    .isLoading)
         }
         if indexedPreview {
             guard let service = library.service else { throw EngineError.decodeFailed("no catalog") }
@@ -160,6 +162,7 @@ import RedlampServices
             model.showLibrary(.loupe)
             model.setLoupeZoom(.actual)
             try await wait("full photo") { LibraryPhotoFrames.shown("library.loupe", in: w)?.showsFullPhoto == true }
+            sample()
             print("detail", LibraryPhotoFrames.shown("library.loupe", in: w)!)
         }
         func compare() async throws {
@@ -315,7 +318,17 @@ import RedlampServices
         if mode == "edit" {
             try await probe("begin")
         }
-        if mode == "speed" {
+        if mode == "qualify" {
+            print("backingScale", w.backingScaleFactor)
+            #if PERF_BENCH
+                try await qualify(
+                    model,
+                    engine: primary,
+                    urls: urls,
+                    output: root.deletingLastPathComponent().appending(path: "exports"),
+                )
+            #endif
+        } else if mode == "speed" {
             // Run unchanged on B083 and the candidate. Warm up on the identical sequence.
             for lap in 0 ... 3 {
                 try await select(urls[0])
@@ -430,7 +443,8 @@ import RedlampServices
                                 start: ImagePoint(x: 0.2, y: 0.3),
                                 end: ImagePoint(x: 0.5, y: 0.7),
                             )))
-                            model.setMaskValue(.exposure, 0.2)
+                            model.setMaskValue(.localExposure, 0.2)
+                            check(model.masks.first?[.localExposure] == 0.2, "local exposure")
                             model.activeTool = .edit
                         }
                         model.saveNow()
@@ -469,6 +483,7 @@ import RedlampServices
                                     model.info?.url == urls[i - 4] && model.hasFrame && !model.isLoading
                                 }
                                 print("settled", i - 4)
+                                sample()
                                 try await detail()
                                 try await compare()
                                 model.showLibrary(.grid)
@@ -499,7 +514,7 @@ import RedlampServices
                 let recipe = SidecarStore().load(for: u)?.recipe
                 check(recipe?[.exposure] == Double(j % 9 + 1) / 10, "undo \(j)")
                 if j % 100 == 49 {
-                    check(recipe?.masks.count == 1, "mask")
+                    check(recipe?.masks.count == 1 && recipe?.masks.first?[.localExposure] == 0.2, "mask")
                 }
             }
             print("verified", urls.count)

@@ -26,6 +26,37 @@ enum RawDecoder {
             first[(index / width) * pitch + index % width]
         }
 
+        /// A single increment chain can dominate decode on low-contrast
+        /// sensors. Count disjoint row groups in private histograms, then
+        /// merge every bin. The same active pixels feed white-level detection.
+        func countLevels(into histogram: inout [UInt32]) {
+            let groups = Swift.min(12, Swift.max(1, count / 2_000_000))
+            let bins = 1 << 16
+            let width = width, height = height, pitch = pitch
+            nonisolated(unsafe) let input = first
+            var partials = [UInt32](repeating: 0, count: groups * bins)
+            partials.withUnsafeMutableBufferPointer { partial in
+                nonisolated(unsafe) let base = partial.baseAddress!
+                DispatchQueue.concurrentPerform(iterations: groups) { group in
+                    let counts = base + group * bins
+                    for y in (group * height / groups) ..< ((group + 1) * height / groups) {
+                        let row = input + y * pitch
+                        for x in 0 ..< width {
+                            counts[Int(row[x])] &+= 1
+                        }
+                    }
+                }
+                histogram.withUnsafeMutableBufferPointer { counts in
+                    for group in 0 ..< groups {
+                        let source = base + group * bins
+                        for bin in 0 ..< bins {
+                            counts[bin] &+= source[bin]
+                        }
+                    }
+                }
+            }
+        }
+
         func write(to bytes: UnsafeMutableRawBufferPointer) {
             for row in 0 ..< height {
                 bytes.baseAddress!.advanced(by: row * width * 2)
@@ -115,16 +146,10 @@ enum RawDecoder {
                     throw EngineError.decodeFailed("invalid sensor dimensions")
                 }
                 let first = UnsafePointer(rawImage + top * stride + left)
-                rows = Mosaic(first: first, width: width, height: height, pitch: stride)
+                let plane = Mosaic(first: first, width: width, height: height, pitch: stride)
+                rows = plane
                 samples = []
-                histogram.withUnsafeMutableBufferPointer { counts in
-                    for y in 0 ..< height {
-                        let row = first + y * stride
-                        for x in 0 ..< width {
-                            counts[Int(row[x])] &+= 1
-                        }
-                    }
-                }
+                plane.countLevels(into: &histogram)
             } else {
                 samples = try phaseOne
                     ? correctedPhaseOneMosaic(raw, filters: filters, url: url, histogram: &histogram)
@@ -681,6 +706,21 @@ enum SonyTiles {
         }
     }
 
+    /// Decode short differences in one lookup. The low byte holds the
+    /// combined Huffman and magnitude length, the upper bits a signed
+    /// difference. Zero delegates to the checked long-code path.
+    private static let direct: [UInt32] = (0 ..< 16384).map { i in
+        let entry = table[i >> 4]
+        let n = Int(entry & 255), code = Int(entry >> 8)
+        let count = code + n
+        if count > 14 || code == 0 {
+            return 0
+        }
+        let magnitude = (i >> (14 - count)) & ((1 << n) - 1)
+        let delta = magnitude + (magnitude < ((1 << n) / 2) ? 1 - (1 << n) : 0)
+        return UInt32(count) | (UInt32(bitPattern: Int32(delta)) << 8)
+    }
+
     static func decode(
         _ bytes: UnsafeBufferPointer<UInt8>,
         into output: UnsafeMutablePointer<UInt16>,
@@ -696,32 +736,58 @@ enum SonyTiles {
             for x in 0 ..< 256 {
                 for c in 0 ..< 4 {
                     if available < 24, !ended {
-                        while available <= 55 {
-                            guard pos < bytes.count else { return false }
-                            let byte = bytes[pos]
-                            pos += 1
-                            if byte == 255 {
-                                guard pos < bytes.count else { return false }
-                                let marker = bytes[pos]
-                                pos += 1
-                                if marker == 217 {
-                                    ended = true; break
-                                }
-                                if marker != 0 {
-                                    return false
-                                }
+                        // At most 23 bits are present. Refill five bytes at once
+                        // only if none could be stuffing or a JPEG marker. The
+                        // checked byte reader handles markers and the tail.
+                        if pos <= bytes.count - 8 {
+                            let word = UInt64(bigEndian: UnsafeRawPointer(bytes.baseAddress! + pos)
+                                .loadUnaligned(as: UInt64.self)) & 0xFFFF_FFFF_FF00_0000
+                            let v = ~word
+                            if (v &- 0x0101_0101_0101_0101) & word & 0x8080_8080_8080_8080 == 0 {
+                                bits |= word &>> available
+                                available += 40
+                                pos += 5
                             }
-                            bits |= UInt64(byte) << (56 - available)
-                            available += 8
+                        }
+                        if available < 24 {
+                            while available <= 55 {
+                                guard pos < bytes.count else { return false }
+                                let byte = bytes[pos]
+                                pos += 1
+                                if byte == 255 {
+                                    guard pos < bytes.count else { return false }
+                                    let marker = bytes[pos]
+                                    pos += 1
+                                    if marker == 217 {
+                                        ended = true; break
+                                    }
+                                    if marker != 0 {
+                                        return false
+                                    }
+                                }
+                                bits |= UInt64(byte) << (56 - available)
+                                available += 8
+                            }
                         }
                     }
-                    let entry = table[Int(bits >> 54)]
-                    let code = Int(entry >> 8), n = Int(entry & 255)
-                    guard code > 0, code + n <= available else { return false }
-                    let magnitude = Int((bits << code) >> (64 - n))
-                    let delta = magnitude + (magnitude < (1 << n) / 2 ? 1 - (1 << n) : 0)
-                    bits <<= code + n
-                    available -= code + n
+                    let fast = direct[Int(bits >> 50)]
+                    let length = Int(fast & 255)
+                    let delta: Int
+                    let consumed: Int
+                    if length > 0 {
+                        delta = Int(Int32(bitPattern: fast) >> 8)
+                        consumed = length
+                    } else {
+                        let entry = table[Int(bits >> 54)]
+                        let code = Int(entry >> 8), n = Int(entry & 255)
+                        guard code > 0, code + n <= available else { return false }
+                        let magnitude = Int((bits << code) >> (64 - n))
+                        delta = magnitude + (magnitude < (1 << n) / 2 ? 1 - (1 << n) : 0)
+                        consumed = code + n
+                    }
+                    guard consumed <= available else { return false }
+                    bits &<<= consumed
+                    available &-= consumed
                     let sample = previous[c] + delta
                     guard (0 ... 16383).contains(sample) else { return false }
                     previous[c] = sample
@@ -735,6 +801,8 @@ enum SonyTiles {
                 top[stride + 2 * x + 1] = UInt16(previous.w)
             }
         }
-        return ended && available < 8
+        guard available < 8 else { return false }
+        // An exact fill can leave the end marker just beyond the last code.
+        return ended || (pos <= bytes.count - 2 && bytes[pos] == 255 && bytes[pos + 1] == 217)
     }
 }

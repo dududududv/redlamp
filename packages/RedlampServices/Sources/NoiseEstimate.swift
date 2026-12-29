@@ -140,7 +140,7 @@ public enum NoiseEstimator {
         let stride = max(1, Int((Double(tilesX * tilesY) / Double(maxTiles)).squareRoot().rounded(.up)))
         let white = image.whiteLevel
         var points: [[TilePoint]] = [[], [], []]
-        image.samples.withUnsafeBufferPointer { samples in
+        image.withSamples { samples in
             for tileY in Swift.stride(from: 0, to: tilesY, by: stride) {
                 for tileX in Swift.stride(from: 0, to: tilesX, by: stride) {
                     var sums = SIMD3<Double>.zero

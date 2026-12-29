@@ -90,6 +90,33 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
 
     let sessions: SessionCache
     private let worker: Bool
+    private let previewSlot = PreviewSlot()
+
+    /// A single opening can request a provisional frame. The cache's build
+    /// closure also runs for neighbours, which must never start another preview.
+    private final class PreviewSlot: Sendable {
+        struct Request: Sendable {
+            let id = UUID()
+            let url: URL
+            let enqueue: @Sendable (DecodedImage, SessionBuilder, UUID) -> Void
+        }
+
+        let current = Mutex<Request?>(nil)
+
+        func deliver(_ decoded: DecodedImage, builder: SessionBuilder) {
+            guard let request = current.withLock({ $0 }), request.url == decoded.info.url else { return }
+            request.enqueue(decoded, builder, request.id)
+        }
+
+        func remove(_ id: UUID) {
+            current.withLock { request in
+                if request?.id == id {
+                    request = nil
+                }
+            }
+        }
+    }
+
     private let lastPrefetch = Mutex<NavigationPrefetch>(NavigationPrefetch())
     /// Lets go of cached sessions when the system runs short of memory.
     private let memoryPressure: any DispatchSourceMemoryPressure
@@ -201,6 +228,7 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
         let expected = ExpectedRevisions()
         expectedRevisions = expected
         let signposter = signposts
+        let slot = previewSlot
         self.worker = worker
         sessions = SessionCache(
             budget: worker ? 0 : min(Int(device.recommendedMaxWorkingSetSize) / 4, SessionBudget.interactiveBytes),
@@ -210,6 +238,7 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
                 defer { signposter.endInterval("Open", state) }
                 let decoded = try SupportedFormats.isStack(url) ? stacks.decode(url) : decoder.decode(url)
                 guard needed() else { throw SessionCache.Discarded() }
+                slot.deliver(decoded, builder: builder)
                 return try builder.build(decoded, revision: expected.revision(for: url))
             },
         )
@@ -236,6 +265,32 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
 
     public func expect(_ revision: RawRevision, for url: URL) {
         expectedRevisions.expect(revision, for: url)
+    }
+
+    public func open(_ url: URL, sensorPreview: @escaping @Sendable (CGImage) -> Void) async throws -> ImageInfo {
+        try Task.checkCancellation()
+        let slot = previewSlot
+        let request = PreviewSlot.Request(url: url) { [weak self] decoded, builder, id in
+            self?.renderQueue.async { [weak self] in
+                guard let self, slot.current.withLock({ $0?.id }) == id else { return }
+                autoreleasepool {
+                    guard let reduced = decoded.pooledSensorImage(),
+                          let provisional = try? builder.build(reduced, provisional: true),
+                          slot.current.withLock({ $0?.id }) == id else { return }
+                    let still = StillRequest(recipe: EditRecipe(), colorSpace: .displayP3, purpose: .preview)
+                    guard let image = try? renderStillNow(still, session: provisional),
+                          slot.current.withLock({ $0?.id }) == id else { return }
+                    sensorPreview(image)
+                }
+            }
+        }
+        slot.current.withLock { $0 = request }
+        defer { slot.remove(request.id) }
+        return try await withTaskCancellationHandler {
+            try await open(url)
+        } onCancel: {
+            slot.remove(request.id)
+        }
     }
 
     public func open(_ url: URL) async throws -> ImageInfo {
@@ -334,10 +389,29 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
     public func prefetch(_ urls: [URL]) {
         let small = sessions.canPrefetchRapidly
         let settled = sessions.currentReady
+        let displayed = currentSession()?.info.url
         let planned = lastPrefetch.withLock { state in
-            state.plan(urls, at: .now, worker: worker, small: small, roomy: SessionBudget.roomy, settled: settled)
+            state.plan(
+                urls,
+                at: .now,
+                worker: worker,
+                small: small,
+                roomy: SessionBudget.roomy,
+                settled: settled,
+                displayed: displayed,
+            )
         }
         sessions.prefetch(planned)
+        // A full TIFF export or a native zoom can leave large reusable
+        // work textures. A cold RAW is about to allocate its own. Keep
+        // the displayed frame and session intact in case the open fails.
+        if let target = planned.first, let displayed, target != displayed, !sessions.currentReady,
+           SupportedFormats.isRaw(target) {
+            renderQueue.async { [weak self] in
+                guard let self, currentSession()?.info.url == displayed else { return }
+                detailStage.keepOnly(nil)
+            }
+        }
     }
 
     /// Instantaneous session counts and cumulative lookups. No URLs or retained sessions.
@@ -1404,17 +1478,27 @@ extension RedlampEngine {
 /// previous photo eligible for LRU eviction so it cannot crowd out the next one.
 struct NavigationPrefetch {
     private var previous: URL?
+    private var prior: URL?
     private var predicted: URL?
     private var last: ContinuousClock.Instant?
 
     mutating func plan(
         _ urls: [URL], at now: ContinuousClock.Instant, worker: Bool, small: Bool, roomy: Bool, settled: Bool,
+        displayed: URL? = nil,
     ) -> [URL] {
         guard let target = urls.first else {
             self = NavigationPrefetch()
             return []
         }
+        // An initial open from Library can install a session without a
+        // preceding prefetch. Count the first jump from that photo too.
+        if previous == nil {
+            previous = displayed
+        }
         defer {
+            if target != previous {
+                prior = previous
+            }
             previous = target
             predicted = urls.dropFirst().first
             last = now
@@ -1424,6 +1508,12 @@ struct NavigationPrefetch {
         }
         if small {
             return Array(urls.prefix(4))
+        }
+        // Alternating between two large photos is a comparison. Warming
+        // a third on every reversal both stalls the canvas and evicts one
+        // of the pair. Resume directional read-ahead on the next new step.
+        if prior == target, SupportedFormats.isRaw(target), let last, now - last < .seconds(2) {
+            return [target]
         }
         if settled, roomy, predicted == target, let previous, previous != target, let last, now - last < .seconds(2) {
             return Array(urls.lazy.filter { $0 != previous }.prefix(3))

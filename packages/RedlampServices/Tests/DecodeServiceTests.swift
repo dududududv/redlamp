@@ -63,7 +63,14 @@ struct DecodeServiceTests {
         let fromBytes = try ImageDecoder.decode(Data(contentsOf: url), url: url)
         expectSame(fromBytes, fromFile, url.lastPathComponent)
         let direct = try RawDecoder.archive(Data(contentsOf: url), url: url)
-        try expectSame(DecodedImage(archive: direct), fromFile, url.lastPathComponent)
+        let reply = try DecodedImage(archive: direct)
+        expectSame(reply, fromFile, url.lastPathComponent)
+        if case .mosaic = reply.layout {
+            #expect(reply.bitmapReply != nil)
+            #expect(reply.withSamples { Array($0) } == fromFile.samples)
+            let copy = try DecodedImage(archive: reply.archived())
+            expectSame(copy, fromFile, url.lastPathComponent)
+        }
     }
 
     @Test(.enabled(if: !DecodeRegressionTests.fixtures.isEmpty), arguments: DecodeRegressionTests.fixtures)

@@ -143,6 +143,12 @@ final class StubEngine: EditingEngine, @unchecked Sendable {
         maskModelReleases.withLock { $0 += 1 }
     }
 
+    var onPreview: (@Sendable (URL, @escaping @Sendable (CGImage) -> Void) async -> Void)?
+    func open(_ url: URL, sensorPreview: @escaping @Sendable (CGImage) -> Void) async throws -> ImageInfo {
+        await onPreview?(url, sensorPreview)
+        return try await open(url)
+    }
+
     func open(_ url: URL) async throws -> ImageInfo {
         opened.withLock { $0.append(url) }
         if let openError {

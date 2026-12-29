@@ -212,6 +212,16 @@ final class SessionCache: Sendable {
                 if index > 0, waiters[url] == nil, planned > budget || typical == 0 {
                     continue
                 }
+                // A large sensor needs two scratch planes in addition to the
+                // final pyramid. Don't overlap that allocation with a second
+                // speculative RAW. finish() schedules the next wanted URL.
+                // Keep the hot pair when it already holds a GiB: one more
+                // 61 MP build can take nearly two GiB before insertion.
+                // An explicit selection always has priority over this cap.
+                if index > 0, rawBytes >= 256 << 20, SupportedFormats.isRaw(url),
+                   waiters[url] == nil, !decoding.isEmpty || bytes >= 1024 << 20 {
+                    continue
+                }
                 guard ready[url] == nil, !decoding.contains(url),
                       decoding.count < (index == 0 ? SessionCache.maxDecodes : SessionCache.maxPrefetchDecodes)
                 else { continue }
@@ -390,7 +400,14 @@ final class SessionCache: Sendable {
     func prefetch(_ urls: [URL]) {
         let work = state.withLock { state -> Work in
             var seen = Set<URL>()
+            let previous = state.wanted.first
             state.wanted = urls.filter { seen.insert($0).inserted }
+            if pool != nil, !worker, let first = state.wanted.first, SupportedFormats.isRaw(first),
+               state.ready[first] == nil, state.rawBytes >= 256 << 20 {
+                // Evict stale large sessions before the new mosaic and GPU scratch
+                // textures are allocated. Preserve the immediately previous frame.
+                state.keep(only: state.wanted + [previous].compactMap(\.self))
+            }
             if pool != nil {
                 state.released.formUnion(state.decoding.subtracting(state.wanted))
             }

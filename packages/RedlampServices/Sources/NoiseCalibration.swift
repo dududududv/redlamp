@@ -61,7 +61,7 @@ public enum NoiseCalibration {
     /// Each tile's level and noise for a pair, per colour (red, green, blue).
     public static func measure(_ first: DecodedImage, _ second: DecodedImage) -> [[Measurement]] {
         guard first.width == second.width, first.height == second.height,
-              first.samples.count == second.samples.count
+              first.withSampleBytes(\.count) == second.withSampleBytes(\.count)
         else { return [[], [], []] }
         // Per position in the pattern and channel: its colour, black level and scale.
         let (patternWidth, patternHeight, channels, colors): (Int, Int, Int, [Int])
@@ -80,8 +80,8 @@ public enum NoiseCalibration {
         let scales = blacks.map { 1 / max(first.whiteLevel - $0, 1) }
         let width = first.width
         var measurements: [[Measurement]] = [[], [], []]
-        first.samples.withUnsafeBufferPointer { a in
-            second.samples.withUnsafeBufferPointer { b in
+        first.withSamples { a in
+            second.withSamples { b in
                 for tileY in 0 ..< first.height / tileSize {
                     for tileX in 0 ..< width / tileSize {
                         var levels = SIMD3<Double>.zero
@@ -172,15 +172,18 @@ public enum NoiseCalibration {
     // MARK: - Helpers
 
     static func averageLevel(_ image: DecodedImage) -> Float? {
-        guard image.isRaw, !image.samples.isEmpty else { return nil }
-        let black = image.blackLevels.isEmpty ? 0 : image.blackLevels.reduce(0, +) / Float(image.blackLevels.count)
-        var sum: Double = 0
-        var count = 0
-        for index in stride(from: 0, to: image.samples.count, by: 97) {
-            sum += Double(image.samples[index])
-            count += 1
+        guard image.isRaw else { return nil }
+        return image.withSamples { samples in
+            guard !samples.isEmpty else { return nil }
+            let black = image.blackLevels.isEmpty ? 0 : image.blackLevels.reduce(0, +) / Float(image.blackLevels.count)
+            var sum: Double = 0
+            var count = 0
+            for index in stride(from: 0, to: samples.count, by: 97) {
+                sum += Double(samples[index])
+                count += 1
+            }
+            return (Float(sum / Double(count)) - black) / max(image.whiteLevel - black, 1)
         }
-        return (Float(sum / Double(count)) - black) / max(image.whiteLevel - black, 1)
     }
 
     /// Weighted least squares for variance = a · level + b.

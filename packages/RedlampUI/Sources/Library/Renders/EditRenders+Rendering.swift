@@ -251,6 +251,7 @@ extension EditorModel {
     /// an edited preview, and never open another file in Develop's engine.
     func fullPhoto(
         for item: LibraryItem, expectedSize: CGSize?, space: CGColorSpace?, fitEdge: Int? = nil,
+        provisional: (@MainActor @Sendable (CGImage) -> Void)? = nil,
     ) async -> LibraryFullPhoto? {
         let url = item.url
         if library.needsDownload(url) {
@@ -264,7 +265,7 @@ extension EditorModel {
         guard !Task.isCancelled else { return nil }
         let scheduler = library.scheduler
         if SupportedFormats.isRaw(url), editRenders.makeEngine != nil {
-            return await sensorPhoto(item, edge: fitEdge, space: space)
+            return await sensorPhoto(item, edge: fitEdge, space: space, provisional: provisional)
         }
         guard fitEdge == nil else { return nil }
         // A disk listing can discover the sidecar before its edit badge arrives.
@@ -305,7 +306,12 @@ extension EditorModel {
 
     /// Fit and 1:1 use the same RAW recipe even when the embedded JPEG is large
     /// enough for 1:1. The embedded crop is not the sensor's active rectangle.
-    private func sensorPhoto(_ item: LibraryItem, edge: Int?, space: CGColorSpace?) async -> LibraryFullPhoto? {
+    private func sensorPhoto(
+        _ item: LibraryItem,
+        edge: Int?,
+        space: CGColorSpace?,
+        provisional: (@MainActor @Sendable (CGImage) -> Void)?,
+    ) async -> LibraryFullPhoto? {
         let url = item.url
         guard !item.isSettling, item.sidecarIsLocal else { return nil }
         await saves.wait(for: url)
@@ -335,9 +341,23 @@ extension EditorModel {
                 return cached.result
             }
         }
+        // Develop keeps its session briefly when switching modules. A native
+        // loupe of that exact edit can borrow it without opening the RAW again.
+        // A parked session, another version or a lost session uses the worker.
+        if edge == nil, alreadyOpen, parkedPhoto == nil, let info, engine.canRender(recipe.baseLook) {
+            let edit = await libraryRecipe(recipe, read: nil, info: info)
+            if let full = await drawDetail(
+                using: engine, info: info, recipe: edit, digest: recipe.isPristine ? nil : digest, space: space,
+                edge: nil,
+            ) {
+                return full
+            }
+        }
         let result = await renderDetail(
             url, recipe: recipe, digest: recipe.isPristine ? nil : digest,
             space: space, edge: edge, read: alreadyOpen ? nil : read,
+            provisional: edge != nil && recipe.isPristine && read.sidecar == nil && read
+                .lightroom == nil ? provisional : nil,
         )
         guard !Task.isCancelled, let result else { return nil }
         if let key, let current = editRenders.item(item.address), key.source == PhotoPreviews.RawSource(current) {
@@ -349,6 +369,7 @@ extension EditorModel {
     private func renderDetail(
         _ url: URL, recipe: EditRecipe, digest: EditDigest?, space: CGColorSpace?,
         edge: Int? = nil, read: OpenedSidecar? = nil,
+        provisional: (@MainActor @Sendable (CGImage) -> Void)? = nil,
     ) async -> LibraryFullPhoto? {
         guard !Task.isCancelled, let makeEngine = editRenders.makeEngine,
               let worker = await Task.detached(priority: .userInitiated, operation: { makeEngine() }).value,
@@ -357,16 +378,31 @@ extension EditorModel {
             Task.detached(priority: .utility) { withExtendedLifetime(worker) {} }
         }
         worker.expect(recipe.rawRevision, for: url)
-        guard let info = try? await worker.open(url), !Task.isCancelled else { return nil }
+        let opened: ImageInfo? = if let provisional {
+            try? await worker.open(url, sensorPreview: { image in
+                Task { @MainActor in provisional(image) }
+            })
+        } else {
+            try? await worker.open(url)
+        }
+        guard let info = opened, info.url == url, !Task.isCancelled else { return nil }
         let recipe = await libraryRecipe(recipe, read: read, info: info)
         guard !Task.isCancelled else { return nil }
         if !worker.canRender(recipe.baseLook), let look = recipes.library.definition(for: recipe.baseLook) {
             worker.registerBaseLook(look)
         }
         guard worker.canRender(recipe.baseLook) else { return nil }
+        return await drawDetail(using: worker, info: info, recipe: recipe, digest: digest, space: space, edge: edge)
+    }
+
+    private func drawDetail(
+        using worker: any EditingEngine, info: ImageInfo, recipe: EditRecipe, digest: EditDigest?,
+        space: CGColorSpace?, edge: Int?,
+    ) async -> LibraryFullPhoto? {
+        guard !Task.isCancelled else { return nil }
         var request = StillRequest(recipe: recipe, colorSpace: .displayP3, purpose: .preview)
         request.maxLongEdge = edge
-        request.source = url
+        request.source = info.url
         guard let image = try? await worker.renderStill(request), !Task.isCancelled else { return nil }
         let drawn = try? await library.scheduler.run(.onScreen) { GridThumbnails.drawn(image, in: space) }
         guard let full = drawn ?? nil else { return nil }

@@ -15,6 +15,10 @@ public protocol EditingEngine: AnyObject, Sendable {
     /// Decodes an image and makes it the current image. Replaces any previous one.
     func open(_ url: URL) async throws -> ImageInfo
 
+    /// A provisional, as-shot render from the same sensor read. Never use it for
+    /// an edited photo, a zoomed inspection, a cache entry or an export.
+    func open(_ url: URL, sensorPreview: @escaping @Sendable (CGImage) -> Void) async throws -> ImageInfo
+
     /// Makes `url` the current image if it is already decoded (see `prefetch`), without
     /// waiting. Returns nil when it still needs `open(_:)`.
     func openIfReady(_ url: URL) -> ImageInfo?
@@ -238,6 +242,10 @@ public protocol EditingEngine: AnyObject, Sendable {
 public extension EditingEngine {
     /// Engines without raw stages build every photo the same way.
     func expect(_: RawRevision, for _: URL) {}
+
+    func open(_ url: URL, sensorPreview _: @escaping @Sendable (CGImage) -> Void) async throws -> ImageInfo {
+        try await open(url)
+    }
 
     /// Engines without the user's lens profiles have only what the photo carries.
     func lensCorrection(for _: EditRecipe, of photo: ImageInfo) -> LensCorrection? {

@@ -56,7 +56,7 @@ extension NoiseEstimator {
         let black = image.blackLevels.isEmpty ? 0 : image.blackLevels[blackIndex % image.blackLevels.count]
         let scale = 1 / max(image.whiteLevel - black, 1)
         var result: [Patch] = []
-        image.samples.withUnsafeBufferPointer { samples in
+        image.withSamples { samples in
             for row in Swift.stride(from: 0, to: rows, by: stride) {
                 for column in Swift.stride(from: 0, to: columns, by: stride) {
                     var values = [Float](repeating: 0, count: side * side)

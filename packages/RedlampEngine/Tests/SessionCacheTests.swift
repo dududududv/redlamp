@@ -250,6 +250,27 @@ struct SessionCacheTests {
 struct NavigationPrefetchTests {
     private let urls = SessionCacheTests.urls
 
+    @Test func `jumping from library and reversing stops speculation without disabling forward navigation`() {
+        var state = NavigationPrefetch()
+        let start = ContinuousClock.now
+        func plan(_ indices: [Int], _ step: Int) -> [URL] {
+            state.plan(
+                indices.map { urls[$0] },
+                at: start + .milliseconds(step * 100),
+                worker: false,
+                small: false,
+                roomy: true,
+                settled: true,
+                displayed: urls[3],
+            )
+        }
+        #expect(plan([0, 1, 2], 0) == [urls[0]])
+        #expect(plan([1, 2, 0, 3], 1) == [urls[1], urls[2], urls[3]])
+        #expect(plan([0, 1, 2], 2) == [urls[0]])
+        #expect(plan([1, 2, 0, 3], 3) == [urls[1]])
+        #expect(plan([2, 3, 1], 4) == [urls[2], urls[3]])
+    }
+
     @Test func `only a settled forward step looks two photos ahead`() {
         let start = ContinuousClock.now
         let current = [urls[1], urls[2], urls[0], urls[3]]
@@ -272,9 +293,9 @@ struct NavigationPrefetchTests {
         #expect(plan(current, 25) == [urls[1], urls[2], urls[3]])
         #expect(plan(urls, 50) == [urls[0]])
         #expect(plan(current, 75, settled: false) == [urls[1]])
-        #expect(plan(urls, 500) == first)
-        #expect(plan(current, 700, roomy: false) == Array(current.prefix(2)))
-        #expect(plan(urls, 1000) == first)
+        #expect(plan(urls, 500) == [urls[0]])
+        #expect(plan(current, 700, roomy: false) == [urls[1]])
+        #expect(plan(urls, 1000) == [urls[0]])
         #expect(plan(current, 4000) == Array(current.prefix(2)))
         #expect(plan([], 4100).isEmpty)
         #expect(plan(urls, 4110) == first)
