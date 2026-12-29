@@ -1063,20 +1063,21 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
         }
         // Rank different balances of global gain and local tone recovery.
         // Never let a model score override the strongest-channel clipping limit.
-        var best: (settings: [ParameterID: Double], score: Float)?
+        var best: (settings: [ParameterID: Double], score: Float, reading: ToneReading)?
         var evaluated = 0
         for _ in 0 ..< 6 {
             var trial = meter
             for (id, value) in proposal {
                 trial[id] = value
             }
-            guard let rendered = await preview(trial), let output = ToneReading(rendered) else { return [:] }
+            guard let rendered = await preview(trial),
+                  let output = ToneReading(rendered, attention: attention.box) else { return [:] }
             if output.clipping <= baseline.clipping + 0.0005 {
                 let rating = ToneReading.score(rendered)
                 guard currentSession() === current, !Task.isCancelled else { return [:] }
                 guard let score = rating else { return best?.settings ?? proposal }
                 if best == nil || score > (best?.score ?? -1) + 0.001 {
-                    best = (proposal, score)
+                    best = (proposal, score, output)
                 }
                 evaluated += 1
                 if evaluated == 3 {
@@ -1098,7 +1099,19 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
             }
         }
         guard currentSession() === current, !Task.isCancelled else { return [:] }
-        return best?.settings ?? [:]
+        guard let best else { return [:] }
+        if current.isRaw, let settings = baseline.portraitLift(over: best.reading, settings: best.settings) {
+            var trial = meter
+            for (id, value) in settings {
+                trial[id] = value
+            }
+            if let rendered = await preview(trial), let output = ToneReading(rendered, attention: attention.box),
+               baseline.acceptsPortrait(output, over: best.reading),
+               let rating = ToneReading.score(rendered), rating >= best.score - 0.05 {
+                return currentSession() === current && !Task.isCancelled ? settings : [:]
+            }
+        }
+        return currentSession() === current && !Task.isCancelled ? best.settings : [:]
     }
 
     public func detectLines() async -> [DetectedLine] {
