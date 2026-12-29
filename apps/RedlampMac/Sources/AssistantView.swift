@@ -20,7 +20,7 @@ struct AssistantView: View {
         Form {
             Section {
                 Picker("Service", selection: $service) {
-                    ForEach(["Codex", "Claude Code", "agy"], id: \.self) { name in
+                    ForEach(["agy", "Codex"], id: \.self) { name in
                         Text(verbatim: name).tag(name)
                     }
                 }

@@ -32,7 +32,7 @@ public final class DesktopSession {
     public func authorize(_ model: EditorModel, service: String, preview: Bool, suggestions: Bool = false) throws {
         stop()
         guard Self.available(model), let active = model.activeAddress,
-              ["Codex", "Claude Code", "agy"].contains(service) else { throw DesktopLink.Failure.unavailable }
+              ["agy", "Codex"].contains(service) else { throw DesktopLink.Failure.unavailable }
         let addresses = model.selectedAddresses
         guard let index = addresses.firstIndex(of: active), addresses.count == model.selectedCount else {
             throw DesktopLink.Failure.unavailable
