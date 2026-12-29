@@ -178,6 +178,15 @@ struct RedlampApp: App {
             )
         }
 
+        #if !REDLAMP_APP_STORE
+            Window(String(localized: "Editing Assistant"), id: AssistantView.windowID) {
+                AssistantView(model: model)
+                    .focusEffectDisabled()
+            }
+            .defaultSize(width: 430, height: 500)
+            .defaultLaunchBehavior(.suppressed)
+        #endif
+
         Settings {
             SettingsView(
                 theme: theme,

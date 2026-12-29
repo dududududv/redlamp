@@ -158,6 +158,14 @@ import RedlampServices
                 "open/save/frame",
             )
         }
+        #if DESKTOP_BENCH
+            if mode == "desktop" {
+                try await select(urls[0])
+                try await desktop(model, urls: urls)
+                withExtendedLifetime(wc) {}
+                exit(0)
+            }
+        #endif
         func detail() async throws {
             model.showLibrary(.loupe)
             model.setLoupeZoom(.actual)

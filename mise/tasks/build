@@ -14,11 +14,19 @@ if [ ! -d "$WORKSPACE" ]; then
     mise run generate
 fi
 
-echo "==> Building ${SCHEME} (${CONFIGURATION})..."
-xcodebuild build \
-    -workspace "$WORKSPACE" \
-    -scheme "$SCHEME" \
-    -configuration "$CONFIGURATION" \
-    -destination 'platform=macOS,arch=arm64' \
-    -derivedDataPath build/DerivedData \
-    -quiet
+# The app and CLI load the same in-tree frameworks. Relink both so a
+# framework ABI change cannot leave an older MCP executable in Products.
+schemes=("$SCHEME")
+if [[ "$SCHEME" == Redlamp && "$CONFIGURATION" != AppStore ]]; then
+    schemes+=(redlamp)
+fi
+for target in "${schemes[@]}"; do
+    echo "==> Building ${target} (${CONFIGURATION})..."
+    xcodebuild build \
+        -workspace "$WORKSPACE" \
+        -scheme "$target" \
+        -configuration "$CONFIGURATION" \
+        -destination 'platform=macOS,arch=arm64' \
+        -derivedDataPath build/DerivedData \
+        -quiet
+done

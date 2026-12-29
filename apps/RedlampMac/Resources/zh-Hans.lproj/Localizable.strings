@@ -3854,3 +3854,16 @@
 "Profiles are loading. Apply the preset again shortly." = "配置文件加载中，请稍后重新应用预设。";
 "Profile unavailable · Current Base Look kept" = "此配置不可用，已保留当前基础外观";
 "Different camera · Current Base Look kept" = "相机型号不符，已保留当前基础外观";
+
+"Editing Assistant" = "修图助手";
+"Editing Assistant…" = "修图助手…";
+"Service" = "服务";
+"Allow a preview up to 768 pixels" = "允许读取预览图（长边最多 768 像素）";
+"Shares temporary selection IDs, current slider values and a histogram. No originals, paths, location or face tags. A preview may show people and places." = "共享选区临时编号、当前照片的滑块参数和直方图。不会发送原片、路径、位置或人脸标签。预览图中可能包含人物和地点。";
+"Expires" = "到期时间";
+"Copy session code" = "拷贝会话码";
+"Disconnect" = "断开连接";
+"Only give the code to your chosen MCP client via REDLAMP_DESKTOP_SESSION. Anyone with the code on this Mac can use this session." = "请仅通过 REDLAMP_DESKTOP_SESSION 将会话码交给所选 MCP 客户端。本机持有码的程序都能访问此会话。";
+"Allow read access for 15 minutes" = "允许只读访问 15 分钟";
+"Could not start a local session. Reopen the photo and try again." = "无法建立本机会话。请重新打开照片后再试。";
+"Open a photo and select up to 64 items. Changing selection or closing this window ends access." = "请打开一张照片，最多可选 64 张。更改选区或关闭此窗口即停止共享。";

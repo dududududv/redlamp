@@ -35,6 +35,9 @@ struct AppCommands: Commands {
             photoFileItems
             Divider()
             photoSettingsItems
+            #if !REDLAMP_APP_STORE
+                Button(String(localized: "Editing Assistant…")) { openWindow(id: AssistantView.windowID) }
+            #endif
             Divider()
             photoStackAndSelectionItems
             Divider()

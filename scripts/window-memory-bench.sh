@@ -1,9 +1,9 @@
 #!/bin/bash
 # Export BENCH_SIGN_IDENTITY with your Apple Development certificate SHA-1.
 # Run a signed Release editor window behind other apps, in its own bundle and
-# on disposable copies. Args: stages|cycle|edit|batch|cancel|speed|library|rawpreview|qualify, source directory, count.
+# on disposable copies. Args: stages|cycle|edit|batch|cancel|speed|library|rawpreview|desktop|qualify, source directory, count.
 set -euo pipefail
-[[ $# == 3 && "$1" =~ ^(stages|cycle|edit|batch|cancel|speed|library|rawpreview|qualify)$ && "$3" =~ ^[1-9][0-9]*$ && -d "$2" ]] || exit 2
+[[ $# == 3 && "$1" =~ ^(stages|cycle|edit|batch|cancel|speed|library|rawpreview|desktop|qualify)$ && "$3" =~ ^[1-9][0-9]*$ && -d "$2" ]] || exit 2
 root="$(cd "$(dirname "$0")/.." && pwd)"
 products="$root/build/DerivedData/Build/Products/Release"
 flags=(-parse-as-library)
@@ -15,6 +15,11 @@ if [[ "$1" == qualify ]]; then
     else
         flags+=(-D PROGRESSIVE_BENCH "$root/scripts/window-raw-preview.swift")
     fi
+fi
+if [[ "$1" == desktop ]]; then
+    flags+=(-D DESKTOP_BENCH "$root/scripts/desktop-mcp.swift")
+    export REDLAMP_QA_CLI="${REDLAMP_QA_CLI:-$products/redlamp}"
+    [[ -x "$REDLAMP_QA_CLI" && "$3" -ge 2 ]] || exit 2
 fi
 if [[ "$1" == rawpreview ]]; then
     flags+=(-D RAW_PREVIEW_BENCH "$root/scripts/window-raw-preview.swift")

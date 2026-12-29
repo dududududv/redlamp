@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import RedlampDocument
 import RedlampEngine
 import RedlampEngineAPI
 import RedlampRecipes
@@ -12,12 +13,18 @@ import UniformTypeIdentifiers
 final class MCPServer {
     static let protocolVersion = "2025-06-18"
 
-    private let library = RecipeLibrary()
+    private let desktop: Bool
+    private lazy var library = RecipeLibrary()
+
+    init(desktop: Bool = false) {
+        self.desktop = desktop || ProcessInfo.processInfo.environment["REDLAMP_DESKTOP_SESSION"] != nil
+    }
+
     private var tools: RecipeRenderer?
     private let output = FileHandle.standardOutput
 
     func run() async throws {
-        log("redlamp mcp ready (root \(Repository.root.path))")
+        log(desktop ? "redlamp desktop mcp ready" : "redlamp studio mcp ready")
         while let line = readLine(strippingNewline: true) {
             guard !line.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
             guard let data = line.data(using: .utf8),
@@ -53,21 +60,29 @@ final class MCPServer {
                 "protocolVersion": Self.protocolVersion,
                 "capabilities": ["tools": [String: Any]()],
                 "serverInfo": ["name": "redlamp", "version": "1"],
-                "instructions": """
-                Redlamp's rendering engine and recipe library. Recipes are JSON (see the schema tool); \
-                render, compare and contact_sheet return images. Pass `run` to keep outputs in \
-                build/recipe-runs/<run>/.
-                """,
+                "instructions": desktop ?
+                    "Read only the selection explicitly shared by the photographer. Never request files, paths or credentials." :
+                    """
+                    Redlamp's rendering engine and recipe library. Recipes are JSON (see the schema tool); \
+                    render, compare and contact_sheet return images. Pass `run` to keep outputs in \
+                    build/recipe-runs/<run>/.
+                    """,
             ]
         case "ping":
             return [String: Any]()
         case "tools/list":
-            return ["tools": Self.toolList]
+            return ["tools": desktop ? Self.desktopTools : Self.toolList]
         case "tools/call":
             guard let name = params["name"] as? String
             else { throw RPCError(code: -32602, message: "missing tool name") }
+            guard params["arguments"] == nil || params["arguments"] is [String: Any] else {
+                throw RPCError(code: -32602, message: "Expected argument object")
+            }
             let arguments = params["arguments"] as? [String: Any] ?? [:]
             do {
+                if desktop {
+                    return try desktopCall(name, arguments)
+                }
                 return try await call(name, arguments)
             } catch {
                 return ["content": [["type": "text", "text": "error: \(error)"]], "isError": true]
@@ -174,6 +189,61 @@ final class MCPServer {
         ]
     }
 
+    private static var desktopTools: [[String: Any]] {
+        let photo = ["type": "string", "description": "Opaque ID returned by current_photo"]
+        return [
+            tool("current_photo", "Current authorized photo ID and permissions.", [:]),
+            tool("selection", "Opaque IDs in the authorized selection.", [:]),
+            tool(
+                "current_recipe",
+                "Current process, treatment and scalar editing parameters.",
+                ["photo": photo],
+                required: ["photo"],
+            ),
+            tool(
+                "histogram",
+                "256-bin RGB and luminance counts of the edited sRGB preview.",
+                ["photo": photo],
+                required: ["photo"],
+            ),
+            tool(
+                "preview",
+                "Metadata-free sRGB preview if explicitly allowed.",
+                ["photo": photo, "size": ["type": "integer", "minimum": 64, "maximum": 768]],
+                required: ["photo", "size"],
+            ),
+        ]
+    }
+
+    private func desktopCall(_ name: String, _ arguments: [String: Any]) throws -> [String: Any] {
+        guard Self.desktopTools.contains(where: { $0["name"] as? String == name }) else {
+            throw RPCError(code: -32602, message: "Tool unavailable in desktop mode")
+        }
+        guard let code = ProcessInfo.processInfo.environment["REDLAMP_DESKTOP_SESSION"] else {
+            return [
+                "isError": true,
+                "content": [[
+                    "type": "text",
+                    "text": "Authorize the selection in Redlamp and set REDLAMP_DESKTOP_SESSION.",
+                ]],
+            ]
+        }
+        let data = try JSONSerialization.data(withJSONObject: ["name": name, "arguments": arguments])
+        let reply = try DesktopLink.request(data, code: code)
+        guard var object = try JSONSerialization.jsonObject(with: reply) as? [String: Any] else {
+            throw DesktopLink.Failure.invalid
+        }
+        if let error = object["error"] as? String {
+            return ["isError": true, "content": [["type": "text", "text": error]]]
+        }
+        let jpeg = object.removeValue(forKey: "jpeg") as? String
+        var content = [["type": "text", "text": json(object)]]
+        if let jpeg {
+            content.append(["type": "image", "data": jpeg, "mimeType": "image/jpeg"])
+        }
+        return ["content": content]
+    }
+
     private func renderer() throws -> RecipeRenderer {
         if let tools {
             return tools
@@ -188,7 +258,30 @@ final class MCPServer {
 
 extension MCPServer {
     private func call(_ name: String, _ args: [String: Any]) async throws -> [String: Any] {
-        switch name {
+        if let value = args["run"] {
+            guard let run = value as? String, !run.isEmpty, run.utf8.count <= 128,
+                  run != ".", run != "..", !run.contains("/"), !run.contains("\0") else {
+                throw RPCError(code: -32602, message: "Expected a single run name")
+            }
+            let directory = RunStore.named(run, root: Repository.root).directory
+            guard directory.standardizedFileURL.resolvingSymlinksInPath() == directory
+                .deletingLastPathComponent().resolvingSymlinksInPath().appendingPathComponent(run, isDirectory: true)
+            else { throw RPCError(code: -32602, message: "Run directory must not be a link") }
+        }
+        for (key, range) in [
+            ("size", 1 ... 8192),
+            ("tile", 1 ... 1024),
+            ("evaluations", 1 ... 10000),
+            ("seed", 0 ... Int.max),
+        ] {
+            if let raw = args[key] {
+                guard let number = raw as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+                      let value = raw as? Int, range.contains(value) else {
+                    throw RPCError(code: -32602, message: "Invalid " + key)
+                }
+            }
+        }
+        return switch name {
         case "schema", "list_images", "list_recipes": try catalogTool(name, args)
         case "render", "contact_sheet", "compare": try await renderingTool(name, args)
         default: try await studioTool(name, args)

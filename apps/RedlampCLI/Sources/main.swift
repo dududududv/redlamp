@@ -20,7 +20,8 @@ usage: redlamp info <image>
        redlamp bench [files…]       time the engine and print the results as JSON (redlamp bench --help)
        redlamp camera-bench <raws…> test raws against their camera's own JPEG (redlamp camera-bench --help)
        redlamp library <command> …  index, search and organise photo libraries (redlamp library --help)
-       redlamp mcp                  the engine as an MCP server on stdin/stdout
+       redlamp mcp                  local recipe studio on stdin/stdout
+       redlamp mcp --desktop        only the authorized editor selection (REDLAMP_DESKTOP_SESSION)
 
 options:
   --size <pixels>          long edge of the output (default: full resolution)
@@ -407,7 +408,10 @@ do {
             try await TaskCommands.run(Array(arguments.dropFirst()))
     #endif
     case "mcp":
-        try await MCPServer().run()
+        guard arguments.count == 1 || arguments == ["mcp", "--desktop"] else {
+            throw MCPServer.RPCError(code: -32602, message: "Expected mcp [--desktop]")
+        }
+        try await MCPServer(desktop: arguments.count == 2).run()
     default:
         try await run(arguments)
     }
