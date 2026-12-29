@@ -18,7 +18,9 @@ research/prototypes/tethering/capture_one_cameras.py --out research/prototypes/t
 
 ```bash
 cd research/prototypes/tethering
+mkdir -p build
 swiftc -O tether-probe.swift -o build/tether-probe
+build/tether-probe --self-test    # no hardware, no browsing or shutter requests
 build/tether-probe --json /tmp/tether-probe-info.json                 # list the camera, dump DeviceInfo
 build/tether-probe watch --minutes 3 --json /tmp/tether-probe-watch.json   # press the shutter on the camera
 build/tether-probe watch --shoot 5 --json /tmp/tether-probe-shoot.json     # the Mac asks for 5 pictures
@@ -34,6 +36,8 @@ What the SDK says, from `ImageCaptureCore.framework/Headers` (macOS 26.5 SDK):
 - `requestTakePicture` exists only on macOS; on iPadOS a picture can be asked for only with a PTP command.
 - The contents and control authorisation calls are iOS-only. On macOS, ImageCaptureCore has no prompt of its own.
 - `requestUploadFile` is deprecated: "Sandbox restrictions prohibit writing directly to device hardware".
+
+The probe filters for a local Sony USB camera. Downloads are staged in private directories, verified by name and byte count, and published via an exclusive hard link. Use a local APFS destination. Existing files win. Card deletion and truncation are disabled explicitly. A disconnect invalidates pending transfers and shutter timers. Reconnection during the watch interval starts a new receive-only session. For this probe use one body at a time, with unique file names. Inspect camera and card independently before reporting support.
 
 ## Results
 
