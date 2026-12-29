@@ -9,14 +9,14 @@ import CoreVideo
 import Foundation
 import VideoToolbox
 
-func makeBuffer(width: Int, height: Int, attributes: [String: Any]) -> CVPixelBuffer {
+func makeBuffer(width: Int, height: Int, attributes: [String: Any]) throws -> CVPixelBuffer {
     var attrs = attributes
     attrs[kCVPixelBufferWidthKey as String] = width
     attrs[kCVPixelBufferHeightKey as String] = height
     var buffer: CVPixelBuffer?
     let status = CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_64RGBAHalf, attrs as CFDictionary, &buffer)
-    precondition(status == kCVReturnSuccess, "CVPixelBufferCreate failed: \(status)")
-    return buffer!
+    guard status == kCVReturnSuccess, let buffer else { throw Failure.buffer(status) }
+    return buffer
 }
 
 func fill(_ buffer: CVPixelBuffer, rgb: [Float], width: Int, height: Int) {
@@ -68,52 +68,90 @@ func process(_ processor: VTFrameProcessor, _ parameters: VTSuperResolutionScale
     }
 }
 
-let arguments = CommandLine.arguments
-let inDir = URL(fileURLWithPath: arguments[1]), outDir = URL(fileURLWithPath: arguments[2])
-try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
-let files = try FileManager.default.contentsOfDirectory(at: inDir, includingPropertiesForKeys: nil)
-    .filter { $0.pathExtension == "bin" }.sorted { $0.path < $1.path }
+enum Failure: Error {
+    case usage, invalidFile(String), unavailable(String), buffer(Int32), frame
+}
 
-var sessions: [String: (VTFrameProcessor, VTSuperResolutionScalerConfiguration)] = [:]
-for (index, file) in files.enumerated() {
-    let data = try Data(contentsOf: file)
-    let width = Int(data.withUnsafeBytes { $0.load(fromByteOffset: 0, as: UInt32.self) })
-    let height = Int(data.withUnsafeBytes { $0.load(fromByteOffset: 4, as: UInt32.self) })
-    let rgb = data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)[2...]) }
-    let key = "\(width)x\(height)"
-    if sessions[key] == nil {
-        guard let configuration = VTSuperResolutionScalerConfiguration(
-            frameWidth: width, frameHeight: height, scaleFactor: 4, inputType: .image,
-            usePrecomputedFlow: false, qualityPrioritization: .normal, revision: .revision1,
-        ) else { fatalError("no configuration for \(key)") }
-        let processor = VTFrameProcessor()
-        try processor.startSession(configuration: configuration)
-        sessions[key] = (processor, configuration)
+func run() throws {
+    let arguments = CommandLine.arguments
+    guard arguments.count == 3 else { throw Failure.usage }
+    let inDir = URL(fileURLWithPath: arguments[1]), outDir = URL(fileURLWithPath: arguments[2])
+    guard inDir.resolvingSymlinksInPath() != outDir.resolvingSymlinksInPath() else { throw Failure.usage }
+    try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+    let files = try FileManager.default.contentsOfDirectory(at: inDir, includingPropertiesForKeys: nil)
+        .filter { $0.pathExtension == "bin" }.sorted { $0.path < $1.path }
+
+    var sessions: [String: (VTFrameProcessor, VTSuperResolutionScalerConfiguration)] = [:]
+    defer { for (p, _) in sessions.values {
+        p.endSession()
+    } }
+    for (index, file) in files.enumerated() {
+        let data = try Data(contentsOf: file, options: .mappedIfSafe)
+        guard data.count >= 8 else { throw Failure.invalidFile(file.lastPathComponent) }
+        let width = Int(data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 0, as: UInt32.self) })
+        let height = Int(data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 4, as: UInt32.self) })
+        guard width > 0, height > 0, width <= 4096, height <= 4096, width * height <= 4_194_304,
+              data.count == 8 + width * height * 12 else { throw Failure.invalidFile(file.lastPathComponent) }
+        let rgb = data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)[2...]) }
+        let key = "\(width)x\(height)"
+        for attempt in 0 ... 1 {
+            do {
+                if sessions[key] == nil {
+                    for (p, _) in sessions.values {
+                        p.endSession()
+                    }
+                    sessions.removeAll()
+                    guard let configuration = VTSuperResolutionScalerConfiguration(
+                        frameWidth: width, frameHeight: height, scaleFactor: 4, inputType: .image,
+                        usePrecomputedFlow: false, qualityPrioritization: .normal, revision: .revision1,
+                    ), configuration.configurationModelStatus == .ready else { throw Failure.unavailable(key) }
+                    let processor = VTFrameProcessor()
+                    try processor.startSession(configuration: configuration)
+                    sessions[key] = (processor, configuration)
+                }
+                let (processor, configuration) = sessions[key]!
+                let source = try makeBuffer(
+                    width: width,
+                    height: height,
+                    attributes: configuration.sourcePixelBufferAttributes,
+                )
+                let destination = try makeBuffer(
+                    width: width * 4,
+                    height: height * 4,
+                    attributes: configuration.destinationPixelBufferAttributes,
+                )
+                fill(source, rgb: rgb, width: width, height: height)
+                guard let src = VTFrameProcessorFrame(buffer: source, presentationTimeStamp: .zero),
+                      let dst = VTFrameProcessorFrame(buffer: destination, presentationTimeStamp: .zero),
+                      let parameters = VTSuperResolutionScalerParameters(
+                          sourceFrame: src,
+                          previousFrame: nil, previousOutputFrame: nil, opticalFlow: nil, submissionMode: .random,
+                          destinationFrame: dst,
+                      ) else { throw Failure.frame }
+                if index == 0 {
+                    try process(processor, parameters)
+                } // warm-up
+                let start = Date()
+                try process(processor, parameters)
+                let elapsed = Date().timeIntervalSince(start)
+                var header = Data()
+                withUnsafeBytes(of: UInt32(width * 4)) { header.append(contentsOf: $0) }
+                withUnsafeBytes(of: UInt32(height * 4)) { header.append(contentsOf: $0) }
+                let pixels = read(destination)
+                try (header + pixels.withUnsafeBufferPointer { Data(buffer: $0) })
+                    .write(to: outDir.appendingPathComponent(file.lastPathComponent), options: .withoutOverwriting)
+                print("\(file.deletingPathExtension().lastPathComponent) \(elapsed)")
+                break
+            } catch
+                where (error as NSError).domain == "VTFrameProcessorErrorDomain" && (error as NSError)
+                .code == -19730 && attempt == 0 {
+                sessions.removeValue(forKey: key)?.0.endSession()
+            }
+        }
     }
-    let (processor, configuration) = sessions[key]!
-    let source = makeBuffer(width: width, height: height, attributes: configuration.sourcePixelBufferAttributes)
-    let destination = makeBuffer(
-        width: width * 4,
-        height: height * 4,
-        attributes: configuration.destinationPixelBufferAttributes,
-    )
-    fill(source, rgb: rgb, width: width, height: height)
-    let parameters = VTSuperResolutionScalerParameters(
-        sourceFrame: VTFrameProcessorFrame(buffer: source, presentationTimeStamp: .zero)!,
-        previousFrame: nil, previousOutputFrame: nil, opticalFlow: nil, submissionMode: .random,
-        destinationFrame: VTFrameProcessorFrame(buffer: destination, presentationTimeStamp: .zero)!,
-    )!
-    if index == 0 {
-        try process(processor, parameters)
-    } // warm-up
-    let start = Date()
-    try process(processor, parameters)
-    let elapsed = Date().timeIntervalSince(start)
-    var header = Data()
-    withUnsafeBytes(of: UInt32(width * 4)) { header.append(contentsOf: $0) }
-    withUnsafeBytes(of: UInt32(height * 4)) { header.append(contentsOf: $0) }
-    let pixels = read(destination)
-    try (header + pixels.withUnsafeBufferPointer { Data(buffer: $0) })
-        .write(to: outDir.appendingPathComponent(file.lastPathComponent))
-    print("\(file.deletingPathExtension().lastPathComponent) \(elapsed)")
+}
+
+do { try run() } catch {
+    FileHandle.standardError.write(Data("Scaling failed: \(error)\n".utf8))
+    exit(1)
 }
