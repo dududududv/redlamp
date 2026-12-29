@@ -462,6 +462,26 @@ public struct SidecarStore: Sendable {
         try Self.reading(sidecar) { try Self.decodeThrowing(sidecar: $0) }
     }
 
+    /// A new derivative may reuse a name whose original edit was left behind.
+    /// Never adopt or overwrite that edit. Publish a complete package in one move.
+    public func saveNewCrop(_ crop: CropRect, for image: URL) throws {
+        guard crop != .full else { return }
+        let destination = url(for: image)
+        try Self.writing(destination, options: []) { target in
+            guard ExportFileState(at: target) == .absent,
+                  ExportFileState(at: locator.readURL(for: image)) == .absent else {
+                throw CocoaError(.fileWriteFileExists)
+            }
+            try makeFolder(for: target, of: image)
+            let staging = target.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).redlamp")
+            defer { try? FileManager.default.removeItem(at: staging) }
+            var recipe = EditRecipe()
+            recipe.crop = crop
+            try Self.write(Sidecar(recipe: recipe), to: staging)
+            try FileManager.default.moveItem(at: staging, to: target)
+        }
+    }
+
     /// Writes the sidecar unless nothing but `modified` changed, so unchanged edits don't
     /// wake up sync services. Fields a newer Redlamp added to the file on disk are kept.
     public func save(_ sidecar: Sidecar, for image: URL) throws {

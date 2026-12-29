@@ -10,6 +10,31 @@ struct CompositeJob: Identifiable {
     var panorama = false
 }
 
+enum PanoramaCrop: String, CaseIterable {
+    case full, wide, cinema
+
+    func bounds(width: Int, height: Int) -> CGRect {
+        let original = CGRect(x: 0, y: 0, width: width, height: height)
+        if self == .full {
+            return original
+        }
+        let ratio = self == .wide ? 2.0 : 3.0
+        let w = min(width, Int(Double(height) * ratio))
+        let h = min(height, Int(Double(width) / ratio))
+        return CGRect(x: (width - w) / 2, y: (height - h) / 2, width: w, height: h)
+    }
+
+    func crop(width: Int, height: Int) -> CropRect {
+        let r = bounds(width: width, height: height)
+        return CropRect(
+            left: r.minX / Double(width),
+            top: r.minY / Double(height),
+            right: r.maxX / Double(width),
+            bottom: r.maxY / Double(height),
+        )
+    }
+}
+
 struct CompositeSheet: View {
     let job: CompositeJob
     let model: EditorModel
@@ -18,6 +43,7 @@ struct CompositeSheet: View {
     @State private var failure: String?
     @State private var reference: Int?
     @State private var hdr = true
+    @State private var framing: PanoramaCrop = .full
     @State private var saving = false
 
     var body: some View {
@@ -36,9 +62,13 @@ struct CompositeSheet: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 14).fill(.black.opacity(0.16))
                 if let result {
-                    Image(decorative: result.image, scale: 1)
-                        .resizable().scaledToFit()
-                        .automationIdentifier("merge.result")
+                    let box = framing.bounds(width: result.image.width, height: result.image.height)
+                    Image(
+                        decorative: framing == .full ? result.image : (result.image.cropping(to: box) ?? result.image),
+                        scale: 1,
+                    )
+                    .resizable().scaledToFit()
+                    .automationIdentifier("merge.result")
                 } else if failure == nil {
                     ProgressView(job
                         .panorama ? String(localized: "Matching three views…") :
@@ -46,6 +76,22 @@ struct CompositeSheet: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 14))
+            if job.panorama, let result {
+                HStack {
+                    Picker(String(localized: "Crop"), selection: $framing) {
+                        Text(String(localized: "Full panorama")).tag(PanoramaCrop.full)
+                        Text(verbatim: "2:1").tag(PanoramaCrop.wide)
+                        Text(verbatim: "3:1").tag(PanoramaCrop.cinema)
+                    }
+                    .pickerStyle(.segmented).fixedSize()
+                    .automationIdentifier("merge.crop")
+                    Spacer()
+                    let size = framing.bounds(width: result.image.width, height: result.image.height)
+                    Text(verbatim: "\(Int(size.width)) × \(Int(size.height))").monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .automationIdentifier("merge.crop.\(framing.rawValue)")
+                }
+            }
             if !job.panorama {
                 HStack {
                     Picker(String(localized: "Motion reference"), selection: $reference) {
@@ -82,7 +128,12 @@ struct CompositeSheet: View {
                     }
                 }
             }
-            Text(String(localized: "Preview in SDR. Merges the original files without edits and saves a new PNG."))
+            Text(job
+                .panorama ?
+                String(
+                    localized: "SDR preview. Saves the full PNG and stores your crop separately for editing in Develop.",
+                ) :
+                String(localized: "Preview in SDR. Merges the original files without edits and saves a new PNG."))
                 .font(.callout).foregroundStyle(.secondary)
             HStack {
                 Picker(String(localized: "Output"), selection: $hdr) {
@@ -133,7 +184,9 @@ struct CompositeSheet: View {
         let base = job.sources[result.reference].deletingPathExtension().lastPathComponent
         panel.nameFieldStringValue = base + (job.panorama ? "-pano" : "") + (hdr ? "-HDR.png" : "-SDR.png")
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        guard ExportFileState(at: url) == .absent else {
+        let store = model.library.sidecars.store(for: url)
+        guard ExportFileState(at: url) == .absent, ExportFileState(at: store.url(for: url)) == .absent,
+              ExportFileState(at: store.locator.readURL(for: url)) == .absent else {
             failure = String(localized: "Choose a new file name. Merging never replaces a file.")
             return
         }
@@ -141,17 +194,29 @@ struct CompositeSheet: View {
         let image = hdr ? result.hdr : result.image
         let files = model.engine.files
         let useHDR = hdr
+        let crop = framing.crop(width: image.width, height: image.height)
         Task {
             defer { saving = false }
             do {
-                try await Task.detached(priority: .userInitiated) {
+                let savedCrop = try await Task.detached(priority: .userInitiated) {
                     var settings = ExportSettings()
                     settings.setFormat(.png)
                     settings.hdrPNG = useHDR
                     settings.bitDepth = 16
                     settings.colorSpace = .displayP3
                     try ImageExporter.write(image, to: url, settings: settings, expected: .absent, reading: files)
+                    do {
+                        try store.saveNewCrop(crop, for: url)
+                        return true
+                    } catch { return false }
                 }.value
+                guard savedCrop else {
+                    failure =
+                        String(
+                            localized: "The full PNG was saved. The crop could not be saved. Reopen the PNG to crop it.",
+                        )
+                    return
+                }
                 dismiss()
             } catch {
                 failure = error.localizedDescription

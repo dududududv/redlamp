@@ -544,6 +544,15 @@
                 guard let sheet = Views.editorWindow?.attachedSheet else { return false }
                 return Views.shown("merge.result", in: sheet) != nil
             }
+            if panorama {
+                for (index, name) in [(1, "wide"), (2, "cinema"), (0, "full")] {
+                    try click("merge.crop", segment: index, inSheetOf: app)
+                    try app.wait("panorama framing") { _ in
+                        guard let sheet = Views.editorWindow?.attachedSheet else { return false }
+                        return Views.shown("merge.crop.\(name)", in: sheet) != nil
+                    }
+                }
+            }
             for index in [0, 2, 1] where !panorama {
                 try click("merge.reference", segment: index + 1, inSheetOf: app)
                 try app.wait("changed reference", timeout: 45) { _ in

@@ -3927,3 +3927,6 @@
 "Matching three views…" = "正在匹配三张照片…";
 "Frames %lld and %lld do not match. Use overlapping views in horizontal order with distinct detail." = "第 %lld 张和第 %lld 张无法匹配。请按水平方向排序，确保相邻照片有足够重叠且纹理清晰。";
 "Frame 3 reverses direction. Order the photos from one side to the other." = "第 3 张的方向与前两张相反，请沿同一方向排列三张照片。";
+"Full panorama" = "完整全景";
+"SDR preview. Saves the full PNG and stores your crop separately for editing in Develop." = "预览为 SDR。保存完整 PNG，裁切单独记录，可在编辑中重新调整。";
+"The full PNG was saved. The crop could not be saved. Reopen the PNG to crop it." = "完整 PNG 已保存，裁切记录未能写入。请重新打开 PNG 调整裁切。";

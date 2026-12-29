@@ -33,23 +33,35 @@ enum Panorama {
         let right = min(x1, patch.map { $0.x + 13 } ?? x1)
         let top = max(y0, patch.map { $0.y - 12 } ?? y0)
         let bottom = min(y1, patch.map { $0.y + 13 } ?? y1)
-        var n = 0.0, sumA = 0.0, sumB = 0.0, aa = 0.0, bb = 0.0, ab = 0.0
-        for v in stride(from: top, to: bottom, by: step) {
-            for u in stride(from: left, to: right, by: step) {
-                let p = Double(a.pixels[v * a.width + u])
-                let q = Double(b.pixels[(v - y) * b.width + u - x])
-                n += 1
-                sumA += p
-                sumB += q
-                aa += p * p
-                bb += q * q
-                ab += p * q
+        // Reject up to two local outliers (e.g. a car crossing the overlap)
+        // without allowing any one small patch to decide the global match.
+        let strips = patch == nil && right - left >= 18 ? 6 : 1
+        var values = [Double]()
+        for k in 0 ..< strips {
+            let start = left + (right - left) * k / strips
+            let end = left + (right - left) * (k + 1) / strips
+            var n = 0.0, sumA = 0.0, sumB = 0.0, aa = 0.0, bb = 0.0, ab = 0.0
+            for v in stride(from: top, to: bottom, by: step) {
+                for u in stride(from: start, to: end, by: step) {
+                    let p = Double(a.pixels[v * a.width + u])
+                    let q = Double(b.pixels[(v - y) * b.width + u - x])
+                    n += 1
+                    sumA += p
+                    sumB += q
+                    aa += p * p
+                    bb += q * q
+                    ab += p * q
+                }
+            }
+            let va = n * aa - sumA * sumA
+            let vb = n * bb - sumB * sumB
+            if n >= 36, min(va, vb) > 1e-5 * n * n {
+                values.append((n * ab - sumA * sumB) / sqrt(va * vb))
             }
         }
-        let va = n * aa - sumA * sumA
-        let vb = n * bb - sumB * sumB
-        guard n >= 36, min(va, vb) > 1e-5 * n * n else { return -1 }
-        return (n * ab - sumA * sumB) / sqrt(va * vb)
+        let required = strips == 1 ? 1 : 4
+        guard values.count >= required else { return -1 }
+        return values.sorted().suffix(required).reduce(0,+) / Double(required)
     }
 
     static func match(_ first: ExposureFrame, _ second: ExposureFrame, pair: Int) throws -> Match {
@@ -170,29 +182,84 @@ enum Panorama {
         )
     }
 
+    /// A continuous top-to-bottom seam avoids duplicated edges in a moving overlap.
+    /// Limit its search to the inner 60% so there is room to feather both sides.
+    static func seam(
+        _ frames: [ExposureFrame],
+        layout: Layout,
+        left: Int,
+        right: Int,
+        scales: [Float],
+    ) throws -> [Int] {
+        let width = frames[0].width
+        let start = layout.origins[right].x
+        let overlap = layout.origins[left].x + width - start
+        let margin = overlap / 5
+        let count = overlap - 2 * margin
+        var previous = [Float](repeating: 0, count: count)
+        var next = previous
+        var path = [Int8](repeating: 0, count: count * layout.height)
+        for y in 0 ..< layout.height {
+            try Task.checkCancellation()
+            let a = (y - layout.origins[left].y) * width + width - overlap + margin
+            let b = (y - layout.origins[right].y) * width + margin
+            for i in 0 ..< count {
+                var pred = i
+                if i > 0, previous[i - 1] < previous[pred] {
+                    pred = i - 1
+                }
+                if i + 1 < count, previous[i + 1] < previous[pred] {
+                    pred = i + 1
+                }
+                path[y * count + i] = Int8(pred - i)
+                let p = frames[left].pixels[a + i] * scales[left]
+                let q = frames[right].pixels[b + i] * scales[right]
+                let d = abs(p - q)
+                let distance = Float(abs(2 * i - count)) / Float(count)
+                let cost = (d.x + d.y + d.z) / (0.06 + p.y + q.y) + 0.008 * distance
+                next[i] = cost + previous[pred]
+            }
+            swap(&previous, &next)
+        }
+        var i = previous.indices.min(by: { previous[$0] < previous[$1] }) ?? count / 2
+        var result = [Int](repeating: 0, count: layout.height)
+        for y in (0 ..< layout.height).reversed() {
+            result[y] = start + margin + i
+            i += Int(path[y * count + i])
+        }
+        return result
+    }
+
     static func stitch(_ frames: [ExposureFrame], layout: Layout) throws -> [SIMD4<Float>] {
         let width = frames[0].width
         let stops = [-layout.matches[0].stops, 0, layout.matches[1].stops]
         let scales = stops.map { exp2(-$0) }
-        var pixels = [SIMD4<Float>]()
-        pixels.reserveCapacity(layout.width * layout.height)
-        for y in 0 ..< layout.height {
-            try Task.checkCancellation()
-            for x in 0 ..< layout.width {
-                var sum = SIMD4<Float>.zero
-                var total: Float = 0
-                for i in frames.indices {
-                    let u = x - layout.origins[i].x
-                    if u < 0 || u >= width {
-                        continue
+        let order = frames.indices.sorted { layout.origins[$0].x < layout.origins[$1].x }
+        var pixels = [SIMD4<Float>](repeating: .zero, count: layout.width * layout.height)
+        for (position, index) in order.enumerated() {
+            let origin = layout.origins[index]
+            let left = order[max(0, position - 1)]
+            let edge = position == 0 ? [] : try seam(frames, layout: layout, left: left, right: index, scales: scales)
+            let overlap = position == 0 ? 0 : layout.origins[left].x + width - origin.x
+            let radius = Float(max(1, min(96, overlap / 6)))
+            for y in 0 ..< layout.height {
+                try Task.checkCancellation()
+                let row = (y - origin.y) * width
+                for u in 0 ..< width {
+                    let x = origin.x + u
+                    let at = y * layout.width + x
+                    var p = frames[index].pixels[row + u] * scales[index]
+                    if u < overlap {
+                        let old = pixels[at]
+                        let d = abs(old - p)
+                        let difference = (d.x + d.y + d.z) / (0.06 + old.y + p.y)
+                        let blend = max(1, radius / (1 + 60 * difference))
+                        let t = max(0, min(1, 0.5 + Float(x - edge[y]) / (2 * blend)))
+                        p = old + (p - old) * (t * t * (3 - 2 * t))
                     }
-                    let v = y - layout.origins[i].y
-                    let t = Float(min(u + 1, width - u))
-                    let weight = t * t
-                    sum += frames[i].pixels[v * width + u] * (scales[i] * weight)
-                    total += weight
+                    p.w = 1
+                    pixels[at] = p
                 }
-                pixels.append(sum / total)
             }
         }
         return pixels

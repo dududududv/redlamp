@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import ImageIO
 import RedlampDocument
 import RedlampEngineAPI
 import Testing
@@ -124,6 +125,44 @@ struct FocusStackCommandTests: PaletteTesting {
         try #require(pano >= 0)
         selected.performActionForItem(at: pano)
         #expect(model.compositeJob?.panorama == true)
+    }
+
+    @Test func `a panorama crop survives reopening and can be revised without replacing another edit`() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let url = root.appendingPathComponent("panorama.png")
+        let store = SidecarStore()
+        let context = try #require(CGContext(
+            data: nil,
+            width: 1200,
+            height: 400,
+            bitsPerComponent: 8,
+            bytesPerRow: 4800,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue,
+        ))
+        let image = try #require(context.makeImage())
+        var settings = ExportSettings()
+        settings.setFormat(.png)
+        try ImageExporter.write(image, to: url, settings: settings, expected: .absent, reading: StubEngine().files)
+        let before = try Data(contentsOf: url)
+        let crop = PanoramaCrop.wide.crop(width: 1200, height: 400)
+        #expect(abs(crop.width - 2.0 / 3.0) < 1e-10)
+        try store.saveNewCrop(crop, for: url)
+        var reopened = try #require(store.load(for: url))
+        #expect(reopened.recipe.crop == crop)
+        #expect(throws: (any Error).self) { try store.saveNewCrop(
+            CropRect(left: 0.1, top: 0, right: 0.9, bottom: 1),
+            for: url,
+        ) }
+        #expect(store.load(for: url)?.recipe.crop == crop)
+        reopened.recipe.crop = .full
+        try store.save(reopened, for: url)
+        #expect(store.load(for: url)?.recipe.crop == .full)
+        #expect(try Data(contentsOf: url) == before)
+        let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+        #expect(CGImageSourceCreateImageAtIndex(source, 0, nil)?.width == 1200)
     }
 
     @Test func `merging needs a detected stack`() throws {

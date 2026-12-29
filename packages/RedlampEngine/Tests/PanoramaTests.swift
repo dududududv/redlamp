@@ -68,6 +68,47 @@ struct PanoramaTests {
         #expect(throws: EngineError.self) { try Panorama.layout(group(wall, shift: 216)) }
     }
 
+    @Test func `sky and straight rooflines remain continuous without transparent edges`() throws {
+        var original = chart()
+        var pixels = original.pixels
+        for y in 0 ..< 90 {
+            for x in 0 ..< original.width {
+                let v = 0.12 + Float(x) / 2000 + Float(y) / 2000
+                pixels[y * original.width + x] = SIMD4(v, v + 0.04, v + 0.12, v + 0.12)
+            }
+        }
+        original = ExposureFrame(width: original.width, height: original.height, pixels: pixels)
+        let frames = group(original, shift: 216)
+        let layout = try Panorama.layout(frames)
+        let panorama = try Panorama.stitch(frames, layout: layout)
+        #expect(panorama.count == layout.width * layout.height)
+        #expect(panorama.allSatisfy { $0.w == 1 && $0.x > 0 })
+        for y in [0, 42, 85, 86, 87, layout.height - 1] {
+            let offset = layout.width * y
+            let row = panorama[offset ..< offset + layout.width]
+            let source = pixels[(offset + 4 * layout.width)...]
+            let maxError = try #require(zip(row, source).map { abs($0.z - $1.z) }.max())
+            #expect(maxError < 0.0001)
+        }
+    }
+
+    @Test func `a narrow moving edge is not blended into two faint copies`() throws {
+        var frames = group(chart(), shift: 216)
+        let original = frames[1]
+        var pixels = original.pixels
+        for y in 0 ..< original.height {
+            for x in 53 ... 65 {
+                pixels[y * original.width + x] = SIMD4(repeating: 0.95)
+            }
+        }
+        frames[1] = ExposureFrame(width: original.width, height: original.height, pixels: pixels)
+        let layout = try Panorama.layout(frames)
+        let result = try Panorama.stitch(frames, layout: layout)
+        let old = frames[0].pixels[92 * original.width + 276].x / 0.84
+        let new = result[88 * layout.width + 276].x
+        #expect(min(abs(old - new), abs(0.95 - new)) < 0.001)
+    }
+
     @Test(.enabled(if: ProcessInfo.processInfo.environment["REDLAMP_COMPOSITE_SAMPLES"] != nil))
     func `local camera images with known overlapping crops`() async throws {
         let path = try #require(ProcessInfo.processInfo.environment["REDLAMP_COMPOSITE_SAMPLES"])
