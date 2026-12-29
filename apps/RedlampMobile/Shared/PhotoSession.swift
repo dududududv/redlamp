@@ -198,6 +198,10 @@ final class PhotoSession {
 
     func paint(_ stroke: BrushStroke) {
         guard !stroke.points.isEmpty else { return }
+        guard document.recipe.masks.count < MaskLayer.maximumLayers else {
+            error = "画笔蒙版已达上限。请先撤销一笔。"
+            return
+        }
         edit {
             var layer = MaskLayer(name: "画笔", components: [MaskComponent(shape: .brush(BrushMask(strokes: [stroke])))])
             layer[.localExposure] = 0.75

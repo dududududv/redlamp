@@ -192,10 +192,14 @@ public struct OfflinePhoto: Sendable {
         local: Sidecar,
         profiles: [BaseLookReference] = [],
     ) throws -> EditRecipe {
+        try reconnected(to: original, local: local, profiles: profiles).recipe
+    }
+
+    public func reconnected(to original: URL, local: Sidecar, profiles: [BaseLookReference] = []) throws -> Sidecar {
         let branches = try replica().heads
         guard branches.count == 1, let revision = branches.first else { throw PortableEdit.Failure.conflict }
         guard try Self.digest(original) == ticket.original else { throw LocalEditAccount.Failure.wrongOriginal }
-        return try revision.edit.applying(to: local, profiles: profiles).recipe
+        return try revision.edit.applying(to: local, profiles: profiles)
     }
 
     fileprivate func copyToNewFolder(_ target: URL) throws {

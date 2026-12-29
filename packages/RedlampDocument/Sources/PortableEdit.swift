@@ -6,7 +6,7 @@ import RedlampEngineAPI
 /// bookmark or a file URL here. Local fields stay with the original document on each device.
 public struct PortableEdit: Codable, Equatable, Sendable {
     public enum Failure: Error, Equatable {
-        case invalid, unrelated, conflict, missingProfile, unsupportedProcess
+        case invalid, unrelated, conflict, missingProfile, unsupportedProcess, unsupportedMask
     }
 
     public struct Look: Codable, Equatable, Sendable {
@@ -46,6 +46,45 @@ public struct PortableEdit: Codable, Equatable, Sendable {
         }
     }
 
+    /// Only the simple pressure mask the mobile editor can create. Preserve local names
+    /// by ID without exchanging free text or opaque component payloads.
+    private struct Brush: Codable, Equatable, Sendable {
+        let layer: UUID
+        let component: UUID
+        let stroke: BrushStroke
+        let exposure: Double
+
+        init?(_ mask: MaskLayer) {
+            guard mask.components.count == 1, let part = mask.components.first,
+                  case let .brush(value) = part.shape, value.strokes.count == 1,
+                  let first = value.strokes.first else { return nil }
+            layer = mask.id
+            component = part.id
+            stroke = first
+            exposure = mask[.localExposure]
+            guard rebuilt(name: mask.name) == mask else { return nil }
+        }
+
+        func rebuilt(name: String) -> MaskLayer {
+            let part = MaskComponent(id: component, shape: .brush(BrushMask(strokes: [stroke])))
+            return MaskLayer(id: layer, name: name, components: [part], adjustments: [.localExposure: exposure])
+        }
+
+        var valid: Bool {
+            (1 ... 16384).contains(stroke.points.count)
+                && (stroke.pressures.isEmpty || stroke.points.count == stroke.pressures.count)
+                && stroke.points.allSatisfy { (0 ... 1).contains($0.x) && (0 ... 1).contains($0.y) }
+                && stroke.pressures.allSatisfy { (0 ... 1).contains($0) }
+                && (0.0001 ... 1).contains(stroke.size)
+                && [stroke.feather, stroke.density, stroke.flow].allSatisfy { (0 ... 100).contains($0) }
+                && ParameterID.localExposure.spec.range.contains(exposure)
+        }
+    }
+
+    // Optional so pre-brush revisions retain exactly their original encoded identity.
+    private var brushes: [Brush]?
+    private var unsupportedMask: Bool?
+
     public static let parameters: [ParameterID] = [
         .exposure, .contrast, .highlights, .shadows, .whites, .blacks, .vibrance, .saturation,
     ]
@@ -60,6 +99,14 @@ public struct PortableEdit: Codable, Equatable, Sendable {
 
     public init(_ sidecar: Sidecar) {
         let recipe = sidecar.recipe
+        if !recipe.masks.isEmpty {
+            let portable = recipe.masks.compactMap(Brush.init)
+            if portable.count == recipe.masks.count {
+                brushes = portable
+            } else {
+                unsupportedMask = true
+            }
+        }
         process = recipe.processVersion
         look = Look(recipe.baseLook)
         crop = recipe.crop
@@ -76,6 +123,12 @@ public struct PortableEdit: Codable, Equatable, Sendable {
 
     public func validate() throws {
         guard (1 ... EditRecipe.currentProcessVersion).contains(process) else { throw Failure.unsupportedProcess }
+        guard unsupportedMask == nil else { throw Failure.unsupportedMask }
+        if let brushes {
+            guard (1 ... MaskLayer.maximumLayers).contains(brushes.count), brushes.allSatisfy(\.valid),
+                  Set(brushes.map(\.layer)).count == brushes.count,
+                  Set(brushes.map(\.component)).count == brushes.count else { throw Failure.invalid }
+        }
         guard (0 ... 5).contains(rating), look.valid,
               crop.left >= 0, crop.top >= 0, crop.right <= 1, crop.bottom <= 1,
               crop.width > 0, crop.height > 0,
@@ -89,7 +142,11 @@ public struct PortableEdit: Codable, Equatable, Sendable {
     /// Apply only the portable fields. Never silently substitute a different local profile.
     public func applying(to local: Sidecar, profiles: [BaseLookReference] = []) throws -> Sidecar {
         try validate()
+        guard local.recipe.masks.allSatisfy({ Brush($0) != nil }) else { throw Failure.unsupportedMask }
         var copy = local
+        copy.recipe.masks = (brushes ?? []).map { brush in
+            brush.rebuilt(name: local.recipe.masks.first { $0.id == brush.layer }?.name ?? "画笔")
+        }
         copy.recipe.processVersion = process
         copy.recipe.baseLook = try look.resolve(among: profiles + [local.recipe.baseLook])
         copy.recipe.crop = crop
@@ -116,6 +173,7 @@ public struct PortableEdit: Codable, Equatable, Sendable {
         }
         guard process == other.process, process == base.process else { throw Failure.conflict }
         var result = self
+        result.brushes = try pick(brushes, other.brushes, base.brushes)
         result.look = try pick(look, other.look, base.look)
         result.crop = try pick(crop, other.crop, base.crop)
         result.treatment = try pick(treatment, other.treatment, base.treatment)

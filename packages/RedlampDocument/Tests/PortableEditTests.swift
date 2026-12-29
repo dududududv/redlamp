@@ -102,3 +102,12 @@ struct PortableEditTests {
         #expect(both.heads.count == 2)
     }
 }
+
+extension PortableEditTests {
+    @Test func `nonportable mask never silently disappears`() throws {
+        var local = Sidecar(recipe: EditRecipe())
+        local.recipe.masks = [MaskLayer(name: "private", components: [])]
+        #expect(throws: PortableEdit.Failure.unsupportedMask) { try PortableEdit(local).validate() }
+        #expect(throws: PortableEdit.Failure.unsupportedMask) { try original.applying(to: local) }
+    }
+}
