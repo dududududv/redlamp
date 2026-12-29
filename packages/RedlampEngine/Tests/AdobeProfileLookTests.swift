@@ -370,6 +370,27 @@ struct AdobeProfileLookTests {
         #expect(weight(10) == 0)
     }
 
+    @Test func `default Sony RAW exposure keeps neutral ramps ordered and achromatic`() throws {
+        let engine = try RedlampEngine(stillTile: 2048)
+        let stops = (-32 ... 8).map { Float($0) / 4 }
+        let greys = stops.map { SIMD3<Float>(repeating: 0.18 * exp2($0)) }
+        for (model, width, height) in [("ILCE-7M5", 7028, 4688), ("ILCE-7CR", 9566, 6374)] {
+            let identity = RawFileIdentity(
+                make: "Sony", model: model, format: "ARW", decoder: "sony_ljpeg_load_raw",
+                imageSize: PixelSize(width: width, height: height),
+            )
+            let photo = try session(greys, identity: identity)
+            let pixels = try render(photo, look: BuiltInBaseLook.color.reference, engine: engine)
+            for (stop, rgb) in zip(stops, pixels) {
+                #expect(rgb.max() - rgb.min() <= 0.001, "\(model) \(stop) EV: \(rgb)")
+            }
+            for (a, b) in zip(pixels, pixels.dropFirst()) {
+                #expect(b.y >= a.y)
+            }
+            #expect(pixels[32].y > pixels[28].y && pixels[32].y < pixels[36].y)
+        }
+    }
+
     @Test func `Sony 7M5 lossless mode keeps target anchors and legacy rendering`() throws {
         var identity = RawFileIdentity(
             model: "ILCE-7M5", format: "ARW", decoder: "sony_ljpeg_load_raw",
