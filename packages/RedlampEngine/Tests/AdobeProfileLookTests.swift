@@ -908,6 +908,45 @@ struct AdobeProfileLookTests {
         }
     }
 
+    @Test func `process 26 expands only the positive midtone ramp in contrasty Adobe RAW edits`() async throws {
+        let standard = Synthetic.dcp(
+            name: "Adobe Standard", camera: "Canon EOS R5", colorMatrices: [Self.colorMatrix], illuminants: [21],
+            forwardMatrices: [Self.forward], toneCurve: [SIMD2(0, 0), SIMD2(0.5, 0.62), SIMD2(1, 1)],
+        )
+        let (engine, root) = try engine(with: ["CameraProfiles/R5.dcp": standard])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let profiles = await engine.cameraProfileLooks(make: "Canon", model: "EOS R5")
+        let profile = try #require(profiles.first)
+        let patches: [Float] = [0, 0.001, 0.008, 0.016, 0.032, 0.06, 0.1, 0.18, 0.4, 0.7, 1]
+        let wide = try session(patches.map { SIMD3(repeating: $0) })
+        let narrow = try session([Float(0.04), 0.06, 0.08, 0.12].map { SIMD3(repeating: $0) })
+        let look = profile.reference
+        let prior = try #require(profile.priorToneReference)
+        func frame(_ image: ImageSession, _ reference: BaseLookReference, _ version: Int, _ value: Double) throws
+            -> [SIMD3<Float>] {
+            try render(image, look: reference, engine: engine, process: version, highlights: value)
+        }
+        for value in [-100.0, -35, 0] {
+            let before = try frame(wide, look, 25, value)
+            #expect(try frame(wide, look, 26, value) == before)
+        }
+        for value in [35.0, 100] {
+            for (image, reference) in [(narrow, look), (wide, prior), (wide, look.withAmount(0))] {
+                let before = try frame(image, reference, 25, value)
+                #expect(try frame(image, reference, 26, value) == before)
+            }
+            let before = try frame(wide, look, 25, value)
+            let after = try frame(wide, look, 26, value)
+            #expect(after[0] == before[0])
+            #expect(after.last == before.last)
+            #expect(after[4].y > before[4].y + 0.001)
+            for (darker, brighter) in zip(after, after.dropFirst()) {
+                #expect(darker.y <= brighter.y)
+            }
+            #expect(try frame(wide, look, 25, value) == before)
+        }
+    }
+
     @Test func `a camera's looks are listed in Lightroom's groups, each over its base`() throws {
         let standard = Synthetic.dcp(
             name: "Adobe Standard",

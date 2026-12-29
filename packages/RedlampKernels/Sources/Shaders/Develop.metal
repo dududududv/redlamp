@@ -842,7 +842,7 @@ static inline float3 shadowsTint(float3 scene, constant DevelopParams &p) {
 
 // The tone controls' EV for a pixel at `ev` (its luminance over middle grey, in stops).
 static inline float toneControlsEV(
-    float ev, float toneDetail, float4 localTone, float2 localTone2, constant DevelopParams &p)
+    float ev, float3 scene, float toneDetail, float4 localTone, float2 localTone2, constant DevelopParams &p)
 {
     // Highlights and Shadows weigh the region's brightness (process 7), so its detail moves with it.
     float baseEV = ev - toneDetail;
@@ -860,6 +860,19 @@ static inline float toneControlsEV(
     if (p.recipe.w > 0.0f && p.tone.z > 0.0f) {
         float mid = smoothstep(-3.0f, 0.4f, baseEV);
         adjustedEV += p.recipe.w * p.tone.z * mid * (1.0f - highlightWeight);
+        if (p.render.z > 1.5f && p.recipe.w > 0.72f) {
+            // The brightest channel can already be near the profile shoulder
+            // even if the region is dark. Fade the extra lift in log space.
+            float contrast = smoothstep(0.72f, 2.22f, p.recipe.w);
+            float wide = smoothstep(-5.0f, -0.6f, baseEV);
+            float peakEV = log2(max(max3(scene.r, scene.g, scene.b), 1e-7f)) + adjustedEV - ev;
+            float extra = p.recipe.w * p.tone.z * (wide - mid) * contrast * (1.0f - highlightWeight);
+            // Leave 1.5 stops for the profile. The quadratic taper spends at
+            // most 80% of the remaining headroom, preserving edge contrast.
+            float room = max(-1.5f - peakEV, 0.0f);
+            float taper = max(1.0f - 0.4f * room / max(extra, 1e-6f), 0.0f);
+            adjustedEV += extra * (1.0f - taper * taper);
+        }
     }
     if (!maskEndPoints) {
         adjustedEV += localTone2.x * 0.9f * smoothstep(0.5f, 3.0f, ev)
@@ -912,7 +925,7 @@ static inline float3 sceneOfColor(
         scene = shadowsTint(scene, p);
     }
     float ev = log2(max(dot(scene, kRec2020Luma), 1e-7f) / kMiddleGrey);
-    scene *= exp2(toneControlsEV(ev, toneDetail, localTone, localTone2, p) - ev);
+    scene *= exp2(toneControlsEV(ev, scene, toneDetail, localTone, localTone2, p) - ev);
     float2 ends = endPoints(localTone2, p);
     return max((scene - ends.y) / (1.0f - ends.y), 0.0f) / ends.x;
 }
@@ -1234,7 +1247,7 @@ kernel void rl_develop(
     // Tone controls in log space around middle grey, applied as a luminance ratio.
     float luma = max(dot(scene, kRec2020Luma), 1e-7f);
     float ev = log2(luma / kMiddleGrey);
-    scene *= exp2(toneControlsEV(ev, toneDetail, localTone, localTone2, p) - ev);
+    scene *= exp2(toneControlsEV(ev, scene, toneDetail, localTone, localTone2, p) - ev);
 
     // Black and white points, then the tone curve to display-referred (still Rec.2020 primaries).
     float2 ends = endPoints(localTone2, p);

@@ -255,7 +255,7 @@ enum DevelopParameters {
         p.render = SIMD4(
             recipe.processVersion >= 3 && !session.isRaw ? 1 : 0,
             recipe.processVersion >= 3 ? 1 : 0,
-            recipe.processVersion >= 7 ? 1 : 0,
+            recipe.processVersion >= 26 ? 2 : (recipe.processVersion >= 7 ? 1 : 0),
             recipe.processVersion >= 8 ? 1 : 0,
         )
         p.mood0 = SIMD4(
