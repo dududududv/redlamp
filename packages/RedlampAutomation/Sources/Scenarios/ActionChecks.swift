@@ -584,7 +584,7 @@
                 })
             case .filmLooks:
                 ActionCheck(action: action, observe: { _ in windows() }, restore: { app in
-                    try app.main { _ in NSApp.windows.first { $0.title == "Film Looks" }?.close() }
+                    try app.main { _ in NSApp.windows.first { $0.title == String(localized: "Film Looks") }?.close() }
                 }, appRuns: true)
             case .importPhotos:
                 ActionCheck(action: action, setUp: { app in

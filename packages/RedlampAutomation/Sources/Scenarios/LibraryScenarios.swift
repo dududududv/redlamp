@@ -1400,12 +1400,12 @@
             try app.choose(.filmLooks, expectPerformed: false)
             try app
                 .wait("the Film Looks window", timeout: 10) { _ in
-                    NSApp.windows.contains { $0.isVisible && $0.title == "Film Looks" }
+                    NSApp.windows.contains { $0.isVisible && $0.title == String(localized: "Film Looks") }
                 }
-            try app.main { _ in NSApp.windows.first { $0.title == "Film Looks" }?.close() }
+            try app.main { _ in NSApp.windows.first { $0.title == String(localized: "Film Looks") }?.close() }
             let opened = try app.main { model in
                 guard let item = BaseLookPreviews.filmStocksMenu(model)?.items
-                    .first(where: { $0.title == "Open Film Looks" }),
+                    .first(where: { $0.title == String(localized: "Open Film Looks") }),
                     let action = item.action
                 else { return false }
                 return NSApplication.shared.sendAction(action, to: item.target, from: item)
@@ -1420,9 +1420,9 @@
             try app.main { $0.previewLook(nil) }
             try app
                 .wait("the Film Looks window, from the Film Stocks folder", timeout: 10) { _ in
-                    NSApp.windows.contains { $0.isVisible && $0.title == "Film Looks" }
+                    NSApp.windows.contains { $0.isVisible && $0.title == String(localized: "Film Looks") }
                 }
-            try app.main { _ in NSApp.windows.first { $0.title == "Film Looks" }?.close() }
+            try app.main { _ in NSApp.windows.first { $0.title == String(localized: "Film Looks") }?.close() }
             app.covered(.feature("recipes.film-looks"), via: .menu)
         }
     }

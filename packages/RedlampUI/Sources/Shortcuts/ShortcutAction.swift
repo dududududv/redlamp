@@ -444,7 +444,7 @@ public enum ShortcutAction: String, CaseIterable, Sendable, Identifiable {
         case .mergeFocusStack: String(localized: "Merge to Focus Stack…")
         case .editFocusStack: String(localized: "Edit Focus Stack…")
         case .showShortcuts: String(localized: "Keyboard Shortcuts")
-        case .filmLooks: String(localized: "Film Looks")
+        case .filmLooks: String(localized: "Open Film Looks")
         case .findAdjustment: String(localized: "Find Adjustment…")
         case .commandPalette: String(localized: "Command Palette…")
         case .testCamera: String(localized: "Test Your Camera…")
