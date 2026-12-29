@@ -1,5 +1,6 @@
 import AppKit
 import ImageIO
+import RedlampEngineAPI
 import RedlampUI
 
 extension WindowMemoryBench {
@@ -10,7 +11,9 @@ extension WindowMemoryBench {
         let original = model.recipe
         let photo = model.selection
         let history = model.history.count
-        try session.authorize(model, service: "Codex", preview: true)
+        let live = ProcessInfo.processInfo.environment["REDLAMP_LIVE_PROVIDER"]
+        let suggestions = live != nil || ProcessInfo.processInfo.environment["REDLAMP_QA_SUGGEST"] == "1"
+        try session.authorize(model, service: live ?? "Codex", preview: true, suggestions: suggestions)
         guard let code = session.code else { throw CocoaError(.userCancelled) }
 
         func call(_ tool: String, _ args: [String: Any] = [:], denied: Bool = false) async throws -> [String: Any] {
@@ -75,6 +78,58 @@ extension WindowMemoryBench {
             model.recipe == original && model.selection == photo && model.history.count == history && !NSApp.isActive,
             "read side effects",
         )
+        let requestID = UUID().uuidString
+        let params: [String: Any] = [
+            "photo": id,
+            "request": requestID,
+            "adjustments": [["key": "basic.exposure", "value": 0.5]],
+        ]
+        _ = try await call("propose_adjustment", params, denied:!suggestions)
+        if suggestions {
+            check(session.review.draft != nil && model.recipe == original, "proposal changed the document")
+            _ = try await call("propose_adjustment", params, denied: true)
+            session.review.reject()
+            _ = try await call("propose_adjustment", params, denied: true)
+            check(model.recipe == original && model.history.count == history, "reject or duplicate")
+            if let live {
+                check(photo?.pathExtension == "png" && model.info?.pixelSize.width == 1024, "use a synthetic QA chart")
+                try await session.review.propose(id: UUID()) { base in
+                    try await AdjustmentProvider.suggest("曝光提高半档，高光减 20，阴影增加 15，不改其他参数。", for: base, service: live)
+                }
+                guard let draft = session.review.draft else { throw CocoaError(.fileReadCorruptFile) }
+                check(
+                    draft.fields.count == 3 && draft.recipe[.exposure] == 0.5 && draft.recipe[.highlights] == -20 &&
+                        draft.recipe[.shadows] == 15,
+                    "provider mapping",
+                )
+                func bytes(_ image: CGImage) throws -> Data {
+                    guard let data = image.dataProvider?.data else { throw CocoaError(.fileReadCorruptFile) }
+                    return data as Data
+                }
+                let before = try bytes(draft.before), rendered = try bytes(draft.after)
+                check(before != rendered && model.recipe == original, "preview pixels")
+                try await session.review.revise(.exposure, to: 0.25)
+                guard let updated = session.review.draft else { throw CocoaError(.fileReadCorruptFile) }
+                let revised = try bytes(updated.after)
+                check(
+                    rendered != revised && session.review.accept() && !session.review.accept(),
+                    "revise and accept once",
+                )
+                check(model.history.count == history + 1 && model.recipe[.exposure] == 0.25, "single history step")
+                var still = StillRequest(recipe: model.recipe, maxLongEdge: 768)
+                still.source = photo
+                let committed = try await bytes(model.engine.renderStill(still))
+                check(committed == revised, "accepted pixels")
+                model.undo()
+                check(model.recipe == original, "undo")
+                let restored = try await bytes(model.engine.renderStill(StillRequest(
+                    recipe: model.recipe,
+                    maxLongEdge: 768,
+                )))
+                check(before == restored, "undo pixels")
+                print("PASS", live, "adjustment, compare, revise, accept once and undo")
+            }
+        }
         guard let other = urls.first(where: { $0 != photo }) else { throw CocoaError(.fileNoSuchFile) }
         model.select(other)
         _ = try await call("current_photo", denied: true)

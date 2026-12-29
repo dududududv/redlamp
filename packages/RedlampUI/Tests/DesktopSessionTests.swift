@@ -103,4 +103,97 @@ struct DesktopSessionTests {
         let expired = try? await request(next, "current_photo")
         #expect(expired?["photo"] == nil)
     }
+
+    @Test func `proposals are opt in, editable, idempotent and commit as a single undo`() async throws {
+        let engine = StubEngine(), session = DesktopSession()
+        let model = EditorModel(engine: engine)
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "private-frame.CR3")
+        model.library.insert(LibraryItem(url: url))
+        model.select(url)
+        for _ in 0 ..< 400 where !DesktopSession.available(model) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let initial = model.recipe
+        let history = model.history.count
+        let token = UUID().uuidString
+        let tools = [["key": "basic.exposure", "value": 0.5], [
+            "key": "basic.highlights",
+            "value": -20,
+        ]] as [[String: Any]]
+        func propose(_ id: String) async throws -> [String: Any] {
+            let code = try #require(session.code)
+            let info = try await request(code, "current_photo")
+            let photo = try #require(info["photo"] as? String)
+            return try await request(code, "propose_adjustment", ["photo": photo, "request": id, "adjustments": tools])
+        }
+        try session.authorize(model, service: "Codex", preview: false)
+        let denied = try await propose(token)
+        #expect(denied["error"] != nil)
+        try session.authorize(model, service: "Codex", preview: false, suggestions: true)
+        let reply = try await propose(token)
+        #expect(reply["pending"] as? Bool == true)
+        #expect(model.recipe == initial)
+        #expect(engine.stills.suffix(2).allSatisfy { $0.source == url && $0.maxLongEdge == 768 })
+        let repeated = try await propose(token)
+        #expect(repeated["error"] != nil)
+        session.review.reject()
+        let replay = try await propose(token)
+        #expect(replay["error"] != nil)
+        #expect(!session.review.accept())
+        #expect(model.history.count == history)
+        _ = try await propose(UUID().uuidString)
+        try await session.review.revise(.exposure, to: 0.35)
+        #expect(model.recipe == initial)
+        #expect(session.review.accept())
+        #expect(!session.review.accept())
+        #expect(model.recipe[.exposure] == 0.35)
+        #expect(model.recipe[.highlights] == -20)
+        #expect(model.history.count == history + 1)
+        model.undo()
+        #expect(model.recipe == initial)
+    }
+
+    @Test func `an interrupted provider cannot restore a cancelled suggestion`() async throws {
+        let model = EditorModel(engine: StubEngine())
+        let session = DesktopSession()
+        let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".CR3")
+        model.library.insert(LibraryItem(url: url))
+        model.select(url)
+        for _ in 0 ..< 400 where !DesktopSession.available(model) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let initial = model.recipe
+        let adjustment = Data(#"{"adjustments":[{"key":"basic.exposure","value":0.5}]}"#.utf8)
+        for disconnect in [false, true] {
+            try session.authorize(model, service: "Codex", preview: false, suggestions: true)
+            await #expect(throws: AdjustmentReview.Failure.self) {
+                try await session.review.propose(id: UUID()) { _ in
+                    if disconnect {
+                        session.stop()
+                    } else {
+                        session.review.reject()
+                    }
+                    return adjustment
+                }
+            }
+            #expect(!session.review.canAccept && session.review.draft == nil)
+            #expect(model.recipe == initial)
+        }
+    }
+
+    @Test func `the provider response has a closed and range checked schema`() throws {
+        for invalid in [
+            #"{"adjustments":[{"key":"basic.exposure","value":true}]}"#,
+            #"{"adjustments":[{"key":"basic.exposure","value":99}]}"#,
+            #"{"adjustments":[{"key":"basic.exposure","value":1},{"key":"basic.exposure","value":2}]}"#,
+            #"{"adjustments":[{"key":"basic.exposure","value":1}],"apply":true}"#,
+            #"{"adjustments":[{"key":"mask.local","value":1}]}"#,
+            #"{"adjustments":[]}"#,
+        ] {
+            #expect(throws: AdjustmentReview.Failure.self) { try AdjustmentReview.parse(Data(invalid.utf8)) }
+        }
+    }
 }

@@ -207,6 +207,43 @@ final class MCPServer {
                 required: ["photo"],
             ),
             tool(
+                "propose_adjustment",
+                "When suggestionsAllowed, propose absolute basic slider targets for review in the app. Use a new request UUID for each intent. Never applies an edit.",
+                [
+                    "photo": photo, "request": ["type": "string", "format": "uuid"],
+                    "adjustments": [
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 11,
+                        "items": [
+                            "type": "object",
+                            "properties": [
+                                "key": [
+                                    "type": "string",
+                                    "enum": [
+                                        "basic.exposure",
+                                        "basic.contrast",
+                                        "basic.highlights",
+                                        "basic.shadows",
+                                        "basic.whites",
+                                        "basic.blacks",
+                                        "basic.texture",
+                                        "basic.clarity",
+                                        "basic.dehaze",
+                                        "basic.vibrance",
+                                        "basic.saturation",
+                                    ],
+                                ],
+                                "value": ["type": "number"],
+                            ],
+                            "required": ["key", "value"],
+                            "additionalProperties": false,
+                        ],
+                    ],
+                ],
+                required: ["photo", "request", "adjustments"],
+            ),
+            tool(
                 "preview",
                 "Metadata-free sRGB preview if explicitly allowed.",
                 ["photo": photo, "size": ["type": "integer", "minimum": 64, "maximum": 768]],

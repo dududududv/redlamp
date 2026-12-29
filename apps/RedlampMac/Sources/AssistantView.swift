@@ -9,6 +9,10 @@ struct AssistantView: View {
     @State private var session = DesktopSession()
     @State private var service = "Codex"
     @State private var preview = false
+    @State private var suggestions = false
+    @State private var instruction = ""
+    @State private var request: Task<Void, Never>?
+    @State private var issue: String?
     @State private var failed = false
     @State private var copied = false
 
@@ -22,12 +26,17 @@ struct AssistantView: View {
                 }
                 .disabled(session.code != nil)
                 LabeledContent("Selection", value: model.selectedCount.formatted())
+                Toggle("Allow adjustment suggestions", isOn: $suggestions)
+                    .disabled(session.code != nil || model.isReadOnly)
                 Toggle("Allow a preview up to 768 pixels", isOn: $preview)
                     .disabled(session.code != nil)
             } footer: {
                 Text(
                     "Shares temporary selection IDs, current slider values and a histogram. No originals, paths, location or face tags. A preview may show people and places.",
                 )
+            }
+            if session.review.enabled {
+                suggestionsPanel
             }
             Section {
                 if let code = session.code, let expiry = session.expires {
@@ -48,11 +57,11 @@ struct AssistantView: View {
                     )
                     .font(.callout).foregroundStyle(.secondary)
                 } else {
-                    Button("Allow read access for 15 minutes") {
+                    Button(suggestions ? "Allow suggestions for 15 minutes" : "Allow read access for 15 minutes") {
                         failed = false
                         copied = false
-                        do { try session.authorize(model, service: service, preview: preview) }
-                        catch { failed = true }
+                        do { try session.authorize(model, service: service, preview: preview, suggestions: suggestions)
+                        } catch { failed = true }
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(!DesktopSession.available(model))
@@ -67,6 +76,60 @@ struct AssistantView: View {
         }
         .formStyle(.grouped)
         .frame(minWidth: 390, idealWidth: 430, minHeight: 400)
-        .onDisappear { session.stop() }
+        .onChange(of: session.code) { _, next in
+            if next == nil {
+                request?.cancel(); request = nil; instruction = ""; issue = nil
+            }
+        }
+        .onDisappear { request?.cancel(); session.stop() }
+    }
+
+    @ViewBuilder private var suggestionsPanel: some View {
+        if let draft = session.review.draft {
+            AdjustmentReviewView(review: session.review, draft: draft)
+        } else if session.review.rendering {
+            Section {
+                HStack {
+                    ProgressView().controlSize(.small)
+                    Text("Preparing comparison…")
+                    Spacer()
+                    Button("Cancel") { request?.cancel(); session.review.reject() }
+                }
+            }
+        } else if service == "Codex" {
+            Section {
+                TextField("Describe the adjustment", text: $instruction, axis: .vertical)
+                    .lineLimit(2 ... 5).accessibilityIdentifier("assistant.instruction")
+                if let issue {
+                    Text(issue).foregroundStyle(.red).font(.callout)
+                }
+                Button("Send to Codex") { generate() }
+                    .disabled(instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || instruction.utf8
+                        .count > 2048)
+                    .accessibilityIdentifier("assistant.generate")
+            } footer: {
+                Text(
+                    "Sends only this instruction and 11 current slider values and ranges to Codex. Both previews render locally. Review before applying.",
+                )
+            }
+        }
+    }
+
+    private func generate() {
+        issue = nil
+        let text = instruction
+        request = Task {
+            do {
+                try await session.review.propose(id: UUID()) { base in
+                    try await AdjustmentProvider.suggest(text, for: base, service: service)
+                }
+            } catch {
+                guard !Task.isCancelled, session.code != nil else { return }
+                issue =
+                    String(
+                        localized: "No usable adjustment. Check the client login or try a more specific instruction.",
+                    )
+            }
+        }
     }
 }

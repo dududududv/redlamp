@@ -56,7 +56,7 @@ source, inputs = map(Path, sys.argv[1:3])
 count = int(sys.argv[3])
 photos = sorted(
     p for p in source.iterdir()
-    if p.suffix.lower() in ('.jpg', '.arw', '.jpeg', '.rw2') and not p.is_symlink() and p.is_file()
+    if p.suffix.lower() in ('.jpg', '.arw', '.jpeg', '.rw2', '.png') and not p.is_symlink() and p.is_file()
 )
 if len(photos) < count:
     raise SystemExit('insufficient images')

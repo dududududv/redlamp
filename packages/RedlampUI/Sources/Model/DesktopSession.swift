@@ -9,6 +9,7 @@ import UniformTypeIdentifiers
 /// A capability for one editor selection. No URLs, metadata, masks or custom names cross the link.
 @MainActor @Observable
 public final class DesktopSession {
+    public let review = AdjustmentReview()
     public private(set) var code: String?
     public private(set) var service = ""
     public private(set) var allowsPreview = false
@@ -28,7 +29,7 @@ public final class DesktopSession {
             (1 ... 64).contains(model.selectedCount) && model.hasReadSelection
     }
 
-    public func authorize(_ model: EditorModel, service: String, preview: Bool) throws {
+    public func authorize(_ model: EditorModel, service: String, preview: Bool, suggestions: Bool = false) throws {
         stop()
         guard Self.available(model), let active = model.activeAddress,
               ["Codex", "Claude Code", "agy"].contains(service) else { throw DesktopLink.Failure.unavailable }
@@ -40,6 +41,9 @@ public final class DesktopSession {
         let connection = try DesktopLink { [weak self] request in
             guard let self, ids.first == ticket.uuidString else { return Self.failure("Session expired") }
             return await respond(request)
+        }
+        if suggestions {
+            review.begin(model)
         }
         editor = model
         photos = addresses
@@ -61,6 +65,9 @@ public final class DesktopSession {
             _ = model.openVersion
             _ = model.opening
             _ = model.info
+            if suggestions {
+                _ = model.recipe
+            }
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 if self?.ids.first == ticket.uuidString {
@@ -71,6 +78,7 @@ public final class DesktopSession {
     }
 
     public func stop() {
+        review.reset()
         expiry?.cancel()
         expiry = nil
         link = nil
@@ -103,7 +111,13 @@ public final class DesktopSession {
         do {
             switch tool {
             case "current_photo" where args.isEmpty:
-                result = ["photo": id, "selectionCount": ids.count, "previewAllowed": allowsPreview, "service": service]
+                result = [
+                    "photo": id,
+                    "selectionCount": ids.count,
+                    "previewAllowed": allowsPreview,
+                    "service": service,
+                    "suggestionsAllowed": review.enabled,
+                ]
             case "selection" where args.isEmpty:
                 result = ["active": id, "photos": ids]
             case "current_recipe" where args.count == 1 && args["photo"] as? String == id:
@@ -114,6 +128,15 @@ public final class DesktopSession {
                     "treatment": recipe.treatment.rawValue,
                     "parameters": values,
                 ]
+            case "propose_adjustment":
+                guard args.count == 3, review.enabled, args["photo"] as? String == id,
+                      let raw = args["request"] as? String, let token = UUID(uuidString: raw),
+                      let items = args["adjustments"] as? [[String: Any]] else {
+                    return Self.failure("Proposals disabled or invalid request")
+                }
+                let payload = try JSONSerialization.data(withJSONObject: ["adjustments": items])
+                try await review.propose(id: token) { _ in payload }
+                result = ["photo": id, "pending": true, "request": raw]
             case "histogram", "preview":
                 let preview = tool == "preview"
                 guard !busy, args["photo"] as? String == id, args.count == (preview ? 2 : 1) else {

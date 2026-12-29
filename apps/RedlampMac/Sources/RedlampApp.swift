@@ -183,7 +183,7 @@ struct RedlampApp: App {
                 AssistantView(model: model)
                     .focusEffectDisabled()
             }
-            .defaultSize(width: 430, height: 500)
+            .defaultSize(width: 530, height: 710)
             .defaultLaunchBehavior(.suppressed)
         #endif
 
