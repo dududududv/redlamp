@@ -252,10 +252,16 @@ enum DevelopParameters {
             Float(recipe[.grainColor] / 100), recipe.processVersion >= 2 ? 1 : 0, recipe.processVersion >= 13 ? 1 : 0,
             Float(recipe[.blacks] / 100),
         )
+        let regionalTone: Float = switch recipe.processVersion {
+        case 28...: 3
+        case 26...: 2
+        case 7...: 1
+        default: 0
+        }
         p.render = SIMD4(
             recipe.processVersion >= 3 && !session.isRaw ? 1 : 0,
             recipe.processVersion >= 3 ? 1 : 0,
-            recipe.processVersion >= 26 ? 2 : (recipe.processVersion >= 7 ? 1 : 0),
+            regionalTone,
             recipe.processVersion >= 8 ? 1 : 0,
         )
         p.mood0 = SIMD4(

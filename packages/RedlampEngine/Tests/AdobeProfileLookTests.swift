@@ -220,12 +220,13 @@ struct AdobeProfileLookTests {
 
     func render(
         _ session: ImageSession, look: BaseLookReference, engine: RedlampEngine,
-        process: Int = EditRecipe.currentProcessVersion, highlights: Double = 0,
+        process: Int = EditRecipe.currentProcessVersion, highlights: Double = 0, shadows: Double = 0,
     ) throws -> [SIMD3<Float>] {
         var recipe = EditRecipe()
         recipe.processVersion = process
         recipe.baseLook = look
         recipe[.highlights] = highlights
+        recipe[.shadows] = shadows
         let frame = try engine.renderFrame(
             RenderRequest(recipe: recipe, targetSize: session.orientedSize, generation: 0), session: session,
         )
@@ -973,6 +974,50 @@ struct AdobeProfileLookTests {
             }
             #expect(current[20].y < previous[20].y)
             previous = current
+        }
+    }
+
+    @Test func `process 28 keeps the black and white endpoints when opening regional shadows`() async throws {
+        let standard = Synthetic.dcp(
+            name: "Adobe Standard", camera: "Canon EOS R5", colorMatrices: [Self.colorMatrix], illuminants: [21],
+            forwardMatrices: [Self.forward], toneCurve: [SIMD2(0, 0), SIMD2(0.5, 0.62), SIMD2(1, 1)],
+        )
+        let (engine, root) = try engine(with: ["CameraProfiles/R5.dcp": standard])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let profiles = await engine.cameraProfileLooks(make: "Canon", model: "EOS R5")
+        let profile = try #require(profiles.first)
+        let look = profile.reference
+        let prior = try #require(profile.priorToneReference)
+        let levels: [Float] = [0, 0.001, 0.002, 0.006, 0.012, 0.024, 0.05, 0.1, 0.2, 0.4, 0.8, 1]
+        let wide = try session(levels.map { SIMD3(repeating: $0) })
+        let flat = try session([Float(0.03), 0.04, 0.05].map { SIMD3(repeating: $0) })
+        var previous: [SIMD3<Float>] = []
+        for value in [-100.0, -35, 0, 35, 100] {
+            let old = try render(wide, look: look, engine: engine, process: 27, shadows: value)
+            let frame = try render(wide, look: look, engine: engine, process: 28, shadows: value)
+            #expect(frame.first == old.first)
+            #expect(frame.last == old.last)
+            if value == 0 {
+                #expect(frame == old)
+            }
+            if value == 35 {
+                #expect(frame[6].y > old[6].y)
+            }
+            if value == -35 {
+                #expect(frame[6].y < old[6].y)
+            }
+            for (a, b) in zip(frame, frame.dropFirst()) {
+                #expect(a.y <= b.y)
+            }
+            for (a, b) in zip(previous, frame) {
+                #expect(a.y <= b.y)
+            }
+            previous = frame
+            for (image, reference) in [(flat, look), (wide, prior), (wide, look.withAmount(0))] {
+                let before = try render(image, look: reference, engine: engine, process: 27, shadows: value)
+                let after = try render(image, look: reference, engine: engine, process: 28, shadows: value)
+                #expect(before == after)
+            }
         }
     }
 

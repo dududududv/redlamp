@@ -164,7 +164,8 @@ for (index, path) in args.dropFirst(2).enumerated() {
         }
         for look in looks {
             edit.baseLook = look.withAmount(100)
-            for process in Set([coverage ? 26 : 25, EditRecipe.currentProcessVersion]).sorted() {
+            let baseline = coverage ? (field == .shadows ? 27 : 26) : 25
+            for process in Set([baseline, EditRecipe.currentProcessVersion]).sorted() {
                 edit.processVersion = process
                 var previous: Sample?
                 var regions: [String: Sample] = [:]

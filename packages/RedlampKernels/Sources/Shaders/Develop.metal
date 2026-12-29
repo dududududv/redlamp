@@ -840,6 +840,15 @@ static inline float3 shadowsTint(float3 scene, constant DevelopParams &p) {
     return max(scene + p.calibration.x * 0.12f * shadow * y * float3(1.0f, -0.4749f, 1.0f), 0.0f);
 }
 
+// A saturated channel can reach the profile shoulder even when the
+// region is dark. The taper spends at most 80% of the remaining room.
+static inline float protectedLift(float extra, float3 scene, float adjustedEV, float ev) {
+    float peakEV = log2(max(max3(scene.r, scene.g, scene.b), 1e-7f)) + adjustedEV - ev;
+    float room = max(-1.5f - peakEV, 0.0f);
+    float taper = max(1.0f - 0.4f * room / max(extra, 1e-6f), 0.0f);
+    return extra * (1.0f - taper * taper);
+}
+
 // The tone controls' EV for a pixel at `ev` (its luminance over middle grey, in stops).
 static inline float toneControlsEV(
     float ev, float3 scene, float toneDetail, float4 localTone, float2 localTone2, constant DevelopParams &p)
@@ -861,18 +870,22 @@ static inline float toneControlsEV(
         float mid = smoothstep(-3.0f, 0.4f, baseEV);
         adjustedEV += p.recipe.w * p.tone.z * mid * (1.0f - highlightWeight);
         if (p.render.z > 1.5f && p.recipe.w > 0.72f) {
-            // The brightest channel can already be near the profile shoulder
-            // even if the region is dark. Fade the extra lift in log space.
             float contrast = smoothstep(0.72f, 2.22f, p.recipe.w);
             float wide = smoothstep(-5.0f, -0.6f, baseEV);
-            float peakEV = log2(max(max3(scene.r, scene.g, scene.b), 1e-7f)) + adjustedEV - ev;
             float extra = p.recipe.w * p.tone.z * (wide - mid) * contrast * (1.0f - highlightWeight);
-            // Leave 1.5 stops for the profile. The quadratic taper spends at
-            // most 80% of the remaining headroom, preserving edge contrast.
-            float room = max(-1.5f - peakEV, 0.0f);
-            float taper = max(1.0f - 0.4f * room / max(extra, 1e-6f), 0.0f);
-            adjustedEV += extra * (1.0f - taper * taper);
+            adjustedEV += protectedLift(extra, scene, adjustedEV, ev);
         }
+    }
+    if (p.render.z > 2.5f && p.recipe.w > 0.72f && p.tone.w != 0.0f) {
+        // A contrasty profile maps some scene midtones into visible shadows.
+        // Keep the black floor and masked adjustments independent of the lift.
+        float contrast = smoothstep(0.72f, 2.22f, p.recipe.w);
+        float wide = (1.0f - smoothstep(-4.5f, 2.0f, baseEV)) * smoothstep(-10.0f, -5.5f, baseEV);
+        // Retain the fine adjustment slope around zero. Only broader
+        // corrections should move the midtones along with the shadows.
+        float strength = smoothstep(0.0f, 0.75f, abs(p.tone.w));
+        float delta = 1.6f * (wide - shadowWeight) * contrast * strength * p.tone.w;
+        adjustedEV += delta > 0.0f ? protectedLift(delta, scene, adjustedEV, ev) : delta;
     }
     if (!maskEndPoints) {
         adjustedEV += localTone2.x * 0.9f * smoothstep(0.5f, 3.0f, ev)
