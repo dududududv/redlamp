@@ -182,7 +182,8 @@ extension WindowMemoryBench {
         try await wait("selection") { model.selectedCount == urls.count && DesktopSession.available(model) }
         let session = DesktopSession()
         try session.authorize(model, service: service, preview: false, suggestions: true)
-        try await session.review.propose(id: UUID()) { _ in reply }
+        let request = UUID()
+        try await session.review.propose(id: request) { _ in reply }
         try await session.review.prepareBatch()
         let batch = session.review.batch
         let rows = batch.items
@@ -232,6 +233,14 @@ extension WindowMemoryBench {
         check(!model.settingsSync.canUndoAssistantBatch, "batch still undoable")
         for item in rows where item.id.url != model.selection {
             check(store.load(for: item.id.url) == nil, "background undo or excluded photo")
+        }
+        session.stop()
+        try session.authorize(model, service: service, preview: false, suggestions: true)
+        do {
+            try await session.review.propose(id: request) { _ in reply }
+            check(false, "accepted a replay after undo")
+        } catch AdjustmentReview.Failure.busy {
+            check(session.review.draft == nil && model.recipe == baseline, "stale draft")
         }
         check(!NSApp.isActive, "batch activated window")
         print("PASS reviewed batch", included.count, "applied and undone, one excluded")
