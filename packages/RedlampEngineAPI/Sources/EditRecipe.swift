@@ -146,7 +146,8 @@ public struct EditRecipe: Sendable, Hashable {
     /// 35: Reduce overlapping shadow lift in RAW profiles that also compress highlights.
     /// 36: Keep a RAW profile’s exposure gain from lifting the same shadows twice.
     /// 37: Carry paired RAW upper-curve reductions through the middle tones.
-    public static let currentProcessVersion = 37
+    /// 38: Fade residual colour-fringe correction near the limits of a neutral edge.
+    public static let currentProcessVersion = 38
     public static let linearPointCurve = [CurvePoint(x: 0, y: 0), CurvePoint(x: 1, y: 1)]
 
     /// Sidecars written before process versions existed are version 1.

@@ -139,6 +139,8 @@ Each render, `rl_develop` (`Develop.metal`) multiplies balanced camera RGB by `I
 
 **Sony Camera ST (process 34).** Only a resolved standalone DCP with its own tone curve and a negative baseline offset exceeding the existing look lift gets a correction. The excess (capped at 0.10 EV) lifts the table input through the midtones. Above 0.55, a rational shoulder compresses excess before the profile plateaus. A single factor scales all three channels. Amount blends the table as before. No change to the exposure anchor, other camera profiles, XMP overlays, missing profiles or historical versions. See [B112](roadmap/B112.md).
 
+**Neutral edge refinement (process 38).** The residual lateral colour correction introduced in process 33 now fades over the first and last tenth of the measured green step and across the first 10% above its minimum contrast. This keeps small sampling differences from switching the full correction at a tile boundary. The procedure and old-version control are in [B116](roadmap/B116.md).
+
 **RAW profile adjustments (process 35).** In a calibrated look that both lowers highlights and raises shadows, apply one third of the paired range to Shadows. The rest of the profile's lift and the edit's own sliders keep their strength. This translation runs on the rendering copy only. See [B113](roadmap/B113.md).
 
 **RAW profile exposure (process 36).** Subtract the profile's own positive exposure from its remaining positive shadow lift, using 1.6 stops per 100 shadow units at full weight. Floor the lift at zero before scaling the offsets by Amount. Manual exposure and shadow changes remain independent. See [B114](roadmap/B114.md).

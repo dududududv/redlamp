@@ -313,7 +313,8 @@ enum DevelopParameters {
                 Float(scale.x),
                 Float(scale.y),
                 Float(LensTable.reach / Double(LensTable.size - 1)),
-                recipe.processVersion >= 33 && session.isRaw && map.lensProfile?.correctsColorFringes == true ? 1 : 0,
+                recipe.processVersion >= 33 && session.isRaw && map.lensProfile?.correctsColorFringes == true
+                    ? (recipe.processVersion >= 38 ? 2 : 1) : 0,
             )
         }
         // Developed-frame pixels per output pixel, and photo pixels per output pixel, which

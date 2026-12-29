@@ -1014,6 +1014,15 @@ static inline float3 neutralEdge(float3 camera, texture2d<float, access::sample>
     float detail = 1.0f - smoothstep(0.10f, 0.30f, max(abs(delta.x), abs(delta.y)) / span);
     float2 separation = min(abs(r - uv), abs(bl - uv)) * size;
     float evidence = smoothstep(0.0f, 0.125f, length(separation));
+    // A half-float rounding difference at a tile boundary must not switch
+    // the entire correction on or off. Fade near either end of the step
+    // and at the minimum contrast. Keep the original gate on older edits.
+    if (p.lensProfile2.w > 1.5f) {
+        float margin = min(abs(camera.g - a.g), abs(camera.g - b.g));
+        float threshold = max(0.01f, 0.35f * max(a.g, b.g));
+        evidence *= smoothstep(0.0f, 0.1f * span, margin);
+        evidence *= smoothstep(threshold, threshold * 1.1f, span);
+    }
     camera.rb += delta * (0.8f * detail * neutral * evidence * edge);
     return camera;
 }

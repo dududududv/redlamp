@@ -508,8 +508,9 @@ Each step after the first stores its edit as a patch to the JSON of the step bef
 | 35 | Reduce overlapping shadow lift in RAW profiles that also compress highlights. |
 | 36 | Keep a RAW profile’s exposure gain from lifting the same shadows twice. |
 | 37 | Carry paired RAW upper-curve reductions through the middle tones. |
+| 38 | Fade residual colour-fringe correction near the limits of a neutral edge. |
 
-New edits get the current version, 37. An edit keeps its version until the user updates it (the Process control in the Calibration panel), so every edit keeps rendering as it did when it was made.
+New edits get the current version, 38. An edit keeps its version until the user updates it (the Process control in the Calibration panel), so every edit keeps rendering as it did when it was made.
 
 ## Versions and compatibility
 
