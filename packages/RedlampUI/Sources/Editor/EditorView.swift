@@ -64,6 +64,9 @@ struct EditorContentView: View {
             }
             .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { toolbarHeight = $0 }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { layoutHeight = $0 }
+            .sheet(item: $model.compositeJob) { job in
+                CompositeSheet(job: job, model: model)
+            }
             .sheet(item: $model.stackWorkspace) { workspace in
                 StackWorkspaceView(workspace: workspace, onDone: model.finishStackWorkspace)
                     .environment(theme)

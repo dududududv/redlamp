@@ -707,4 +707,6 @@ public enum OutputEncoding: Float {
     /// Extended linear Display P3 for HDR resampling, and final BT.2100 PQ.
     case linearHDR = 10
     case hdrPQ = 11
+    /// Linear Display P3 and the peak camera channel before the tone curve.
+    case bracket = 12
 }

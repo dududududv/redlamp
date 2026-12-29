@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import RedlampDocument
 import RedlampEngineAPI
@@ -91,6 +92,33 @@ struct FocusStackCommandTests: PaletteTesting {
         #expect(model.stackSuggestions.map { $0.frames.map(\.lastPathComponent) } == [frames.map(\.lastPathComponent)])
         #expect(files.calls.filter { !$0.thumbnails }.map(\.count) == [5])
         #expect(files.calls.filter(\.thumbnails).map(\.count).reduce(0, +) == 5)
+    }
+
+    @Test func `exposure merge only uses three selected originals in grid order`() async throws {
+        let model = EditorModel(engine: StubEngine())
+        _ = NSApplication.shared
+        let photos = try frames(4)
+        defer { remove(photos) }
+        model.library.open(photos[0].deletingLastPathComponent())
+        let deadline = ContinuousClock.now + .seconds(10)
+        while model.items.count != 4, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(model.items.count == 4)
+        model.showModule(.library)
+        model.click(photos[0])
+        func menu(_ i: Int) -> NSMenu {
+            LibraryGridMenu.menu(for: PhotoAddress(url: photos[i]), model: model)
+        }
+        let title = String(localized: "Merge exposures…")
+        #expect(menu(0).indexOfItem(withTitle: title) == -1)
+        model.click(photos[2], extending: true)
+        #expect(menu(3).indexOfItem(withTitle: title) == -1)
+        let selected = menu(1)
+        let index = selected.indexOfItem(withTitle: title)
+        try #require(index >= 0)
+        selected.performActionForItem(at: index)
+        #expect(model.compositeJob?.sources == Array(photos.prefix(3)))
     }
 
     @Test func `merging needs a detected stack`() throws {

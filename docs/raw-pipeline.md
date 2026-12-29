@@ -253,3 +253,9 @@ Panasonic's and OM System's tags hold the polynomial the camera corrected its ow
 ### Interactive sensor prediction
 
 For a zoomed RAW with AI detail enabled, the render queue may publish two frames of the same generation. The first uses a temporary pyramid covering the inverse-mapped viewport with a halo. Its overview and histogram still use the base photo. A bounded cache reuses up to twelve predicted tiles while panning. At tile boundaries a changed request or photo cancels the obsolete work. Only the complete mosaic enters the revision cache or feeds exports. A comparison between two denoised strengths waits for their shared full prediction. See [B089](roadmap/B089.md).
+
+### Bracket and HDR derivatives
+
+The RAW editor can ask for a fourth channel of highlight gain. The RGB values stay linear Display P3 so histograms and SDR remain unchanged. The canvas applies a fraction of the gain based on available headroom. A PQ PNG export uses the full gain, resamples in linear light and encodes BT.2100 after resizing.
+
+The experimental three-exposure merge uses a separate worker. It requests linear Display P3 before the display shoulder and carries the largest balanced camera channel as a clipping proxy. This is an estimate after demosaicing and white balance. The merge measures exposure ratios from the overlapping unsaturated regions. Alignment is refined in their shared luminance range. The output is a new derivative, capped at 2048 pixels on the long edge. It does not update any RAW or sidecar.

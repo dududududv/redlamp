@@ -64,6 +64,7 @@ public final class KernelLibrary: @unchecked Sendable {
     public let rawClipping: any MTLComputePipelineState
     public let encodeSRGB: any MTLComputePipelineState
     public let encodePQ: any MTLComputePipelineState
+    public let compositeOutput: any MTLComputePipelineState
     public let encodeSRGBSharpened: any MTLComputePipelineState
     public let maskClear: any MTLComputePipelineState
     public let maskStroke: any MTLComputePipelineState
@@ -147,6 +148,7 @@ public final class KernelLibrary: @unchecked Sendable {
         rawClipping = try pipeline("rl_raw_clipping")
         encodeSRGB = try pipeline("rl_encode_srgb")
         encodePQ = try pipeline("rl_encode_pq")
+        compositeOutput = try pipeline("rl_composite_output")
         encodeSRGBSharpened = try pipeline("rl_encode_srgb_sharpened")
         maskClear = try pipeline("rl_mask_clear")
         maskStroke = try pipeline("rl_mask_stroke")

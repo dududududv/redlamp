@@ -25,7 +25,18 @@ enum LibraryGridMenu {
         ], to: menu)
         add(health(for: photo, model: model), to: menu)
         add(culling(for: address, model: model), to: menu)
-        add([stacking(for: photo, model: model)] + focusStacking(for: photo, model: model), to: menu)
+        var stackItems = [stacking(for: photo, model: model)] + focusStacking(for: photo, model: model)
+        if model.selectedCount == 3 {
+            let sources = model.selectedPhotos
+            if sources.contains(photo), Set(sources).count == 3 {
+                let merge = item(String(localized: "Merge exposures…"), key: nil, enabled: enabled) {
+                    model.compositeJob = CompositeJob(sources: sources)
+                }
+                merge.setAccessibilityIdentifier("library.menu.mergeExposures")
+                stackItems.append(merge)
+            }
+        }
+        add(stackItems, to: menu)
         if let photoMenu = FilmstripMenu.menu(for: address, model: model) {
             menu.addItem(.separator())
             for item in photoMenu.items {

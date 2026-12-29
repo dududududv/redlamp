@@ -464,8 +464,68 @@
     enum ExportScenarios {
         static let all: [Scenario] = [
             formats, sizes, metadata, previous, shortWindow, chooseFolder, clickAfterMenu, jpegXL, batch, fromLibrary,
-            border, sharpening,
+            border, sharpening, exposures,
         ]
+
+        static let exposures = Scenario(
+            "library.merge-exposures", "Merge a three-frame bracket from the grid and cancel without writing",
+            tiers: [], claims: [],
+        ) { app in
+            let scratch = try SourcesScratch(app, photos: [])
+            defer { app.removeScratch(scratch) }
+            let names = ["dark.png", "middle.png", "light.png"]
+            let exposures: [Float] = [0.25, 1, 4]
+            let width = 360
+            let height = 240
+            var inputs = [Data]()
+            for (i, name) in names.enumerated() {
+                var bytes = [UInt8]()
+                for y in 0 ..< height {
+                    for x in 0 ..< width {
+                        let v = Float(0.12) + 0.04 * sin(Float(x) * 0.18) + 0.035 * cos(Float(y) * 0.25)
+                        let value = v * (x > 240 && y < 125 ? 12 : 1) * exposures[i]
+                        let code = UInt8(min(1, value) * 255)
+                        bytes.append(contentsOf: [code, code, code, 255])
+                    }
+                }
+                let data = NSMutableData()
+                guard let provider = CGDataProvider(data: Data(bytes) as CFData),
+                      let space = CGColorSpace(name: CGColorSpace.linearSRGB),
+                      let image = CGImage(
+                          width: width,
+                          height: height,
+                          bitsPerComponent: 8,
+                          bitsPerPixel: 32,
+                          bytesPerRow: width * 4,
+                          space: space,
+                          bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                          provider: provider,
+                          decode: nil,
+                          shouldInterpolate: false,
+                          intent: .defaultIntent,
+                      ),
+                      let output = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil)
+                else { throw ScenarioFailure("Cannot create a bracket") }
+                CGImageDestinationAddImage(output, image, nil)
+                guard CGImageDestinationFinalize(output) else { throw ScenarioFailure("PNG failed") }
+                inputs.append(data as Data)
+                try inputs[i].write(to: scratch.photo(name))
+            }
+            try scratch.index(app)
+            try app.wait("three bracket frames") { $0.items.count == 3 }
+            try app.clickView("grid.dark.png")
+            try app.clickView("grid.middle.png", modifiers: .command)
+            try app.clickView("grid.light.png", modifiers: .command)
+            try app.wait("three selected") { $0.selectedCount == 3 }
+            try app.rightClick(.identifier("grid.middle.png"), choosing: String(localized: "Merge exposures…"))
+            try app.wait("merged preview", timeout: 45) { _ in
+                guard let sheet = Views.editorWindow?.attachedSheet else { return false }
+                return Views.shown("merge.result", in: sheet) != nil
+            }
+            try app.expect(try app.pressInSheet(KeyCombo(.escape)), "Merge did not close on Escape")
+            let after = try names.map { try Data(contentsOf: scratch.photo($0)) }
+            try app.expect(after == inputs, "Merging changed the sources")
+        }
 
         /// EDT-28: High, clicked in the Size section's Sharpening, sharpens a reduced export, and the dialog
         /// remembers it; Off writes the photo as it was written before there was sharpening.

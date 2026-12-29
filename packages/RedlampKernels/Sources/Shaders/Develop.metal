@@ -721,6 +721,23 @@ static inline float3 encodePQ(float3 p3) {
                (1.0f + (2392.0f / 128.0f) * y), float3(2523.0f / 32.0f));
 }
 
+// One chromaticity-preserving shoulder for each delivery range.
+kernel void rl_composite_output(
+    texture2d<float, access::read> linear [[texture(0)]],
+    texture2d<float, access::write> sdr [[texture(1)]],
+    texture2d<float, access::write> hdr [[texture(2)]],
+    uint2 gid [[thread_position_in_grid]])
+{
+    if (gid.x >= sdr.get_width() || gid.y >= sdr.get_height()) return;
+    float3 color = max(linear.read(gid).rgb, 0.0f);
+    float peak = max(color.r, max(color.g, color.b));
+    float3 base = color / (0.85f + peak);
+    float excess = max(0.0f, peak - 0.8f);
+    float gain = 1.0f + 3.0f * excess / (3.0f + excess);
+    sdr.write(float4(srgbEncode3(base), 1.0f), gid);
+    hdr.write(float4(encodePQ(base * gain), 1.0f), gid);
+}
+
 kernel void rl_encode_pq(
     texture2d<float, access::read> linear [[texture(0)]],
     texture2d<float, access::write> out [[texture(1)]],
@@ -1228,6 +1245,12 @@ kernel void rl_develop(
         scene = max(scene + splitDelta * whitePoint, 0.0f);
     }
     float3 input = scene / whitePoint;
+    if (int(p.geometry.z) == 12) {
+        float3 rgb = max(mul3(p.displayToOutput0, p.displayToOutput1, p.displayToOutput2, input), 0.0f);
+        float peak = max(camera.r, max(camera.g, camera.b));
+        out.write(outsideImage ? float4(0.0f) : float4(rgb, peak), gid + uint2(p.outputOrigin.xy));
+        return;
+    }
     float3 tableInput = input;
     if (p.calibration.z > 0.0f) {
         // Scale RGB together before the look. The lift tapers off at both ends.

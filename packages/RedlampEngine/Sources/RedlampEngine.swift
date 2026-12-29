@@ -1248,7 +1248,7 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
 
 extension RedlampEngine {
     /// Develops a still at `size`, in tiles when a spatial stage needs them.
-    private func developStill(
+    func developStill(
         _ recipe: EditRecipe,
         session: ImageSession,
         into texture: any MTLTexture,
