@@ -107,6 +107,9 @@ public extension EditorModel {
     }
 
     private func libraryChanged(_ diff: LibraryDiff) {
+        if let watched = hotFolder.folder, watched != folder {
+            hotFolder.stop()
+        }
         if diff.reset || !diff.removed.isEmpty || !diff.inserted.isEmpty {
             keepSelectionShown()
         }

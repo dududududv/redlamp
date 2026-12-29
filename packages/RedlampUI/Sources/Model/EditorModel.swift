@@ -848,6 +848,7 @@ public final class EditorModel {
     public var incidentHistory: FeedbackHistory?
 
     /// Every recipe and Base Look on this machine.
+    public let hotFolder = HotFolder()
     public let recipes: RecipeCatalog
     /// Each camera's exposure anchor for Redlamp Reproduction (`EditorModel+Reproduction`).
     public let cameras: CameraCalibrations

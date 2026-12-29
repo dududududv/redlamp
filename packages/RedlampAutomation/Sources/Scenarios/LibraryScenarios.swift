@@ -28,7 +28,54 @@
     }
 
     enum LibraryScenarios {
-        static let all: [Scenario] = [subfolders, thumbnails, diskChanges, ratings, filmstripHiding]
+        static let all: [Scenario] = [subfolders, thumbnails, diskChanges, ratings, filmstripHiding, hotFolder]
+
+        static let hotFolder = Scenario(
+            "library.hot-folder",
+            "Receive a slowly written JPEG once, apply a recipe and stop",
+            tiers: [],
+            claims: [],
+        ) { app in
+            let scratch = try SourcesScratch(app, photos: ["start.jpg"])
+            defer {
+                try? app.main { $0.hotFolder.stop(); $0.hotFolder.preset = nil }
+                app.removeScratch(scratch)
+            }
+            try scratch.index(app)
+            let url = scratch.photo("incoming.jpg")
+            let input = try SourcesScratch.jpeg(number: 3)
+            try app.main { model in
+                model.hotFolder.preset = model.recipes.all
+                    .first { $0.presetProfile == nil && $0.apply(to: EditRecipe()).appliedRecipe != nil }
+                model.hotFolder.start(model)
+            }
+            try app.wait("intake armed") { $0.hotFolder.ready && $0.hotFolder.preset != nil }
+            try input.prefix(input.count - 2).write(to: url)
+            app.pause(3.0)
+            try app.expect(try app.main { $0.hotFolder.received == 0 }, "Accepted an unfinished JPEG")
+            let handle = try FileHandle(forWritingTo: url)
+            try handle.seekToEnd()
+            try handle.write(contentsOf: input.suffix(2))
+            try handle.close()
+            try app.wait("one capture selected", timeout: 30) { $0.hotFolder.received == 1 && $0.selection == url }
+            try app.wait("preset saved for the active Library photo", timeout: 20) { model in
+                model.saveNow()
+                return SidecarStore(locator: .besidePhotos).load(for: url)?.recipe.appliedRecipe?.id == model.hotFolder
+                    .preset?.id
+            }
+            try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
+            app.pause(3.0)
+            try app.expect(try app.main { $0.hotFolder.received == 1 }, "Reapplied a preset after a file notification")
+            try app.main { $0.hotFolder.stop() }
+            try input.write(to: scratch.photo("after.jpg"))
+            app.pause(3.0)
+            try app.expect(
+                try app.main { $0.hotFolder.received == 1 && $0.hotFolder.folder == nil && $0.selection == url },
+                "Stopped intake selected a new image",
+            )
+            let unchanged = try Data(contentsOf: url)
+            try app.expect(input == unchanged, "Hot folder changed an original")
+        }
 
         /// UX-19 and UX-43: the four controls are one preference; kept up, the filmstrip has room of its own.
         static let filmstripHiding = Scenario(

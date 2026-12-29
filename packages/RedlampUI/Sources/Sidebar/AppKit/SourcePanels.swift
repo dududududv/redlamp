@@ -1,5 +1,6 @@
 import AppKit
 import RedlampDesign
+import RedlampRecipes
 
 /// The Library module's source list (LIB-23, LIB-45), in the Mac's sidebar style: its Library section, above Folders
 /// as Lightroom Classic's Catalog panel is, then Folders, Apple Photos once an album is kept in place (LIB-62), and
@@ -97,6 +98,59 @@ enum SourcePanels {
         let menu = NSMenu()
         menu.addItem(NSMenuItem(title: String(localized: "Add Folder…")) { FolderActions.add(model: model) })
         menu.addItem(NSMenuItem(title: addAlbumsTitle) { ApplePhotosActions.open(model: model) })
+        let camera = model.hotFolder
+        let section = NSMenuItem(title: String(localized: "Hot folder"), action: nil, keyEquivalent: "")
+        let controls = NSMenu()
+        controls.autoenablesItems = false
+        if let folder = camera.folder {
+            let status = NSMenuItem(
+                title: folder
+                    .lastPathComponent + " · " +
+                    (camera.ready ? String(camera.received) : String(localized: "Preparing…")),
+                action: nil,
+                keyEquivalent: "",
+            )
+            status.isEnabled = false
+            controls.addItem(status)
+            controls.addItem(NSMenuItem(title: String(localized: "Stop receiving")) { camera.stop() })
+        } else {
+            let start = NSMenuItem(title: String(localized: "Watch current local folder")) { camera.start(model) }
+            start.isEnabled = model.folder != nil
+            controls.addItem(start)
+            if let message = camera.errorMessage {
+                let item = NSMenuItem(title: message, action: nil, keyEquivalent: "")
+                item.isEnabled = false
+                controls.addItem(item)
+            }
+        }
+        let follow = NSMenuItem(title: String(localized: "Select newest photo")) { camera.autoSelect.toggle() }
+        follow.state = camera.autoSelect ? .on : .off
+        controls.addItem(follow)
+        let looks = NSMenuItem(title: String(localized: "Hot folder preset"), action: nil, keyEquivalent: "")
+        let choices = NSMenu()
+        let none = NSMenuItem(title: String(localized: "None")) { camera.preset = nil }
+        none.state = camera.preset == nil ? .on : .off
+        choices.addItem(none)
+        for group in model.recipes.sections {
+            let list = NSMenu()
+            for recipe in group.recipes where recipe.presetProfile == nil {
+                let option = NSMenuItem(title: recipe.displayName) { camera.preset = recipe }
+                option.state = recipe.id == camera.preset?.id ? .on : .off
+                list.addItem(option)
+            }
+            if !list.items.isEmpty {
+                let row = NSMenuItem(title: group.name, action: nil, keyEquivalent: "")
+                row.submenu = list
+                row.state = list.items.contains { $0.state == .on } ? .on : .off
+                choices.addItem(row)
+            }
+        }
+        looks.submenu = choices
+        controls.addItem(looks)
+        section.submenu = controls
+        section.state = camera.folder == nil ? .off : .on
+        menu.addItem(.separator())
+        menu.addItem(section)
         return menu
     }
 
