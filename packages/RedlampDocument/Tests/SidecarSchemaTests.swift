@@ -96,6 +96,14 @@ struct SidecarSchemaTests {
         }
     }
 
+    @Test func `structure preservation survives reopening`() throws {
+        try withRichSidecar { store, image, _ in
+            let reopened = try #require(store.load(for: image))
+            let removals = reopened.recipe.spots.filter { $0.mode == .remove }
+            #expect(removals.map(\.preserveStructure) == [true, false, false])
+        }
+    }
+
     @Test func `every key written is in the schema, and every key in the schema is written`() throws {
         let validator = try validator()
         let (edit, history, versionHistory) = try written()
@@ -697,6 +705,14 @@ enum RichSidecar {
 
     static func spots() -> [RetouchSpot] {
         let person = aiMask(.people, "person", part: PersonPart.entirePerson.rawValue, instance: 1)
+        var structured = RetouchSpot(
+            mode: .remove,
+            center: person.center,
+            source: person.center,
+            region: person,
+            radius: 0.005,
+        )
+        structured.preserveStructure = true
         let dust = point(0.82, 0.2)
         let stroke = [point(0.01, 0), point(0.02, -0.01)]
         return [
@@ -704,7 +720,7 @@ enum RichSidecar {
                 mode: .heal, center: point(0.3, 0.4), source: point(0.36, 0.4), radius: 0.02, feather: 60, opacity: 90,
             ),
             RetouchSpot(mode: .clone, center: point(0.6, 0.62), source: point(0.6, 0.7), stroke: stroke, radius: 0.015),
-            RetouchSpot(mode: .remove, center: person.center, source: person.center, region: person, radius: 0.005),
+            structured,
             RetouchSpot(mode: .remove, center: dust, source: dust, radius: 0.006),
             RetouchSpot(
                 mode: .remove, center: point(0.4, 0.75), source: point(0.4, 0.75), radius: 0.03,
