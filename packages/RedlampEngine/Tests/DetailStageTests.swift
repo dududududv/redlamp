@@ -42,7 +42,12 @@ struct DetailStageTests {
         #expect(high.lumaPerStrength == baseline.lumaPerStrength)
         var ai = recipe
         ai[.aiDenoise] = 50
-        #expect(DenoiseSettings(recipe: ai, rawISO: 8000) == baseline)
+        #expect(DenoiseSettings(recipe: ai, rawISO: 8000, aiReady: true) == baseline)
+        #expect(DenoiseSettings(recipe: ai, rawISO: 8000, aiReady: false) == high)
+        #expect(DenoiseSettings.highISO(ai, iso: 8000, aiReady: false) == 1)
+        #expect(DenoiseSettings.highISO(ai, iso: 8000, aiReady: true) == 0)
+        ai.processVersion = 24
+        #expect(DenoiseSettings(recipe: ai, rawISO: 8000, aiReady: false) == baseline)
         var previous: Float = -1
         for value in 0 ... 100 {
             recipe[.noiseColor] = Double(value)

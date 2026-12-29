@@ -85,19 +85,20 @@ struct DenoiseSettings: Hashable {
     /// threshold of 41 in earlier processes. Leave zero and strengths from 45 up
     /// unchanged, including the top end of the explicit ISO recommendation.
     /// A Bayer-denoised image has already lost the original sensor noise.
-    static func highISO(_ recipe: EditRecipe, iso: Double?) -> Double {
-        guard recipe.processVersion >= 25, recipe[.aiDenoise] == 0,
+    /// A saved strength alone does not mean the model was available.
+    static func highISO(_ recipe: EditRecipe, iso: Double?, aiReady: Bool) -> Double {
+        guard recipe.processVersion >= 25, !aiReady || recipe[.aiDenoise] == 0,
               let iso, iso.isFinite, iso > 800 else { return 0 }
         return min(1, log2(iso / 800) / log2(10.0))
     }
 
-    init(recipe: EditRecipe, rawISO: Double? = nil) {
+    init(recipe: EditRecipe, rawISO: Double? = nil, aiReady: Bool = false) {
         let luma = Float(recipe[.noiseLuminance] / 100)
         let lumaDetail = Float(recipe[.noiseLuminanceDetail] / 100)
         let lumaContrast = Float(recipe[.noiseLuminanceContrast] / 100)
         let color = recipe[.noiseColor]
         let taper = max(0, min(color / 25, (45 - color) / 20))
-        let chroma = Float((color + 16 * taper * Self.highISO(recipe, iso: rawISO)) / 100)
+        let chroma = Float((color + 16 * taper * Self.highISO(recipe, iso: rawISO, aiReady: aiReady)) / 100)
         let chromaDetail = Float(recipe[.noiseColorDetail] / 100)
         let smoothness = Float(recipe[.noiseColorSmoothness] / 100)
         self.luma = luma
@@ -493,7 +494,9 @@ final class DetailStage {
         let geometry = GeometryMap(
             recipe: recipe, imageSize: session.orientedSize, lens: session.lensCorrection(for: recipe),
         )
-        let sensitivity = DenoiseSettings.highISO(recipe, iso: session.isRaw ? session.info.iso : nil)
+        let sensitivity = DenoiseSettings.highISO(
+            recipe, iso: session.isRaw ? session.info.iso : nil, aiReady: session.photo.info.aiDenoise == .ready,
+        )
         let exact = Self.workArea(
             session: session,
             geometry: geometry,
@@ -561,7 +564,10 @@ final class DetailStage {
 
     /// The passes `recipe` needs at a work level: nil when it needs none.
     static func passes(_ recipe: EditRecipe, session: ImageSession, level: Int, masks: MaskBindings) -> Passes? {
-        let denoiseSettings = DenoiseSettings(recipe: recipe, rawISO: session.isRaw ? session.info.iso : nil)
+        let denoiseSettings = DenoiseSettings(
+            recipe: recipe, rawISO: session.isRaw ? session.info.iso : nil,
+            aiReady: session.photo.info.aiDenoise == .ready,
+        )
         let sharpenSettings = SharpenSettings(recipe: recipe)
         let contrastSettings = LocalContrastSettings(recipe: recipe)
         var local = LocalDetail(recipe: recipe)
