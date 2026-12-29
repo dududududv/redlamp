@@ -256,6 +256,31 @@ struct AdobeProfileLookTests {
         return try (RedlampEngine(stillTile: 2048, cameraProfiles: library), root)
     }
 
+    @Test func `an unfamiliar RAW never borrows a cached calibration from a similar model`() throws {
+        let data = Synthetic.dcp(
+            name: "Camera ST", camera: "Sony ILCE-7M5", colorMatrices: [Self.colorMatrix], illuminants: [21],
+            forwardMatrices: [Self.forward], toneCurve: [SIMD2(0, 0), SIMD2(0.5, 0.65), SIMD2(1, 1)],
+        )
+        let dcp = try #require(DCPProfile(data: data))
+        let (engine, root) = try engine(with: ["CameraProfiles/Camera ST.dcp": data])
+        defer { try? FileManager.default.removeItem(at: root) }
+        let ref = BaseLookReference(
+            id: BaseLookReference.adobeIDPrefix + dcp.identity, version: ProfileLookBake.version, name: "Camera ST",
+        )
+        let known = try session(Self.patches, identity: RawFileIdentity(make: "Sony", model: "ILCE-7M5", format: "ARW"))
+        let baseline = try render(known, look: ref, engine: engine)
+        #expect(engine.resolveBaseLook(ref, session: known).calibration != nil)
+        let (empty, folder) = try self.engine(with: [:])
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for (make, model) in [("Sony", "ILCE-7M5X"), ("Sony", "ILCE-7M"), ("Other", "ILCE-7M5"), ("Sony", "")] {
+            let unknown = try session(Self.patches, identity: RawFileIdentity(make: make, model: model, format: "ARW"))
+            let result = engine.resolveBaseLook(ref, session: unknown)
+            #expect(!result.isAvailable && result.calibration == nil && !result.usesSonyStandardCurve)
+            #expect(try render(unknown, look: ref, engine: engine) == render(unknown, look: ref, engine: empty))
+            #expect(try render(known, look: ref, engine: engine) == baseline)
+        }
+    }
+
     @Test func `Sony Camera ST replaces only its share of Redlamp tone lift`() throws {
         let data = Synthetic.dcp(
             name: "Camera ST", camera: "Sony ILCE-6700", colorMatrices: [Self.colorMatrix], illuminants: [21],
