@@ -8,6 +8,15 @@ struct CompositeJob: Identifiable {
     let id = UUID()
     let sources: [URL]
     var panorama = false
+
+    /// Both sheets preview SDR. PQ must be an explicit choice for each new copy.
+    static func outputSettings() -> ExportSettings {
+        var settings = ExportSettings()
+        settings.setFormat(.png)
+        settings.bitDepth = 16
+        settings.colorSpace = .displayP3
+        return settings
+    }
 }
 
 enum PanoramaCrop: String, CaseIterable {
@@ -42,7 +51,7 @@ struct CompositeSheet: View {
     @State private var result: ExposureComposite?
     @State private var failure: String?
     @State private var reference: Int?
-    @State private var hdr = true
+    @State private var output = CompositeJob.outputSettings()
     @State private var framing: PanoramaCrop = .full
     @State private var saving = false
 
@@ -136,7 +145,7 @@ struct CompositeSheet: View {
                 String(localized: "Preview in SDR. Merges the original files without edits and saves a new PNG."))
                 .font(.callout).foregroundStyle(.secondary)
             HStack {
-                Picker(String(localized: "Output"), selection: $hdr) {
+                Picker(String(localized: "Output"), selection: $output.hdrPNG) {
                     Text(verbatim: "SDR").tag(false)
                     Text(verbatim: "HDR · PQ").tag(true)
                 }.pickerStyle(.segmented).fixedSize()
@@ -179,10 +188,13 @@ struct CompositeSheet: View {
 
     private func save() {
         guard let result, !saving else { return }
+        let settings = output
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
         let base = job.sources[result.reference].deletingPathExtension().lastPathComponent
-        panel.nameFieldStringValue = base + (job.panorama ? "-pano" : "") + (hdr ? "-HDR.png" : "-SDR.png")
+        panel
+            .nameFieldStringValue = base + (job.panorama ? "-pano" : "") +
+            (settings.exportsHDR ? "-HDR.png" : "-SDR.png")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let store = model.library.sidecars.store(for: url)
         guard ExportFileState(at: url) == .absent, ExportFileState(at: store.url(for: url)) == .absent,
@@ -191,19 +203,13 @@ struct CompositeSheet: View {
             return
         }
         saving = true
-        let image = hdr ? result.hdr : result.image
+        let image = settings.exportsHDR ? result.hdr : result.image
         let files = model.engine.files
-        let useHDR = hdr
         let crop = framing.crop(width: image.width, height: image.height)
         Task {
             defer { saving = false }
             do {
                 let savedCrop = try await Task.detached(priority: .userInitiated) {
-                    var settings = ExportSettings()
-                    settings.setFormat(.png)
-                    settings.hdrPNG = useHDR
-                    settings.bitDepth = 16
-                    settings.colorSpace = .displayP3
                     try ImageExporter.write(image, to: url, settings: settings, expected: .absent, reading: files)
                     do {
                         try store.saveNewCrop(crop, for: url)

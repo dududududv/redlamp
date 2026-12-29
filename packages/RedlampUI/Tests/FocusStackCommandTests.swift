@@ -127,6 +127,19 @@ struct FocusStackCommandTests: PaletteTesting {
         #expect(model.compositeJob?.panorama == true)
     }
 
+    @Test func `exposure and panorama copies start in SDR even after opting into PQ`() {
+        var settings = CompositeJob.outputSettings()
+        #expect(settings.format == .png)
+        #expect(settings.bitDepth == 16)
+        #expect(settings.colorSpace == .displayP3)
+        #expect(!settings.exportsHDR)
+        settings.hdrPNG = true
+        #expect(settings.exportsHDR)
+        #expect(!CompositeJob.outputSettings().exportsHDR)
+        settings.hdrPNG = false
+        #expect(!settings.exportsHDR)
+    }
+
     @Test func `a panorama crop survives reopening and can be revised without replacing another edit`() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
