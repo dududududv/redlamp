@@ -2,6 +2,7 @@
 import CoreGraphics
 import CryptoKit
 import Foundation
+import ImageIO
 import IOSurface
 import RedlampEngine
 import RedlampEngineAPI
@@ -341,9 +342,13 @@ func nativeDetail(
     recipe: EditRecipe,
     size: PixelSize,
     generation: UInt64,
+    focus: CGPoint = CGPoint(x: 0.5, y: 0.5),
+    save: ((CGImage) throws -> Void)? = nil,
 ) async throws -> Pair {
     let side = 512
-    let x = (size.width - side) / 2, y = (size.height - side) / 2
+    guard min(size.width, size.height) >= side else { throw Failure.input }
+    let x = max(0, min(size.width - side, Int(Double(size.width) * focus.x) - side / 2))
+    let y = max(0, min(size.height - side, Int(Double(size.height) * focus.y) - side / 2))
     let w = Double(size.width), h = Double(size.height)
     let region = ImageRect(x: Double(x) / w, y: Double(y) / h, width: Double(side) / w, height: Double(side) / h)
     let view = PixelSize(width: side, height: side)
@@ -364,6 +369,11 @@ func nativeDetail(
           image.colorSpace?.name == CGColorSpace.displayP3, let data = image.dataProvider?.data,
           let start = CFDataGetBytePtr(data),
           CFDataGetLength(data) >= image.bytesPerRow * image.height else { throw Failure.export }
+    if let save {
+        guard let detail = image.cropping(to: CGRect(x: x, y: y, width: side, height: side))
+        else { throw Failure.export }
+        try save(detail)
+    }
     var crop = Data(capacity: side * side * 8)
     withExtendedLifetime(data) {
         for row in y ..< y + side {
@@ -529,7 +539,152 @@ func refuseInvalidRaw() async throws {
     }
 }
 
+/// R006. Keep images in the caller's private run directory. Inspect clipping
+/// in the 16-bit output, before any colour conversion by a viewer.
+func limits(_ url: URL, directory: URL, focus: CGPoint) async throws {
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+    let engine = try RedlampEngine(decoder: InProcessDecoder(), lensProfiles: .user, cameraProfiles: .user)
+    var base = EditRecipe()
+    engine.expect(base.rawRevision, for: url)
+    let info = try await engine.open(url)
+    guard info.isRaw, let wb = info.asShotWhiteBalance else { throw Failure.input }
+    base[.temperature] = wb.temperature
+    base[.tint] = wb.tint
+    print("input", directory.lastPathComponent, info.model ?? "?", info.iso ?? -1, info.pixelSize)
+    func write(_ image: CGImage, _ name: String) throws {
+        let path = directory.appending(path: name + ".png")
+        guard let sink = CGImageDestinationCreateWithURL(path as CFURL, "public.png" as CFString, 1, nil)
+        else { throw Failure.export }
+        CGImageDestinationAddImage(sink, image, nil)
+        guard CGImageDestinationFinalize(sink) else { throw Failure.export }
+    }
+    let variants: [(String, ParameterID, Double)] = [
+        ("base", .exposure, 0), ("dark", .exposure, -3), ("bright", .exposure, 3), ("highlights", .highlights, -100),
+        ("shadows", .shadows, 100), ("cool", .temperature, 2500), ("warm", .temperature, 10000),
+    ]
+    let size = info.pixelSize.fitted(within: target)
+    var valid = true
+    var normal: (mean: Double, clipped: Int, black: Int)?
+    var coolBalance: Double?
+    for (i, variant) in variants.enumerated() {
+        let (name, parameter, value) = variant
+        var recipe = base
+        if parameter == .temperature {
+            recipe.whiteBalanceMode = .custom
+        }
+        recipe[parameter] = value
+        guard recipe[parameter] == value else { throw Failure.input }
+        let frame = try await nextFrame(
+            engine,
+            RenderRequest(recipe: recipe, targetSize: target, generation: UInt64(i + 1)),
+        )
+        guard frame.size == size else { throw Failure.preview }
+        let preview = try Sample(frame: frame)
+        let image = try await engine.renderStill(StillRequest(
+            recipe: recipe,
+            maxLongEdge: edge,
+            colorSpace: .displayP3,
+            bitsPerComponent: 16,
+            purpose: .export,
+        ))
+        guard image.width == size.width, image.height == size.height,
+              let data = image.dataProvider?.data else { throw Failure.export }
+        let pair = try Pair(preview: preview, export: Sample(image: image))
+        var any = 0, white = 0, black = 0
+        let count = image.width * image.height
+        (data as Data).withUnsafeBytes { bytes in
+            let values = bytes.bindMemory(to: UInt16.self)
+            for j in 0 ..< count {
+                let k = 4 * j
+                let lo = min(values[k], values[k + 1], values[k + 2])
+                let hi = max(values[k], values[k + 1], values[k + 2])
+                if hi == 65535 {
+                    any += 1
+                }
+                if lo == 65535 {
+                    white += 1
+                }
+                if hi == 0 {
+                    black += 1
+                }
+            }
+        }
+        let mean = pair.export.grid.reduce(0, +) / Double(pair.export.grid.count)
+        print(
+            name,
+            pair.error,
+            mean,
+            Double(any) / Double(count),
+            Double(white) / Double(count),
+            Double(black) / Double(count),
+        )
+        let grid = pair.export.grid
+        let balance = stride(from: 0, to: grid.count, by: 3)
+            .reduce(0.0) { $0 + grid[$1] - grid[$1 + 2] } / Double(grid.count / 3)
+        if let normal {
+            let expected: Bool
+            switch name {
+            case "dark": expected = mean < normal.mean
+            case "bright": expected = mean > normal.mean
+            case "highlights": expected = any <= normal.clipped && mean < normal.mean
+            case "shadows": expected = black <= normal.black && mean > normal.mean
+            case "cool":
+                coolBalance = balance
+                expected = true
+            case "warm": expected = coolBalance.map { balance > $0 } ?? false
+            default: throw Failure.input
+            }
+            if !expected {
+                print("Unexpected response", name)
+                valid = false
+            }
+        } else {
+            normal = (mean, any, black)
+        }
+        try write(image, name)
+        valid = valid && pair.error < 3
+    }
+    let detail = try await nativeDetail(engine, recipe: base, size: info.pixelSize, generation: 20, focus: focus) {
+        try write(
+            $0,
+            "native",
+        )
+    }
+    print("native", detail.error)
+    await engine.releaseResources()
+    if !valid || detail.error >= 3 {
+        throw Failure.preview
+    }
+}
+
 do {
+    if CommandLine.arguments.count >= 4, CommandLine.arguments[1] == "--limits" {
+        let directory = URL(fileURLWithPath: CommandLine.arguments[2])
+        var files = CommandLine.arguments.dropFirst(3)
+        var focus = CGPoint(x: 0.5, y: 0.5)
+        if files.first == "--focus" {
+            guard files.count >= 4, let x = Double(files[4]), let y = Double(files[5]), (0 ... 1).contains(x),
+                  (0 ... 1).contains(y) else { throw Failure.input }
+            focus = CGPoint(x: x, y: y)
+            files = files.dropFirst(3)
+        }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        var valid = true
+        for (i, path) in files.enumerated() {
+            do {
+                let out = directory.appending(path: String(i))
+                try await limits(URL(fileURLWithPath: path), directory: out, focus: focus)
+            } catch {
+                let failure = (error as? Failure).map { String(describing: $0) } ?? String(describing: type(of: error))
+                print("FAIL", i, failure)
+                valid = false
+            }
+        }
+        if !valid {
+            exit(1)
+        }
+        exit(0)
+    }
     if CommandLine.arguments.count >= 3, CommandLine.arguments[1] == "--modes" {
         try await refuseInvalidRaw()
         var success = true

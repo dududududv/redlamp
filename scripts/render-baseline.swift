@@ -149,7 +149,9 @@ func run() async throws {
         }
     }
     let open = ContinuousClock.now
+    // R001/B096 recorded process 24. Reproduce those edits even after a new process ships.
     var recipe = EditRecipe()
+    recipe.processVersion = 24
     engine.expect(recipe.rawRevision, for: source)
     let info = try await engine.open(source)
     let size = info.pixelSize

@@ -25,6 +25,54 @@ struct DetailStageTests {
         kernels = try KernelLibrary(device: device)
     }
 
+    @Test func `high ISO colour thresholds are versioned and keep the slider monotone`() {
+        var recipe = EditRecipe()
+        recipe.processVersion = 25
+        var old = recipe
+        old.processVersion = 24
+        let baseline = DenoiseSettings(recipe: old)
+        #expect(DenoiseSettings(recipe: old, rawISO: 12800) == baseline)
+        for iso: Double? in [nil, -1, 0, 100, 800, .nan, .infinity] {
+            #expect(DenoiseSettings(recipe: recipe, rawISO: iso) == baseline)
+        }
+        let high = DenoiseSettings(recipe: recipe, rawISO: 8000)
+        #expect(high == DenoiseSettings(recipe: recipe, rawISO: 12800))
+        #expect(high.chroma[0] > baseline.chroma[0])
+        #expect(high.luma == baseline.luma)
+        #expect(high.lumaPerStrength == baseline.lumaPerStrength)
+        var ai = recipe
+        ai[.aiDenoise] = 50
+        #expect(DenoiseSettings(recipe: ai, rawISO: 8000) == baseline)
+        var previous: Float = -1
+        for value in 0 ... 100 {
+            recipe[.noiseColor] = Double(value)
+            let current = DenoiseSettings(recipe: recipe, rawISO: 8000)
+            #expect(current.chroma[0] > previous)
+            previous = current.chroma[0]
+            if value == 0 || value >= 45 {
+                #expect(current == DenoiseSettings(recipe: recipe))
+            }
+        }
+    }
+
+    @Test func `preview refinement only advances a coarse mip and never requests native detail`() throws {
+        let session = try makeSession(.bayer, width: 1024, height: 768)
+        let geometry = GeometryMap(recipe: EditRecipe(), imageSize: session.orientedSize, lens: nil)
+        for shift in 0 ... 3 {
+            let size = PixelSize(width: 1024 >> shift, height: 768 >> shift)
+            let previous = DetailStage.workArea(session: session, geometry: geometry, region: .full, outputSize: size)
+            let refined = DetailStage.workArea(
+                session: session,
+                geometry: geometry,
+                region: .full,
+                outputSize: size,
+                refine: true,
+            )
+            #expect(previous.level == shift)
+            #expect(refined.level == (shift >= 2 ? shift - 1 : shift))
+        }
+    }
+
     static let calibrating = ProcessInfo.processInfo.environment["REDLAMP_CALIBRATE_NOISE"] == "1"
 
     /// The measured detail noise per scale must match `NoiseCalibration`, which is what the

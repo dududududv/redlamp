@@ -81,11 +81,23 @@ struct DenoiseSettings: Hashable {
         self.nonLocalWidth = nonLocalWidth
     }
 
-    init(recipe: EditRecipe) {
+    /// Interpolate in stops. At ISO 8000, the normal Color setting has the
+    /// threshold of 41 in earlier processes. Leave zero and strengths from 45 up
+    /// unchanged, including the top end of the explicit ISO recommendation.
+    /// A Bayer-denoised image has already lost the original sensor noise.
+    static func highISO(_ recipe: EditRecipe, iso: Double?) -> Double {
+        guard recipe.processVersion >= 25, recipe[.aiDenoise] == 0,
+              let iso, iso.isFinite, iso > 800 else { return 0 }
+        return min(1, log2(iso / 800) / log2(10.0))
+    }
+
+    init(recipe: EditRecipe, rawISO: Double? = nil) {
         let luma = Float(recipe[.noiseLuminance] / 100)
         let lumaDetail = Float(recipe[.noiseLuminanceDetail] / 100)
         let lumaContrast = Float(recipe[.noiseLuminanceContrast] / 100)
-        let chroma = Float(recipe[.noiseColor] / 100)
+        let color = recipe[.noiseColor]
+        let taper = max(0, min(color / 25, (45 - color) / 20))
+        let chroma = Float((color + 16 * taper * Self.highISO(recipe, iso: rawISO)) / 100)
         let chromaDetail = Float(recipe[.noiseColorDetail] / 100)
         let smoothness = Float(recipe[.noiseColorSmoothness] / 100)
         self.luma = luma
@@ -481,7 +493,14 @@ final class DetailStage {
         let geometry = GeometryMap(
             recipe: recipe, imageSize: session.orientedSize, lens: session.lensCorrection(for: recipe),
         )
-        let exact = Self.workArea(session: session, geometry: geometry, region: region, outputSize: outputSize)
+        let sensitivity = DenoiseSettings.highISO(recipe, iso: session.isRaw ? session.info.iso : nil)
+        let exact = Self.workArea(
+            session: session,
+            geometry: geometry,
+            region: region,
+            outputSize: outputSize,
+            refine: sensitivity >= 0.6,
+        )
         guard let passes = Self.passes(recipe, session: session, level: exact.level, masks: masks) else { return nil }
         let snapped = Self.snapped(exact, session: session)
         // Not where rounding out would take the area past the ladder's size when it fits as it is.
@@ -542,7 +561,7 @@ final class DetailStage {
 
     /// The passes `recipe` needs at a work level: nil when it needs none.
     static func passes(_ recipe: EditRecipe, session: ImageSession, level: Int, masks: MaskBindings) -> Passes? {
-        let denoiseSettings = DenoiseSettings(recipe: recipe)
+        let denoiseSettings = DenoiseSettings(recipe: recipe, rawISO: session.isRaw ? session.info.iso : nil)
         let sharpenSettings = SharpenSettings(recipe: recipe)
         let contrastSettings = LocalContrastSettings(recipe: recipe)
         var local = LocalDetail(recipe: recipe)
@@ -1223,11 +1242,18 @@ final class DetailStage {
         session: ImageSession,
         geometry: GeometryMap,
         region: ImageRect,
-        outputSize: PixelSize,
+        outputSize: PixelSize, refine: Bool = false,
     ) -> WorkArea {
         let developed = geometry.outputSize
         let scale = region.width * Double(developed.width) / Double(max(outputSize.width, 1)) * geometry.pixelScale
-        let level = min(max(Int(floor(log2(max(scale, 1)) + 0.01)), 0), session.pyramid.mipmapLevelCount - 1)
+        var level = min(max(Int(floor(log2(max(scale, 1)) + 0.01)), 0), session.pyramid.mipmapLevelCount - 1)
+        // Averaging a noisy source before the nonlinear tone curve lifts the
+        // preview relative to the export. Keep one more level of signal, capped
+        // independently of the input dimensions. Never promote to full sensor.
+        if refine, level >= 2,
+           (session.pyramid.width >> (level - 1)) * (session.pyramid.height >> (level - 1)) <= 11_000_000 {
+            level -= 1
+        }
         let levelWidth = max(1, session.pyramid.width >> level)
         let levelHeight = max(1, session.pyramid.height >> level)
 

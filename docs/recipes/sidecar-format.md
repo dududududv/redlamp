@@ -494,8 +494,9 @@ Each step after the first stores its edit as a patch to the JSON of the step bef
 | 22 | Sony Camera ST supplies its own tone lift at full Amount. Full-size lossless Sony ILCE-7M5 ARWs use the Sony ARW family estimate in place of the reduced-size estimate and ease coloured highlights into the output gamut. Target calibrations still take priority. |
 | 23 | A white balance with the same temperature and tint as As Shot keeps the camera's original gains and the same matrix and HueSatMap interpolation, even after switching to Custom. |
 | 24 | Panasonic DC-S5 and DC-S5M2X RW2 highlights roll off more gently in Redlamp Color and Camera Standard. Redlamp Color also opens the midtones in scenes with broad highlights. |
+| 25 | High ISO RAW edits use sensitivity-aware colour noise thresholds and a finer preview level where the working set allows it. |
 
-New edits get the current version, 24. An edit keeps its version until the user updates it (the Process control in the Calibration panel), so every edit keeps rendering as it did when it was made.
+New edits get the current version, 25. An edit keeps its version until the user updates it (the Process control in the Calibration panel), so every edit keeps rendering as it did when it was made.
 
 ## Versions and compatibility
 
