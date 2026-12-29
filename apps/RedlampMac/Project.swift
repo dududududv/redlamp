@@ -46,6 +46,7 @@ let directInfoPlist: [String: Plist.Value] = [
     // without one, so a build from source never offers to replace itself with an
     // older release. The key's private half is in the release Mac's keychain
     // (`generate_keys --account redlamp`).
+    "SUVerifyUpdateBeforeExtraction": true,
     "SUFeedURL": "$(REDLAMP_UPDATE_FEED)",
     "SUPublicEDKey": "YeTg38oxVFZ0jsLrc0HxH5x7BaPT/IQuS+AsLq/s8Ig=",
     // The firmware model's hosted file and its outer key (TON-50), from

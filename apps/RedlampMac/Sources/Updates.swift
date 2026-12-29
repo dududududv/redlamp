@@ -14,11 +14,15 @@ final class Updates {
     private let controller: SPUStandardUpdaterController
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
 
-    init?() {
+    init?(delegate: (any SPUUpdaterDelegate)? = nil) {
         guard let feed = Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String, !feed.isEmpty else {
             return nil
         }
-        controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+        controller = SPUStandardUpdaterController(
+            startingUpdater: true,
+            updaterDelegate: delegate,
+            userDriverDelegate: nil,
+        )
         let updater = controller.updater
         observations = [
             updater.observe(\.canCheckForUpdates, options: [.initial, .new]) { [weak self] updater, _ in
