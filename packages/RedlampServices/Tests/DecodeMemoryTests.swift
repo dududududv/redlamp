@@ -126,3 +126,63 @@ struct DecodeMemoryTests {
         #expect(matches)
     }
 }
+
+extension DecodeMemoryTests {
+    @Test func `png bands match linear drawing`() throws {
+        let w = 2051, h = 1103
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".png")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let rgb = try #require(CGColorSpace(name: CGColorSpace.displayP3))
+        let bitmap = try #require(CGContext(
+            data: nil,
+            width: w,
+            height: h,
+            bitsPerComponent: 8,
+            bytesPerRow: w * 4,
+            space: rgb,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue,
+        ))
+        for y in 0 ..< h {
+            bitmap.setFillColor(
+                red: CGFloat(y % 31) / 30,
+                green: CGFloat(y % 73) / 72,
+                blue: 0.5,
+                alpha: CGFloat(y % 9) / 8,
+            )
+            bitmap.fill(CGRect(x: 0, y: y, width: w - y % 19, height: 1))
+        }
+        let dest = try #require(CGImageDestinationCreateWithURL(
+            url as CFURL,
+            UTType.png.identifier as CFString,
+            1,
+            nil,
+        ))
+        try CGImageDestinationAddImage(dest, #require(bitmap.makeImage()), nil)
+        try #require(CGImageDestinationFinalize(dest))
+        let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+        let image = try #require(CGImageSourceCreateImageAtIndex(
+            source,
+            0,
+            [kCGImageSourceShouldCache: false] as CFDictionary,
+        ))
+        let linear = try #require(CGColorSpace(name: CGColorSpace.extendedLinearSRGB))
+        let full = try #require(CGContext(
+            data: nil,
+            width: w,
+            height: h,
+            bitsPerComponent: 16,
+            bytesPerRow: w * 8,
+            space: linear,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.floatComponents
+                .rawValue | CGImageByteOrderInfo.order16Little.rawValue,
+        ))
+        full.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        let reference = try #require(full.data)
+        let bytes = try Data(contentsOf: url)
+        for decoded in try [BitmapDecoder.decode(url), DecodedImage(archive: BitmapDecoder.archive(bytes, url: url))] {
+            try #require(decoded.samples.count == w * h * 4)
+            let same = decoded.samples.withUnsafeBytes { memcmp($0.baseAddress!, reference, $0.count) == 0 }
+            #expect(same)
+        }
+    }
+}

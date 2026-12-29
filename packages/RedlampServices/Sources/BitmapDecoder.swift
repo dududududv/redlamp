@@ -27,37 +27,50 @@ enum BitmapDecoder {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
             throw EngineError.unsupportedFile(url.lastPathComponent)
         }
-        let image = try bitmap(source, url: url)
+        let (image, stripPNG) = try bitmap(source, url: url)
         let metadata = describe(image, source: source, url: url, samples: [], bytes: data)
         return try metadata.archive(sampleCount: image.width * image.height * 4) { pixels in
-            try draw(image, source: source, into: pixels.baseAddress)
+            try draw(image, source: source, stripPNG: stripPNG, into: pixels.baseAddress)
         }
     }
 
     private static func decode(_ source: CGImageSource, url: URL, bytes: Data?) throws -> DecodedImage {
-        let image = try bitmap(source, url: url)
+        let (image, stripPNG) = try bitmap(source, url: url)
         let samples = try [UInt16](unsafeUninitializedCapacity: image.width * image.height * 4) { buffer, count in
             buffer.initialize(repeating: 0)
             count = buffer.count
-            try draw(image, source: source, into: buffer.baseAddress)
+            try draw(image, source: source, stripPNG: stripPNG, into: buffer.baseAddress)
         }
         return describe(image, source: source, url: url, samples: samples, bytes: bytes)
     }
 
-    private static func bitmap(_ source: CGImageSource, url: URL) throws -> CGImage {
+    private static func bitmap(_ source: CGImageSource, url: URL) throws -> (CGImage, Bool) {
+        // On macOS 27 large PNG conversions leave full-frame float surfaces
+        // in the graphics allocator. Read bounded 8-bit PNGs once up front:
+        // asking for a cached image after the first lazy read is too late.
+        var stripPNG = false
+        if #available(macOS 27, *), CGImageSourceGetType(source) as String? == "public.png",
+           let header = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+           header[kCGImagePropertyDepth] as? Int == 8,
+           let width = header[kCGImagePropertyPixelWidth] as? Int, width > 0,
+           let height = header[kCGImagePropertyPixelHeight] as? Int, height > 0,
+           width <= 64_000_000 / height, width * height >= 2_000_000 {
+            stripPNG = true
+        }
         guard let image = CGImageSourceCreateImageAtIndex(
             source,
             0,
-            [kCGImageSourceShouldCache: false] as CFDictionary,
+            [kCGImageSourceShouldCache: stripPNG, kCGImageSourceShouldCacheImmediately: stripPNG] as CFDictionary,
         ),
             image.width > 0, image.height > 0, image.width <= Int.max / 8 / image.height
         else { throw EngineError.unsupportedFile(url.lastPathComponent) }
-        return image
+        return (image, stripPNG)
     }
 
     private static func draw(
         _ image: CGImage,
         source: CGImageSource,
+        stripPNG: Bool,
         into destination: UnsafeMutableRawPointer?,
     ) throws {
         let width = image.width, height = image.height
@@ -67,6 +80,9 @@ enum BitmapDecoder {
         var rows = height
         if #available(macOS 27, *), image.colorSpace?.model == .monochrome, image.bitsPerPixel == 8,
            CGImageSourceGetType(source) as String? == "public.jpeg", width * height >= 4_000_000 {
+            rows = min(height, max(1, 512_000 / width))
+        }
+        if stripPNG {
             rows = min(height, max(1, 512_000 / width))
         }
         for y in stride(from: 0, to: height, by: rows) {
