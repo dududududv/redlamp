@@ -28,6 +28,17 @@ public final class AdjustmentReview {
     private weak var model: EditorModel?
     private var target: PhotoAddress?
     private var issued = Set<UUID>()
+    /// A disconnect can lose the acknowledgement after confirmation. Keep
+    /// committed request IDs across reconnects, including after a local undo.
+    private var committed = [UUID]()
+
+    private func remember(_ id: UUID) {
+        if committed.count == 64 {
+            committed.removeFirst()
+        }
+        committed.append(id)
+    }
+
     private var transaction: UUID?
     private var revision = UUID()
 
@@ -85,7 +96,7 @@ public final class AdjustmentReview {
         let base = editor.recipe
         let model = try requireEditor(base)
         guard transaction == nil, draft == nil, issued.count < 64,
-              issued.insert(id).inserted else { throw Failure.busy }
+              !committed.contains(id), issued.insert(id).inserted else { throw Failure.busy }
         transaction = id
         let ticket = UUID()
         revision = ticket
@@ -147,6 +158,7 @@ public final class AdjustmentReview {
     public func applyBatch() throws {
         guard let draft else { throw Failure.stale }
         try batch.apply(requireEditor(draft.base))
+        remember(draft.id)
         reject()
     }
 
@@ -159,6 +171,7 @@ public final class AdjustmentReview {
     @discardableResult public func accept() -> Bool {
         guard canAccept, let draft, let model else { return false }
         reject()
+        remember(draft.id)
         model.commit(draft.recipe, .auto, String(localized: "Assistant adjustment"), autoSyncs: false)
         return true
     }

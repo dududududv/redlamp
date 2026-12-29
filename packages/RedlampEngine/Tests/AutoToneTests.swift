@@ -177,30 +177,37 @@ struct AutoToneTests {
         #expect(try #require(all.proposal(raw: [:])[.exposure]) < 0)
     }
 
-    private func reading(_ red: UInt16, _ green: UInt16, _ blue: UInt16, face: Bool = true) throws -> ToneReading {
-        let pixels = Array(repeating: [red, green, blue, UInt16.max], count: 64).flatMap(\.self)
-        let data = pixels.withUnsafeBytes { Data($0) }
-        let provider = try #require(CGDataProvider(data: data as CFData))
-        let image = try #require(CGImage(
-            width: 8, height: 8, bitsPerComponent: 16, bitsPerPixel: 64, bytesPerRow: 64,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue).union(.byteOrder16Little),
-            provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent,
-        ))
-        return try #require(ToneReading(image, attention: CGRect(x: 0, y: 0, width: 1, height: 1), face: face))
-    }
-
-    @Test func `a face lift needs shadow detail without clipping or a color shift`() throws {
-        let shade = try reading(12000, 10000, 8000)
-        let current = try reading(14400, 12000, 9600)
-        let lift = try #require(shade.portraitLift(over: current, settings: [.exposure: 0.25, .shadows: 10]))
-        #expect(try #require(lift[.shadows]) > 10)
-        #expect(try #require(lift[.exposure]) <= 0.8)
-        #expect(try shade.acceptsPortrait(reading(18000, 15000, 12000), over: current))
-        #expect(try !shade.acceptsPortrait(reading(15000, 15000, 15000), over: current))
-        #expect(try !shade.acceptsPortrait(reading(.max, 15000, 12000), over: current))
-        #expect(try reading(12000, 10000, 8000, face: false).portraitLift(over: current, settings: [:]) == nil)
-        #expect(try reading(39000, 36000, 34000).portraitLift(over: current, settings: [:]) == nil)
+    @Test func `low key recovery respects black level, faces and highlights`() throws {
+        func reading(
+            _ level: UInt16,
+            floor: UInt16 = 1600,
+            peak: UInt16 = 61000,
+            face: Bool = false,
+        ) throws -> ToneReading {
+            let pixels = (0 ..< 100).flatMap { i -> [UInt16] in
+                let value = i < 10 ? floor : i == 99 ? peak : level
+                return [value, value, value, UInt16.max]
+            }
+            let data = pixels.withUnsafeBytes { Data($0) }
+            let provider = try #require(CGDataProvider(data: data as CFData))
+            let image = try #require(CGImage(
+                width: 10, height: 10, bitsPerComponent: 16, bitsPerPixel: 64, bytesPerRow: 80,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue).union(.byteOrder16Little),
+                provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent,
+            ))
+            return try #require(ToneReading(image, attention: CGRect(x: 0, y: 0, width: 1, height: 1), face: face))
+        }
+        let dark = try reading(10000)
+        let current = try reading(11000)
+        let next = try #require(dark.lowKeyLift(over: current, settings: [.exposure: 0.25, .shadows: 10]))
+        #expect(try #require(next[.shadows]) > 10)
+        #expect(next[.exposure] == 0.25)
+        #expect(try dark.acceptsLowKey(reading(12000), over: current))
+        #expect(try !dark.acceptsLowKey(reading(12000, floor: 4500), over: current))
+        #expect(try !dark.acceptsLowKey(reading(12000, peak: .max), over: current))
+        #expect(try reading(10000, face: true).lowKeyLift(over: current, settings: [:]) == nil)
+        #expect(try reading(39000).lowKeyLift(over: current, settings: [:]) == nil)
     }
 
     /// The samples' skies clipped after Auto: the X-T5 (the X-T50's sensor, as in #325) 1.6% of

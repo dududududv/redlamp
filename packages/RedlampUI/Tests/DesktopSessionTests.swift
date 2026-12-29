@@ -168,10 +168,12 @@ struct DesktopSessionTests {
         }
         let initial = model.recipe
         let adjustment = Data(#"{"adjustments":[{"key":"basic.exposure","value":0.5}]}"#.utf8)
+        let retry = UUID()
+        let history = model.history.count
         for disconnect in [false, true] {
             try session.authorize(model, service: "agy", preview: false, suggestions: true)
             await #expect(throws: AdjustmentReview.Failure.self) {
-                try await session.review.propose(id: UUID()) { _ in
+                try await session.review.propose(id: retry) { _ in
                     if disconnect {
                         session.stop()
                     } else {
@@ -184,12 +186,20 @@ struct DesktopSessionTests {
             #expect(model.recipe == initial)
         }
         try session.authorize(model, service: "agy", preview: false, suggestions: true)
-        try await session.review.propose(id: UUID()) { _ in
+        try await session.review.propose(id: retry) { _ in
             try AdjustmentACP.result(String(decoding: adjustment, as: UTF8.self))
         }
         #expect(session.review.accept())
         #expect(model.recipe[.exposure] == 0.5)
+        #expect(model.history.count == history + 1)
+        session.stop()
         model.undo()
+        #expect(model.recipe == initial)
+        try session.authorize(model, service: "agy", preview: false, suggestions: true)
+        await #expect(throws: AdjustmentReview.Failure.busy) {
+            try await session.review.propose(id: retry) { _ in adjustment }
+        }
+        #expect(!session.review.accept())
         #expect(model.recipe == initial)
     }
 

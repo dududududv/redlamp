@@ -1100,17 +1100,13 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
         }
         guard currentSession() === current, !Task.isCancelled else { return [:] }
         guard let best else { return [:] }
-        if current.isRaw, let settings = baseline.portraitLift(over: best.reading, settings: best.settings)
-            ?? baseline.lowKeyLift(over: best.reading, settings: best.settings) {
+        if current.isRaw, let settings = baseline.lowKeyLift(over: best.reading, settings: best.settings) {
             var trial = meter
             for (id, value) in settings {
                 trial[id] = value
             }
             if let rendered = await preview(trial), let output = ToneReading(rendered, attention: attention.box),
-               baseline.acceptsPortrait(output, over: best.reading) || baseline.acceptsLowKey(
-                   output,
-                   over: best.reading,
-               ),
+               baseline.acceptsLowKey(output, over: best.reading),
                let rating = ToneReading.score(rendered), rating >= best.score - 0.05 {
                 return currentSession() === current && !Task.isCancelled ? settings : [:]
             }

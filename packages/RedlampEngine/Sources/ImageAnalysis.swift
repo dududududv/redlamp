@@ -271,7 +271,6 @@ struct ToneReading {
     let peak: Double
     let subject: Double?
     let face: Bool
-    private let chroma: SIMD2<Double>
     private let localClip: Double
     let blackFloor: Double
 
@@ -322,7 +321,7 @@ struct ToneReading {
         let top = Int((1 - (box?.maxY ?? 0)) * Double(image.height))
         let bottom = Int((1 - (box?.minY ?? 0)) * Double(image.height))
         var sum = 0.0, local = 0.0, weight = 0.0
-        var tint = SIMD2<Double>.zero, hotspots = 0.0
+        var hotspots = 0.0
         var clipped = 0, bins = [Int](repeating: 0, count: 256)
         var luma = [Int](repeating: 0, count: 256)
         data.withUnsafeBytes { raw in
@@ -345,7 +344,6 @@ struct ToneReading {
                         let dy = Double(2 * y + 1 - top - bottom) / Double(bottom - top)
                         let w = max(0, 1 - dx * dx - dy * dy)
                         local += lum * w
-                        tint += SIMD2(Double(r) - Double(g), Double(b) - Double(g)) * w
                         if maxChannel >= UInt16(0.998 * 65535) {
                             hotspots += w
                         }
@@ -358,7 +356,6 @@ struct ToneReading {
         mean = sum / Double(count)
         subject = weight > 0 ? local / weight : nil
         self.face = face && weight > 0
-        chroma = weight > 0 ? tint / (65535 * max(local, 0.05 * weight)) : .zero
         localClip = weight > 0 ? hotspots / weight : 0
         clipping = Double(clipped) / Double(count)
         var shadowRank = count / 20, low = 0
@@ -374,26 +371,6 @@ struct ToneReading {
             high -= 1
         }
         peak = Double(high) / 255
-    }
-
-    /// Build one alternative from the safe render. Lift a shaded face through
-    /// the shadows first, without changing white balance or the black point.
-    func portraitLift(over output: Self, settings: [ParameterID: Double]) -> [ParameterID: Double]? {
-        guard face, let subject, let current = output.subject, subject < 0.5, current < 0.5 else { return nil }
-        let gap = min(0.14, 0.53 - current)
-        var next = settings
-        next[.shadows] = ParameterID.shadows.spec.quantize(min(55, (settings[.shadows] ?? 0) + gap * 290))
-        let exposure = settings[.exposure] ?? 0
-        next[.exposure] = ParameterID.exposure.spec.quantize(max(exposure, min(0.8, exposure + gap * 3)))
-        return next
-    }
-
-    func acceptsPortrait(_ trial: Self, over output: Self) -> Bool {
-        guard face, let previous = output.subject, let lifted = trial.subject,
-              lifted > previous + 0.01, lifted <= 0.56, trial.mean <= output.mean + 0.1,
-              trial.clipping <= clipping + 0.0005, trial.localClip <= localClip + 0.0005 else { return false }
-        let drift = trial.chroma - chroma
-        return max(abs(drift.x), abs(drift.y)) <= 0.045
     }
 
     /// In a dark scene with bright accents, spend the remaining headroom
