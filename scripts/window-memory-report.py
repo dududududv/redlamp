@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 
-def summarize(path, thousand=False):
+def summarize(path, thousand=False, cycle=False):
     checkpoints, saved, exported, frames = [], [], [], []
     verified = False
     operations = []
@@ -54,7 +54,7 @@ def summarize(path, thousand=False):
             measuring_detail = True
         elif thousand and kind == 'detail':
             measuring_detail = False
-        elif thousand and kind == 'frame':
+        elif (thousand or cycle) and kind == 'frame':
             frames.append((int(fields[1]), int(fields[2])))
         elif thousand and kind == 'saved':
             saved.append(int(fields[1]))
@@ -95,6 +95,12 @@ def summarize(path, thousand=False):
         if max(detail_peaks) >= 3072:
             failures.append('native interaction')
         print('  MiB after each 100', ', '.join(f'{sum(pair):.1f}' for pair in checkpoints))
+    if cycle:
+        if (frames != [(r, n) for r in (1, 2, 3) for n in range(1, 101)]
+                or [(r, n) for r, n, _ in groups] != [(str(r), '100') for r in (1, 2, 3)]
+                or any(not math.isfinite(p) or p <= 0 for _, _, p in groups)
+                or any(sum(idle.get(f'round{r}', ())) <= 0 for r in (1, 2, 3))):
+            raise ValueError('incomplete three-round navigation or idle samples')
     if 'round3' in idle:
         growth = sum(idle['round3']) / sum(idle['round1']) - 1
         print(f'  growth {growth:.2%}')
@@ -135,7 +141,9 @@ def latency(path):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--thousand', action='store_true', help='require a full 1000-photo edit log')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--cycle', action='store_true', help='require three 100-photo rounds and their idle samples')
+    mode.add_argument('--thousand', action='store_true', help='require a full 1000-photo edit log')
     parser.add_argument('--speed', nargs=2, type=Path, metavar=('BASELINE', 'CURRENT'),
                         help='compare warm P95 across three laps in the same order')
     parser.add_argument('logs', type=Path, nargs='*')
@@ -145,7 +153,7 @@ if __name__ == '__main__':
     failed = False
     for path in args.logs:
         try:
-            summarize(path, args.thousand)
+            summarize(path, args.thousand, args.cycle)
         except (ValueError, OSError, KeyError, IndexError, TypeError) as problem:
             print(path.name, problem, file=sys.stderr)
             failed = True

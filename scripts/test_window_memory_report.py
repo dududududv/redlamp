@@ -76,6 +76,20 @@ class WindowReportTests(unittest.TestCase):
             path.write_text(bad)
             self.assertNotEqual(self.report(path).returncode, 0)
 
+    def test_cycle_requires_all_frames_and_three_idle_readings(self):
+        path = self.root / 'cycle'
+        lines = []
+        for r in (1, 2, 3):
+            lines.extend(f'frame {r} {n} arw 200 1' for n in range(1, 101))
+            lines.extend([f'group {r} 100 230', f'idle round{r} 30', 'sample 1 99000 1000'])
+        data = '\n'.join(lines + ['idle finalgrid 30', 'sample 2 99000 1000', 'PASS test'])
+        path.write_text(data)
+        self.assertEqual(self.report('--cycle', path).returncode, 0)
+        for bad in [data.replace('frame 2 100', 'frame 2 99'), data.replace('idle round2 30', ''),
+                    data.replace('round3 30\nsample 1 99000', 'round3 30\nsample 1 105000')]:
+            path.write_text(bad)
+            self.assertNotEqual(self.report('--cycle', path).returncode, 0)
+
     def test_thousand_requires_every_save_export_and_undo_and_recomputes_probe(self):
         path = self.root / 'edit'
         probe = json.dumps([100] * 25)

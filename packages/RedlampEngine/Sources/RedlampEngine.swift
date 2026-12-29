@@ -947,6 +947,19 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
         if let limit = request.maxLongEdge, limit < size.longEdge {
             size = size.fitted(within: PixelSize(width: limit, height: limit))
         }
+        // A native Library loupe borrows the editor's session. Its full-size
+        // tiles cannot reuse the fit render's scratch planes. Don't retain both
+        // sets, or park the new ones while Core Graphics converts the result.
+        let nativePreview = isOpen && request.purpose == .preview && size == developed && SurfacePool.oversized(size)
+        if nativePreview {
+            detailStage.keepOnly(nil)
+            releaseSurfaceRings()
+        }
+        defer {
+            if nativePreview {
+                detailStage.keepOnly(nil)
+            }
+        }
         prepareDetail(forOversizedFrame: false)
         if request.hdrPQ {
             guard session.isRaw else {
@@ -973,7 +986,7 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
         let bytesPerPixel = sixteenBit ? 8 : 4
         let bytesPerRow = size.width * bytesPerPixel
         // Large stills otherwise need both a full Metal texture and a CPU copy.
-        let shared = request.purpose == .export && bytesPerRow * size.height >= 128 << 20
+        let shared = (request.purpose == .export || nativePreview) && bytesPerRow * size.height >= 128 << 20
             ? SharedStill(device: device, descriptor: descriptor, row: bytesPerRow) : nil
         guard let texture = shared?.texture ?? device.makeTexture(descriptor: descriptor)
         else { throw EngineError.gpuUnavailable }
