@@ -6,7 +6,10 @@ import RedlampEngine
 import RedlampEngineAPI
 import RedlampServices
 
-enum Failure: Error { case arguments, outputExists, invalidInput, unavailable(String), export, aspectRatio }
+enum Failure: Error {
+    case mismatch(String, String)
+    case arguments, outputExists, invalidInput, unavailable(String), export, aspectRatio
+}
 
 let names = [
     "Adobe Standard",
@@ -20,6 +23,70 @@ let names = [
     "Modern 04",
 ]
 let width = 600, height = 400
+
+/// A name or pixel size alone cannot distinguish two exports from the same burst.
+/// Validate the source and the active Lightroom settings before rendering any output.
+struct Capture: Equatable {
+    let model: String
+    let date: String
+    let subsecond: String?
+
+    init(_ source: CGImageSource) throws {
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]
+        let tiff = properties?[kCGImagePropertyTIFFDictionary as String] as? [String: Any]
+        let exif = properties?[kCGImagePropertyExifDictionary as String] as? [String: Any]
+        guard let camera = tiff?[kCGImagePropertyTIFFModel as String] as? String,
+              let time = exif?[kCGImagePropertyExifDateTimeOriginal as String] as? String
+        else { throw Failure.invalidInput }
+        model = camera
+        date = time
+        subsecond = exif?[kCGImagePropertyExifSubsecTimeOriginal as String] as? String
+    }
+}
+
+func reference(_ source: CGImageSource, input: Capture, name: String) throws {
+    let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any]
+    let tiff = properties?[kCGImagePropertyTIFFDictionary as String] as? [String: Any]
+    guard let software = tiff?[kCGImagePropertyTIFFSoftware as String] as? String,
+          software.contains("Lightroom Classic"), try Capture(source) == input,
+          let metadata = CGImageSourceCopyMetadataAtIndex(source, 0, nil)
+    else { throw Failure.mismatch(name, "capture or exporter") }
+    func field(_ key: String) -> String? {
+        CGImageMetadataCopyStringValueWithPath(metadata, nil, "crs:\(key)" as CFString) as String?
+    }
+    let direct = name == "Camera ST" || name == "Adobe Standard"
+    guard field("CameraProfile") == (direct ? name : "Adobe Standard"),
+          field("WhiteBalance") == "As Shot", field("ProcessVersion") == "15.4",
+          field("HasCrop")?.lowercased() == "false"
+    else { throw Failure.mismatch(name, "base, balance, crop or process version") }
+    if direct {
+        guard CGImageMetadataCopyTagWithPath(metadata, nil, "crs:Look" as CFString) == nil
+        else { throw Failure.mismatch(name, "unexpected Look") }
+    } else {
+        guard field("Look.crs:Name") == name, field("Look.crs:Amount").flatMap(Double.init) == 1
+        else { throw Failure.mismatch(name, "Look name or amount") }
+    }
+    let gray = field("Look.crs:Parameters.crs:ConvertToGrayscale") ?? field("ConvertToGrayscale")
+    guard gray?.lowercased() == (name == "Adobe Monochrome" ? "true" : "false")
+    else { throw Failure.mismatch(name, "treatment") }
+    for key in [
+        "Exposure2012",
+        "Contrast2012",
+        "Shadows2012",
+        "Highlights2012",
+        "Whites2012",
+        "Blacks2012",
+        "Clarity2012",
+        "Sharpness",
+        "LuminanceSmoothing",
+        "ColorNoiseReduction",
+        "Texture",
+        "Dehaze",
+    ] {
+        guard field(key).flatMap(Double.init) == 0 else { throw Failure.mismatch(name, key) }
+    }
+}
+
 struct Sample {
     var rgb: [UInt8]
     var luminance: [Double]
@@ -108,6 +175,16 @@ do {
     let input = URL(fileURLWithPath: CommandLine.arguments[1])
     let refs = URL(fileURLWithPath: CommandLine.arguments[2])
     let output = URL(fileURLWithPath: CommandLine.arguments[3])
+    guard let raw = CGImageSourceCreateWithURL(input as CFURL, nil) else { throw Failure.invalidInput }
+    let capture = try Capture(raw)
+    let sources = try names.enumerated().map { index, name in
+        let key = String(format: "sample%02d.tif", index + 1)
+        guard let source = CGImageSourceCreateWithURL(refs.appending(path: key) as CFURL, nil) else {
+            throw Failure.invalidInput
+        }
+        try reference(source, input: capture, name: name)
+        return source
+    }
     try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
     let engine = try RedlampEngine(decoder: InProcessDecoder(), cameraProfiles: .user)
     let info = try await engine.open(input)
@@ -121,13 +198,12 @@ do {
         let key = String(format: "sample%02d", index + 1)
         guard let profile = available.first(where: { $0.reference.name == name })
         else { throw Failure.unavailable(name) }
-        guard let src = CGImageSourceCreateWithURL(refs.appending(path: key + ".tif") as CFURL, nil),
-              let image = CGImageSourceCreateImageAtIndex(
-                  src,
-                  0,
-                  nil,
-              ), image.width == 2400, image.height == 1600, image.bitsPerComponent == 16,
-              image.colorSpace?.name == CGColorSpace.sRGB else { throw Failure.invalidInput }
+        guard let image = CGImageSourceCreateImageAtIndex(
+            sources[index],
+            0,
+            nil,
+        ), image.width == 2400, image.height == 1600, image.bitsPerComponent == 16,
+        image.colorSpace?.name == CGColorSpace.sRGB else { throw Failure.invalidInput }
         let ref = try Sample(image)
         var edit = EditRecipe()
         edit[.sharpenAmount] = 0
@@ -172,6 +248,7 @@ do {
     }
 } catch {
     let message = switch error {
+    case let Failure.mismatch(name, field): "Reference mismatch for \(name) (\(field))."
     case Failure.arguments: "Expected a RAW file, a directory of nine TIFFs and a new output directory."
     case Failure.outputExists: "Output already exists. Choose an empty directory."
     case let Failure.unavailable(name): "Missing camera profile: \(name)."
