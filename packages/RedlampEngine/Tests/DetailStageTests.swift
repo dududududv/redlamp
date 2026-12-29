@@ -25,6 +25,22 @@ struct DetailStageTests {
         kernels = try KernelLibrary(device: device)
     }
 
+    @Test func `a filtered viewport skips manual denoising even when inference is cleared`() {
+        var edit = EditRecipe()
+        edit.processVersion = 32
+        edit[.noiseLuminance] = 35
+        edit[.noiseColor] = 45
+        for strength in [0.0, 1, 50, 100] {
+            edit[.aiDenoise] = strength
+            let filtered = DetailStage.detailInput(edit, denoised: true)
+            #expect(!DenoiseSettings(recipe: filtered).isActive)
+            #expect(filtered[.sharpenAmount] == edit[.sharpenAmount])
+            #expect(DetailStage.detailInput(edit, denoised: false) == edit)
+        }
+        edit.processVersion = 31
+        #expect(DetailStage.detailInput(edit, denoised: true) == edit)
+    }
+
     @Test func `neutral compensation follows RAW noise and bypasses existing AI denoising`() {
         var edit = EditRecipe()
         edit.processVersion = 29

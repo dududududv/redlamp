@@ -157,6 +157,7 @@ struct SessionBuilder {
         let maps = try Self.maps(of: built.pyramid, airlight: nil, device: device, queue: queue, kernels: kernels)
         return ImageSession(
             variantOf: photo, decoded: decoded, revision: revision, noise: noise, pyramid: built.pyramid, maps: maps,
+            hasDenoisedMosaic: denoised != nil,
         )
     }
 

@@ -106,6 +106,11 @@ public enum SwitchablePanel: String, Codable, Sendable, Hashable, CaseIterable, 
 }
 
 public extension EditRecipe {
+    /// Keep the saved manual settings for when AI is switched off or unavailable.
+    func usesAIDenoiseOnly(_ support: ImageInfo.DenoiseSupport?) -> Bool {
+        processVersion >= 32 && support == .ready && isOn(.detail) && self[.aiDenoise] > 0
+    }
+
     func isOn(_ panel: SwitchablePanel) -> Bool {
         !panelsOff.contains(panel)
     }

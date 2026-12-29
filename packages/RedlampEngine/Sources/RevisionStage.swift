@@ -24,23 +24,27 @@ final class RevisionStage: @unchecked Sendable {
         let session: ImageSession
         let strength: Double
         let revision: RawRevision
+        let standalone: Bool
 
         func matches(_ recipe: EditRecipe) -> Bool {
             recipe.isOn(.detail) && recipe[.aiDenoise] == strength && recipe.rawRevision == revision
+                && recipe.usesAIDenoiseOnly(.ready) == standalone
         }
     }
 
     private var denoised: [Denoised] = []
-    private var prediction: (photo: ImageSession, samples: [UInt16])?
+    private var prediction: (photo: ImageSession, standalone: Bool, samples: [UInt16])?
 
     /// At most twelve predictions (~72 MiB). A partial session is never inserted into
     /// the full-image cache used by export, analysis or comparison.
     private final class Work {
         weak var photo: ImageSession?
         let model: PMRID
+        let standalone: Bool
         var recent: [(TileKey, [Quad])] = []
 
-        init(_ photo: ImageSession, builder: SessionBuilder) throws {
+        init(_ photo: ImageSession, builder: SessionBuilder, standalone: Bool) throws {
+            self.standalone = standalone
             self.photo = photo
             model = try PMRID(url: builder.denoiseModelURL)
         }
@@ -53,7 +57,10 @@ final class RevisionStage: @unchecked Sendable {
                 return tile.1
             }
             let pixels = try autoreleasepool {
-                try SensorTile(raw, left: key.x, top: key.y, mirrorTail: true).denoise(with: model)
+                try SensorTile(raw, left: key.x, top: key.y, mirrorTail: true).denoise(
+                    with: model,
+                    standalone: standalone,
+                )
             }
             try check()
             if preview {
@@ -68,12 +75,12 @@ final class RevisionStage: @unchecked Sendable {
 
     private var work: Work?
 
-    private func processing(_ photo: ImageSession) throws -> Work {
-        if let work, work.photo === photo {
+    private func processing(_ photo: ImageSession, standalone: Bool) throws -> Work {
+        if let work, work.photo === photo, work.standalone == standalone {
             return work
         }
         work = nil
-        let next = try Work(photo, builder: builder)
+        let next = try Work(photo, builder: builder, standalone: standalone)
         work = next
         return next
     }
@@ -85,7 +92,8 @@ final class RevisionStage: @unchecked Sendable {
               photo.info.aiDenoise == .ready, let source = photo.rawSource else { return nil }
         lock.lock()
         defer { lock.unlock() }
-        guard prediction?.photo !== photo,
+        let standalone = recipe.usesAIDenoiseOnly(.ready)
+        guard prediction?.photo !== photo || prediction?.standalone != standalone,
               let visible = try? SensorRegion.visible(
                   request,
                   raw: source.decoded,
@@ -97,7 +105,7 @@ final class RevisionStage: @unchecked Sendable {
         guard area != SensorRegion(source.decoded) else { return nil }
         try check()
         let raw = SensorTile.rebuild(source.decoded, samples: source.decoded.samples, noise: source.noise)
-        let work = try processing(photo)
+        let work = try processing(photo, standalone: standalone)
         let result = try grid.compose(raw, area: area) { key in
             try work.read(key, raw: raw, preview: true, check: check)
         }
@@ -117,14 +125,15 @@ final class RevisionStage: @unchecked Sendable {
         // A service-backed image materialises samples on access. Do this once,
         // rather than copying a 61 MP array for every tile.
         let raw = SensorTile.rebuild(source.decoded, samples: source.decoded.samples, noise: source.noise)
-        if prediction?.photo !== photo {
+        let standalone = recipe.usesAIDenoiseOnly(.ready)
+        if prediction?.photo !== photo || prediction?.standalone != standalone {
             prediction = nil
-            let active = try processing(photo)
+            let active = try processing(photo, standalone: standalone)
             let result = try MosaicGrid(raw).compose(raw, area: SensorRegion(raw)) { key in
                 try active.read(key, raw: raw, preview: false, check: check)
             }
             try check()
-            prediction = (photo, result.samples)
+            prediction = (photo, standalone, result.samples)
             work = nil
         }
         guard let prediction else { throw BayerFailure.invalidPrediction }
@@ -136,7 +145,12 @@ final class RevisionStage: @unchecked Sendable {
         if denoised.count == 2 {
             denoised.removeFirst()
         }
-        denoised.append(Denoised(session: variant, strength: strength, revision: recipe.rawRevision))
+        denoised.append(Denoised(
+            session: variant,
+            strength: strength,
+            revision: recipe.rawRevision,
+            standalone: standalone,
+        ))
         return variant
     }
 

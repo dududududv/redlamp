@@ -37,7 +37,7 @@ enum DetailAction {
         switch self {
         case .balance: return model.balancedSharpening != nil
         case .noise:
-            guard model.currentVisit != nil, !model.isReadOnly,
+            guard !model.manualNoiseReductionPaused, model.currentVisit != nil, !model.isReadOnly,
                   let levels = model.info?.suggestedNoiseReduction else { return false }
             return !model.recipe.isOn(.detail) || model.recipe[.noiseLuminance] != levels.luminance
                 || model.recipe[.noiseColor] != levels.color
@@ -71,7 +71,13 @@ struct DenoiseNotice: View {
     @Environment(EditorModel.self) private var model
 
     var body: some View {
-        if model.info?.aiDenoise != .ready {
+        if model.manualNoiseReductionPaused {
+            Text("Set AI Denoise to zero to restore luminance and color noise reduction.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else if model.info?.aiDenoise != .ready {
             let active = model.recipe.isOn(.detail) && model.recipe[.aiDenoise] > 0
             VStack(alignment: .leading, spacing: 4) {
                 if model.info?.aiDenoise == .missingModel {
@@ -119,13 +125,16 @@ struct DenoiseNotice: View {
             ParameterSlider(parameter: .aiDenoise)
                 .disabled(model.info?.aiDenoise != .ready)
             DenoiseNotice()
-            ParameterSlider(parameter: .noiseLuminance)
-            ParameterSlider(parameter: .noiseLuminanceDetail)
-            ParameterSlider(parameter: .noiseLuminanceContrast)
-            Spacer().frame(height: 4)
-            ParameterSlider(parameter: .noiseColor)
-            ParameterSlider(parameter: .noiseColorDetail)
-            ParameterSlider(parameter: .noiseColorSmoothness)
+            Group {
+                ParameterSlider(parameter: .noiseLuminance)
+                ParameterSlider(parameter: .noiseLuminanceDetail)
+                ParameterSlider(parameter: .noiseLuminanceContrast)
+                Spacer().frame(height: 4)
+                ParameterSlider(parameter: .noiseColor)
+                ParameterSlider(parameter: .noiseColorDetail)
+                ParameterSlider(parameter: .noiseColorSmoothness)
+            }
+            .disabled(model.manualNoiseReductionPaused)
         }
     }
 }

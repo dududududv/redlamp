@@ -139,8 +139,9 @@ public struct EditRecipe: Sendable, Hashable {
     /// 29: separate neutral brightness changes from colour noise in high-ISO RAWs.
     /// 30: hold the perceptual hue of saturated RAW highlights through the filmic curve.
     /// 31: keep high-ISO sharpening from reversing visible fine detail.
+    /// 32: AI-filtered RAWs skip global luminance and colour denoising.
     /// A new version records its references for the process-stability gate (`ProcessStabilityTests`).
-    public static let currentProcessVersion = 31
+    public static let currentProcessVersion = 32
     public static let linearPointCurve = [CurvePoint(x: 0, y: 0), CurvePoint(x: 1, y: 1)]
 
     /// Sidecars written before process versions existed are version 1.

@@ -3,6 +3,21 @@ import Testing
 @testable import RedlampEngineAPI
 
 struct PanelSwitchTests {
+    @Test func `only available active AI pauses manual denoising in new edits`() {
+        var recipe = EditRecipe()
+        recipe.processVersion = 32
+        #expect(!recipe.usesAIDenoiseOnly(.ready))
+        recipe[.aiDenoise] = 50
+        #expect(recipe.usesAIDenoiseOnly(.ready))
+        #expect(!recipe.usesAIDenoiseOnly(nil))
+        #expect(!recipe.usesAIDenoiseOnly(.missingModel))
+        recipe.setPanel(.detail, on: false)
+        #expect(!recipe.usesAIDenoiseOnly(.ready))
+        recipe.setPanel(.detail, on: true)
+        recipe.processVersion = 31
+        #expect(!recipe.usesAIDenoiseOnly(.ready))
+    }
+
     @Test func `an edit with every panel on renders as it is`() {
         var recipe = EditRecipe()
         recipe[.sharpenAmount] = 80

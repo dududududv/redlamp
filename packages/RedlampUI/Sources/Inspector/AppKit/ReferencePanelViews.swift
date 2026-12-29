@@ -11,6 +11,9 @@ import SwiftUI
         let rows = PanelRows(model: model)
         let sharpening: [ParameterID] = [.sharpenAmount, .sharpenRadius, .sharpenDetail, .sharpenMasking]
         let luminance: [ParameterID] = [.noiseLuminance, .noiseLuminanceDetail, .noiseLuminanceContrast]
+        func manual(_ parameters: [ParameterID]) -> [NSView] {
+            parameters.map { rows.slider($0, enabled: { !model.manualNoiseReductionPaused }) }
+        }
         func header(_ title: String, _ parameters: [ParameterID], _ action: DetailAction) -> SubsectionHeaderView {
             let button = ActionButton(title: action.title) { action.apply(to: model) }
             button.controlSize = .small
@@ -27,9 +30,9 @@ import SwiftUI
                 + rows.sliders(sharpening)
                 + [header(String(localized: "Noise Reduction"), [.aiDenoise] + luminance, .noise)]
                 + [rows.slider(.aiDenoise, enabled: { model.info?.aiDenoise == .ready }), rows.native(DenoiseNotice())]
-                + rows.sliders(luminance)
+                + manual(luminance)
                 + [rows.gap()]
-                + rows.sliders([.noiseColor, .noiseColorDetail, .noiseColorSmoothness]),
+                + manual([.noiseColor, .noiseColorDetail, .noiseColorSmoothness]),
         )
     }
 

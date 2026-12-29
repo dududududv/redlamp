@@ -71,10 +71,10 @@ struct SensorTile {
         pixels = values
     }
 
-    func denoise(with model: PMRID) throws -> [Quad] {
+    func denoise(with model: PMRID, standalone: Bool = false) throws -> [Quad] {
         let estimate = try model.estimate(pixels, noise: noise)
         try Task.checkCancellation()
-        return try PMRID.protect(pixels, estimate: estimate, noise: noise)
+        return try PMRID.protect(pixels, estimate: estimate, noise: noise, standalone: standalone)
     }
 
     /// For the Release comparison only. Keep the full sensor coordinates for lens correction.

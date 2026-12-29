@@ -81,6 +81,14 @@ final class ImageSession: @unchecked Sendable {
     /// What another raw revision builds a different pyramid from, kept for the photo's edits at
     /// that revision (`RevisionStage`); nil when every revision builds the same one.
     let rawSource: RawSource?
+    /// Includes provisional viewports, whose render request clears AI to avoid a second inference.
+    let hasDenoisedMosaic: Bool
+
+    func rawNoiseISO(for recipe: EditRecipe) -> Double? {
+        guard isRaw, !hasDenoisedMosaic || recipe.processVersion < 32 else { return nil }
+        return info.iso
+    }
+
     private let chromaticAberration: LateralChromaticAberration.Cache
     /// The session this one copies with Heal and Clone spots in its pyramid (see `RetouchStage`).
     private let retouchedFrom: ImageSession?
@@ -148,6 +156,7 @@ final class ImageSession: @unchecked Sendable {
         self.rawRevision = rawRevision
         self.rawChanges = rawChanges
         self.rawSource = rawSource
+        hasDenoisedMosaic = false
         self.noiseGain = noiseGain
         dngProfile = decoded.isRaw ? decoded.dngProfile : nil
         self.hueSatMaps = decoded.isRaw ? hueSatMaps : nil
@@ -195,8 +204,9 @@ final class ImageSession: @unchecked Sendable {
     /// (`RawRevision.fourth`) or a small raw whose white level was measured (`RawRevision.sixth`).
     init(
         variantOf photo: ImageSession, decoded: DecodedImage, revision: RawRevision, noise: NoiseModel,
-        pyramid: any MTLTexture, maps: ImageMaps,
+        pyramid: any MTLTexture, maps: ImageMaps, hasDenoisedMosaic: Bool,
     ) {
+        self.hasDenoisedMosaic = hasDenoisedMosaic
         info = photo.info
         isRaw = photo.isRaw
         self.pyramid = pyramid
@@ -246,6 +256,7 @@ final class ImageSession: @unchecked Sendable {
     init(retouching session: ImageSession, pyramid: any MTLTexture, maps: ImageMaps? = nil) {
         let original = session.original
         let maps = maps ?? original.maps
+        hasDenoisedMosaic = original.hasDenoisedMosaic
         info = original.info
         isRaw = original.isRaw
         self.pyramid = pyramid

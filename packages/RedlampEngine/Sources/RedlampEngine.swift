@@ -1261,7 +1261,8 @@ extension RedlampEngine {
         // A profile can enable clarity even when the user's detail sliders are neutral.
         let spatialRecipe = recipe.baseLook.isAdobeProfile && recipe.baseLook.version >= 2
             ? resolveBaseLook(recipe.baseLook, session: session).applyingProfile(to: recipe) : recipe
-        if DetailStage.isActive(spatialRecipe) {
+        let denoised = recipe.usesAIDenoiseOnly(session.photo.info.aiDenoise)
+        if DetailStage.isActive(DetailStage.detailInput(spatialRecipe, denoised: denoised)) {
             try renderTiles(
                 recipe, session: session, into: texture, size: size, encoding: encoding,
                 maskOverlay: maskOverlay, maskOverlayStyle: maskOverlayStyle,

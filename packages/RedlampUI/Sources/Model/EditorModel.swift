@@ -2312,7 +2312,12 @@ public final class EditorModel {
         commit(next, .adjustment(.sharpenDetail), String(localized: "Balanced Sharpening"), autoSyncs: false)
     }
 
+    var manualNoiseReductionPaused: Bool {
+        recipe.usesAIDenoiseOnly(info?.aiDenoise)
+    }
+
     @_spi(Harness) public func applyISONoiseReduction() {
+        guard !manualNoiseReductionPaused else { return }
         guard currentVisit != nil, !isReadOnly, let levels = info?.suggestedNoiseReduction else { return }
         var next = recipe
         next.setPanel(.detail, on: true)

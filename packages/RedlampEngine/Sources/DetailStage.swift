@@ -346,6 +346,16 @@ final class DetailStage {
     /// scale, which weigh too little to show in half floats.
     static let margin = 64
 
+    /// Use actual sensor processing, not the saved slider or availability alone. A missing
+    /// model still needs the manual settings and an AI viewport has already been filtered.
+    static func detailInput(_ recipe: EditRecipe, denoised: Bool) -> EditRecipe {
+        guard denoised, recipe.processVersion >= 32 else { return recipe }
+        var effective = recipe
+        effective[.noiseLuminance] = 0
+        effective[.noiseColor] = 0
+        return effective
+    }
+
     /// Whether the recipe needs the stage at full resolution.
     static func isActive(_ recipe: EditRecipe) -> Bool {
         DenoiseSettings(recipe: recipe).isActive || SharpenSettings(recipe: recipe).gain > 0
@@ -496,6 +506,7 @@ final class DetailStage {
         masks: MaskBindings = .none,
     ) throws -> Output? {
         guard outputSize.width > 0 else { return nil }
+        let recipe = Self.detailInput(recipe, denoised: session.hasDenoisedMosaic)
         if cache, PhotoKey(url: session.info.url, size: session.info.pixelSize) != cachedPhoto {
             keepOnly(session)
         }
@@ -503,7 +514,7 @@ final class DetailStage {
             recipe: recipe, imageSize: session.orientedSize, lens: session.lensCorrection(for: recipe),
         )
         let sensitivity = DenoiseSettings.highISO(
-            recipe, iso: session.isRaw ? session.info.iso : nil, aiReady: session.photo.info.aiDenoise == .ready,
+            recipe, iso: session.rawNoiseISO(for: recipe), aiReady: session.photo.info.aiDenoise == .ready,
         )
         let exact = Self.workArea(
             session: session,
@@ -574,13 +585,13 @@ final class DetailStage {
     /// The passes `recipe` needs at a work level: nil when it needs none.
     static func passes(_ recipe: EditRecipe, session: ImageSession, level: Int, masks: MaskBindings) -> Passes? {
         let denoiseSettings = DenoiseSettings(
-            recipe: recipe, rawISO: session.isRaw ? session.info.iso : nil,
+            recipe: recipe, rawISO: session.rawNoiseISO(for: recipe),
             aiReady: session.photo.info.aiDenoise == .ready,
         )
         var sharpenSettings = SharpenSettings(recipe: recipe)
         if recipe.processVersion >= 31 {
             let sensitivity = DenoiseSettings.highISO(
-                recipe, iso: session.isRaw ? session.info.iso : nil, aiReady: session.photo.info.aiDenoise == .ready,
+                recipe, iso: session.rawNoiseISO(for: recipe), aiReady: session.photo.info.aiDenoise == .ready,
             )
             sharpenSettings.directionGuard = Float(max(0, (sensitivity - 0.7) / 0.3))
         }

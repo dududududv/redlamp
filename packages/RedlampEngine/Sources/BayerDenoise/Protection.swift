@@ -93,7 +93,7 @@ extension PMRID {
         return source
     }
 
-    static func protect(_ raw: [Quad], estimate: [Quad], noise: NoiseModel) throws -> [Quad] {
+    static func protect(_ raw: [Quad], estimate: [Quad], noise: NoiseModel, standalone: Bool = false) throws -> [Quad] {
         guard raw.count == width * height, estimate.count == raw.count else { throw BayerFailure.invalidPrediction }
         var green = [Float](repeating: 0, count: raw.count)
         for i in raw.indices {
@@ -127,12 +127,16 @@ extension PMRID {
         let edges = smooth(edge, sigma: 1.5)
         let preserve = smooth(dark, sigma: 1.5)
         var delta = raw
+        // Process 32 has no global RGB denoiser after the mosaic. Use the full estimate
+        // in flats. In deep shadows a gradient may just be noise, so only restore edge
+        // texture where the green signal is reliable.
         for i in raw.indices {
-            delta[i] = (estimate[i] - raw[i]) * (0.55 - 0.40 * edges[i])
+            let weight = standalone ? 1 - 0.60 * edges[i] * (1 - preserve[i]) : 0.55 - 0.40 * edges[i]
+            delta[i] = (estimate[i] - raw[i]) * weight
         }
         let bias = localMean(delta)
         for i in raw.indices {
-            delta[i] = raw[i] + delta[i] - bias[i] * (0.75 * preserve[i])
+            delta[i] = raw[i] + delta[i] - bias[i] * (standalone ? preserve[i] : 0.75 * preserve[i])
         }
         return delta
     }

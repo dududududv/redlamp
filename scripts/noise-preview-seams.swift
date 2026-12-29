@@ -2,9 +2,20 @@ import Foundation
 import RedlampServices
 
 extension Fixture {
+    func standaloneSeams() throws {
+        let grid = try MosaicGrid(raw)
+        let model = try PMRID(url: model)
+        let image = try grid.compose(raw, area: SensorRegion(raw)) { key in
+            let tile = try SensorTile(raw, left: key.x, top: key.y, mirrorTail: true)
+            return try autoreleasepool { try tile.denoise(with: model, standalone: true) }
+        }
+        print("standalone", raw.width, raw.height, grid.columns.count * grid.rows.count)
+        try testSeams(grid, image, standalone: true)
+    }
+
     /// Select detailed crossings on the unfiltered raw, then put each crossing at the
     /// centre of a single independent inference. Compare along rows and columns separately.
-    func testSeams(_ grid: MosaicGrid, _ actual: DecodedImage) throws {
+    func testSeams(_ grid: MosaicGrid, _ actual: DecodedImage, standalone: Bool = false) throws {
         let source = raw.samples
         let assembled = actual.samples
         let model = try PMRID(url: model)
@@ -33,7 +44,7 @@ extension Fixture {
             let left = min(raw.width - 1536, max(0, (x - 768) / 32 * 32))
             let top = min(raw.height - 1024, max(0, (y - 512) / 32 * 32))
             let tile = try SensorTile(raw, left: left, top: top)
-            let estimate = try autoreleasepool { try tile.denoise(with: model) }
+            let estimate = try autoreleasepool { try tile.denoise(with: model, standalone: standalone) }
             func reference(_ x: Int, _ y: Int) -> Double {
                 let i = (y - top) / 2 * PMRID.width + (x - left) / 2
                 return Double(tile.levels.restore(estimate[i])[2 * (y % 2) + (x % 2)])

@@ -116,13 +116,30 @@ struct DenoiseBatch {
         func preview(_ edit: EditRecipe) async throws -> SHA256.Digest {
             try await digest(engine.renderStill(StillRequest(recipe: edit, maxLongEdge: 3072)))
         }
+        var unfiltered = recipe
+        unfiltered[.noiseLuminance] = 0
+        unfiltered[.noiseColor] = 0
+        let none = try await preview(unfiltered)
         let off = try await preview(recipe)
+        precondition(none != off)
         memory("off")
         recipe[.aiDenoise] = 100
         let full = try await preview(recipe)
+        unfiltered[.aiDenoise] = 100
+        let onlyAI = try await preview(unfiltered)
+        precondition(onlyAI == full && onlyAI != none)
         memory("full")
         recipe[.aiDenoise] = 50
         let half = try await preview(recipe)
+        unfiltered[.aiDenoise] = 50
+        let onlyHalf = try await preview(unfiltered)
+        precondition(onlyHalf == half)
+        // Reuse the engine to catch stale prediction, tile and pyramid caches on process switches.
+        var previous = unfiltered
+        previous.processVersion = 31
+        let legacy = try await preview(previous)
+        let returned = try await preview(unfiltered)
+        precondition(legacy != onlyHalf && returned == onlyHalf)
         memory("half")
         precondition(off != full && off != half && half != full)
         recipe.setPanel(.detail, on: false)
@@ -161,15 +178,18 @@ struct DenoiseBatch {
 
     static func checkMissingModel() async throws {
         let engine = try engine(missing)
-        let info = try await engine.open(photos[0])
-        precondition(info.aiDenoise == .missingModel)
-        var recipe = try store.loadThrowing(for: photos[0])!.recipe
-        let fallback = try await engine.renderStill(StillRequest(recipe: recipe, maxLongEdge: 1024))
-        recipe[.aiDenoise] = 0
-        let plain = try await engine.renderStill(StillRequest(recipe: recipe, maxLongEdge: 1024))
-        precondition(digest(fallback) == digest(plain))
-        await engine.releaseResources()
-        print("missing model preview matches traditional settings")
+        for photo in photos {
+            let info = try await engine.open(photo)
+            precondition(info.aiDenoise == .missingModel)
+            var recipe = try store.loadThrowing(for: photo)!.recipe
+            precondition(recipe[.aiDenoise] > 0)
+            let fallback = try await engine.renderStill(StillRequest(recipe: recipe, maxLongEdge: 1024))
+            recipe[.aiDenoise] = 0
+            let plain = try await engine.renderStill(StillRequest(recipe: recipe, maxLongEdge: 1024))
+            precondition(digest(fallback) == digest(plain))
+            await engine.releaseResources()
+            print("missing model preview matches traditional settings", info.model ?? "?")
+        }
     }
 
     static func main() async throws {
@@ -179,10 +199,10 @@ struct DenoiseBatch {
         }
         let result = try await batch("reopened", modelURL: model)
         precondition(result.failures.isEmpty && result.written.map(jpeg) == expected)
+        try await checkMissingModel()
         var plain = try store.loadThrowing(for: photos[1])!.recipe
         plain[.aiDenoise] = 0
         try store.save(Sidecar(recipe: plain), for: photos[1])
-        try await checkMissingModel()
         let fallback = try await batch("missing", modelURL: missing)
         precondition(fallback.failures.map(\.photo) == [photos[0], photos[2]])
         precondition(fallback.written.count == 1 && jpeg(fallback.written[0]) != expected[1])

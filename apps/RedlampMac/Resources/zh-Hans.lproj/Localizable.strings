@@ -3795,6 +3795,7 @@
 "This profile matches the camera and lens. Only one profile is used." = "已按机身和镜头匹配，只使用这一份配置。";
 
 "AI Denoise" = "AI 降噪";
+"Set AI Denoise to zero to restore luminance and color noise reduction." = "将 AI 降噪调回零，即可恢复原来的亮度和颜色降噪。";
 "PMRID v1 is missing or invalid. Install the local model and reopen the photo." = "未找到有效的 PMRID v1 模型。请安装本地模型后重新打开照片。";
 "Requires a supported A7 V, A7CR or A6700 Bayer RAW." = "需使用受支持的 A7 V、A7CR 或 A6700 拜耳 RAW 原片。";
 "Preview skips AI Denoise. Export is paused for this photo." = "当前预览未应用 AI 降噪，这张照片暂时无法导出。";

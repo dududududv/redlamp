@@ -221,6 +221,7 @@ struct Fixture {
             switch args[1] {
             case "view": PreviewCanvas.show(raw: sample.raw, model: sample.model, center: sample.center)
             case "canvas": try await sample.canvasTest()
+            case "standalone": try sample.standaloneSeams()
             case "full": try await sample.full(render: false)
             case "reference": try await sample.full(render: true)
             case "preview": try await sample.preview(start: start)
