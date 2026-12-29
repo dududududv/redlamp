@@ -464,7 +464,7 @@
     enum ExportScenarios {
         static let all: [Scenario] = [
             formats, sizes, metadata, previous, shortWindow, chooseFolder, clickAfterMenu, jpegXL, batch, fromLibrary,
-            border, sharpening, exposures, panorama,
+            border, sharpening, exposures, panorama, enlargement,
         ]
 
         static let exposures = Scenario(
@@ -481,7 +481,16 @@
             try composite(app, panorama: true)
         }
 
-        private static func composite(_ app: RunningApp, panorama: Bool) throws {
+        static let enlargement = Scenario(
+            "library.enlargement",
+            "Preview two local enlargement sizes without changing a file",
+            tiers: [],
+            claims: [],
+        ) { app in
+            try composite(app, panorama: false, enlarge: true)
+        }
+
+        private static func composite(_ app: RunningApp, panorama: Bool, enlarge: Bool = false) throws {
             let scratch = try SourcesScratch(app, photos: [])
             defer { app.removeScratch(scratch) }
             let names = ["dark.png", "middle.png", "light.png"]
@@ -532,6 +541,23 @@
             }
             try scratch.index(app)
             try app.wait("three bracket frames") { $0.items.count == 3 }
+            if enlarge {
+                try app.clickView("grid.dark.png")
+                try app.rightClick(.identifier("grid.dark.png"), choosing: String(localized: "Enlarge a copy…"))
+                for f in [2, 4] {
+                    if f == 4 {
+                        try click("enlarge.factor", segment: 1, inSheetOf: app)
+                    }
+                    try app.wait("enlarged preview", timeout: 45) { _ in
+                        guard let sheet = Views.editorWindow?.attachedSheet else { return false }
+                        return Views.shown("enlarge.result.\(f)", in: sheet) != nil
+                    }
+                }
+                try app.expect(try app.pressInSheet(KeyCombo(.escape)), "Enlargement did not close")
+                let after = try names.map { try Data(contentsOf: scratch.photo($0)) }
+                try app.expect(after == inputs, "Changed the sources")
+                return
+            }
             try app.clickView("grid.dark.png")
             try app.clickView("grid.middle.png", modifiers: .command)
             try app.clickView("grid.light.png", modifiers: .command)

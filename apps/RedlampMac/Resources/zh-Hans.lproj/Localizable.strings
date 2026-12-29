@@ -3930,3 +3930,10 @@
 "Full panorama" = "完整全景";
 "SDR preview. Saves the full PNG and stores your crop separately for editing in Develop." = "预览为 SDR。保存完整 PNG，裁切单独记录，可在编辑中重新调整。";
 "The full PNG was saved. The crop could not be saved. Reopen the PNG to crop it." = "完整 PNG 已保存，裁切记录未能写入。请重新打开 PNG 调整裁切。";
+"Enlarge a copy…" = "放大副本…";
+"Enlarge a copy" = "放大副本";
+"The local enlargement model is unavailable on this Mac." = "这台 Mac 暂时无法使用本机放大模型。";
+"Not enough memory for a 2× copy. Try a smaller image." = "当前内存预算不足以放大 2 倍，请选择更小的图片。";
+"The enlargement did not produce a usable image." = "未能生成可用的放大图像。";
+"Reduced to 2× to stay within the memory budget." = "受内存预算限制，已改用 2 倍放大。";
+"Experimental · Uses the unedited original. Fine text and textures may change. Saves an 8-bit sRGB PNG." = "实验功能 · 使用未经编辑的原片，小字和纹理可能失真。保存为 8 位 sRGB PNG。";

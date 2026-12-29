@@ -55,6 +55,7 @@ public final class EditorModel {
     /// Focus stacks found in the folder that have no stack document yet.
     public internal(set) var stackSuggestions: [StackSuggestion] = []
     /// The Stack workspace, when open over the editor.
+    var enlargementJob: EnlargementJob?
     var compositeJob: CompositeJob?
     public var stackWorkspace: StackWorkspaceModel?
 

@@ -26,6 +26,13 @@ enum LibraryGridMenu {
         add(health(for: photo, model: model), to: menu)
         add(culling(for: address, model: model), to: menu)
         var stackItems = [stacking(for: photo, model: model)] + focusStacking(for: photo, model: model)
+        if model.selectedCount <= 1 {
+            let enlarge = item(String(localized: "Enlarge a copy…"), key: nil, enabled: enabled) {
+                model.enlargementJob = EnlargementJob(source: photo)
+            }
+            enlarge.setAccessibilityIdentifier("library.menu.enlarge")
+            stackItems.append(enlarge)
+        }
         if model.selectedCount == 3 {
             let sources = model.selectedPhotos
             if sources.contains(photo), Set(sources).count == 3 {
