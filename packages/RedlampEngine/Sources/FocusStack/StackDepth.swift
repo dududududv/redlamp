@@ -8,6 +8,7 @@ struct StackDepthMap: Equatable {
     let depth: [Float]
     /// Whether the fine solve was trusted there; elsewhere the coarse solve fills in.
     let confident: [Bool]
+    var protection: [Float]?
 
     var confidentFraction: Float {
         Float(confident.count(where: \.self)) / Float(max(confident.count, 1))
@@ -273,5 +274,27 @@ enum StackDepthSolver {
         }
         sample.sort()
         return sample[sample.count / 2]
+    }
+}
+
+extension StackDepthSolver {
+    /// A change of focus alters edge sharpness. Motion changes the local mean
+    /// too. Compare low frequencies after alignment and exposure matching, then
+    /// expand changes across the blur skirt so one frame owns the entire edge.
+    static func protect(_ map: StackDepthMap, lumas: [LumaImage], reference: Int) -> StackDepthMap {
+        let w = map.width, h = map.height
+        guard min(w, h) > 6, lumas.count > 1 else { return map }
+        let base = boxMean(lumas[reference].pixels, width: w, height: h, radius: 2)
+        var differences = [Float](repeating: 0, count: w * h)
+        for (index, frame) in lumas.enumerated() where index != reference {
+            let values = boxMean(frame.pixels, width: w, height: h, radius: 2)
+            for i in differences.indices {
+                differences[i] = max(differences[i], abs(values[i] - base[i]))
+            }
+        }
+        let changed = differences.map { min(1, max(0, ($0 - 0.055) * 18)) }
+        let weight = boxMean(changed, width: w, height: h, radius: 3).map { min(1, $0 * 5) }
+        let depth = map.depth.indices.map { i in map.depth[i] + (Float(reference) - map.depth[i]) * weight[i] }
+        return StackDepthMap(width: w, height: h, depth: depth, confident: map.confident, protection: weight)
     }
 }

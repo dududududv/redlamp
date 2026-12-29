@@ -4,11 +4,15 @@ import Metal
 import RedlampEngineAPI
 import RedlampServices
 
-extension RedlampEngine {
+public extension RedlampEngine {
+    func invalidateStack(_ url: URL) async {
+        sessions.invalidate(url)
+    }
+
     /// Merges raw or bitmap frames given in focus order into one image and renders it with
     /// `recipe`. Runs on its own GPU queue, so interactive editing carries on meanwhile. Nothing
     /// is cached: save a `FocusStackDocument` and open it for that.
-    public func renderFocusStack(
+    func renderFocusStack(
         _ urls: [URL],
         strategy: FocusStackStrategy = .auto,
         recipe: EditRecipe = EditRecipe(),
@@ -26,7 +30,7 @@ extension RedlampEngine {
         return try await preview(merged, recipe: recipe, maxLongEdge: maxLongEdge)
     }
 
-    public func focusStack(
+    func focusStack(
         at url: URL, maxLongEdge: Int, progress: @escaping @Sendable (Double) -> Void,
     ) async throws -> FocusStackPreview {
         sessions.invalidate(url)

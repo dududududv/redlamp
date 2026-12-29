@@ -253,7 +253,8 @@ final class FocusStackCache: Sendable {
     private func cachedAnalysis(
         of urls: [URL], besides strategy: FocusStackStrategy, correctLens: Bool,
     ) -> (analysis: StackAnalysis, report: FocusStackReport)? {
-        for other in FocusStackStrategy.allCases where other != strategy {
+        guard strategy != .motion else { return nil }
+        for other in FocusStackStrategy.allCases where other != strategy && other != .motion {
             guard let key = try? Self.key(frames: urls, strategy: other, correctLens: correctLens) else { continue }
             let folder = root.appendingPathComponent(key)
             guard let data = try? Data(contentsOf: folder.appendingPathComponent("stack.json")),

@@ -9,6 +9,8 @@ public enum FocusStackStrategy: String, Sendable, Hashable, Codable, CaseIterabl
     case smooth
     /// The sharpest detail from any frame at every scale: hair and bristles, more noise and halos.
     case detail
+    /// Keep moving objects and occlusion boundaries from the reference.
+    case motion
 }
 
 /// A focus stack as a file (`.redlampstack`, JSON) beside its frames: the recipe for the merge,

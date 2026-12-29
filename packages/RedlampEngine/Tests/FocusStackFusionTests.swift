@@ -184,3 +184,72 @@ extension FocusStackTests {
         return destination
     }
 }
+
+extension FocusStackTests {
+    @Test func `crossing edges and hand motion`() async throws {
+        let w = 384, h = 256
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let stacker = FocusStacker(device: device, queue: queue, kernels: kernels)
+        for hand in [false, true] {
+            var frames = syntheticStack(frames: 3, width: w, height: h) { x, y in abs(x - 2 * y + 30) < 18 ? 0 : 2 }
+            for k in frames.indices {
+                for y in 75 ..< 186 {
+                    for x in 80 ..< 290 {
+                        let v = abs(x - 132 - 46 * k - (y - 130) / 4)
+                        if v < 13 {
+                            frames[k].pixels[y * w + x] = 0.95
+                        } else if abs(x - 2 * y + 30) < 3 {
+                            frames[k].pixels[y * w + x] = 0.03
+                        }
+                    }
+                }
+                if hand {
+                    frames[k] = StackAligner.warp(
+                        frames[k],
+                        by: Similarity(a: 1, b: 0, tx: Float(k * 2), ty: Float(-k)),
+                    )
+                }
+            }
+            let textures = try frames.map(texture)
+            var errors = [Double]()
+            for method in [FocusStackStrategy.auto, .motion] {
+                let result = try stacker
+                    .merge(frameCount: 3, settings: StackMergeSettings(strategy: method)) { textures[$0] }
+                let fused = try read(copyToShared(result.fused))
+                let ref = frames[result.alignment.reference].pixels
+                var error = 0.0
+                for y in 93 ..< 160 {
+                    for x in 110 ..< 244 {
+                        let i = y * w + x
+                        error += Double(abs(fused[i] - ref[i]))
+                    }
+                }
+                errors.append(error / Double(67 * 134))
+            }
+            print("Motion error", hand, errors)
+            #expect(errors[1] < errors[0] * 0.75)
+            let urls = try frames.enumerated().map { index, frame in
+                let url = folder.appendingPathComponent("frame-\(hand)-\(index).png")
+                try writePNG(frame, to: url)
+                return url
+            }
+            let url = folder.appendingPathComponent("test-\(hand).redlampstack")
+            var doc = FocusStackDocument(frames: urls, strategy: .motion, at: url)
+            doc.retouch = [FocusStackStroke(
+                source: .frame(doc.frames[1]),
+                radius: 0.07,
+                hardness: 0.6,
+                points: [SIMD2(0.48, 0.5)],
+            )]
+            try doc.write(to: url)
+            let engine = try RedlampEngine(stillTile: 2048, stackCache: folder.appendingPathComponent("cache"))
+            let preview = try await engine.focusStack(at: url, maxLongEdge: 2048) { _ in }
+            _ = try await engine.open(url)
+            let exported = try await engine.renderStill(StillRequest(recipe: EditRecipe(), purpose: .export))
+            let a = try pixels(preview.image), b = try pixels(exported)
+            #expect(a == b)
+        }
+    }
+}

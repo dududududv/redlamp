@@ -47,10 +47,14 @@ struct StackWorkspaceView: View {
                 Text(String(localized: "Auto")).tag(FocusStackStrategy.auto)
                 Text(String(localized: "Smooth")).tag(FocusStackStrategy.smooth)
                 Text(String(localized: "Detail")).tag(FocusStackStrategy.detail)
+                Text(String(localized: "Motion")).tag(FocusStackStrategy.motion)
+                    .help(
+                        String(localized: "Use the reference in moving areas. Retouch any missed edges from a frame."),
+                    )
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(width: 220)
+            .frame(width: 265)
             .help(
                 String(
                     localized: "Auto: detail from the sharpest frames near the depth map · Smooth: clean surfaces · Detail: hair and bristles, more halos",
@@ -175,7 +179,8 @@ struct StackWorkspaceView: View {
                 Text(String(localized: "Frame under cursor")).tag(StackWorkspaceModel.BrushSource.underCursor)
                 Divider()
                 ForEach(FocusStackStrategy.allCases.filter { $0 != workspace.strategy }, id: \.self) { method in
-                    Text(String(localized: "\(String(describing: method.rawValue.capitalized)) merge"))
+                    Text(method == .motion ? String(localized: "Motion merge") :
+                        String(localized: "\(String(describing: method.rawValue.capitalized)) merge"))
                         .tag(StackWorkspaceModel.BrushSource.strategy(method))
                 }
                 if case let .frame(frame) = workspace.brushSource {

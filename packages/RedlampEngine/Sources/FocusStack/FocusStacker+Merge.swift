@@ -54,7 +54,13 @@ extension FocusStacker {
             timings[phase, default: 0] += Date().timeIntervalSince(clock)
             clock = Date()
         }
-        let analysis = try analysed ?? analyse(frameCount: frameCount, load: load, lap: lap, progress: progress)
+        let analysis = try analysed ?? analyse(
+            frameCount: frameCount,
+            load: load,
+            lap: lap,
+            progress: progress,
+            protect: settings.strategy == .motion,
+        )
         let alignment = analysis.alignment
         let depthTexture = try makeDepthTexture(analysis.depth)
         progress(0.5)
@@ -83,7 +89,7 @@ extension FocusStacker {
                 if let error = commands.error {
                     throw EngineError.renderFailed(error.localizedDescription)
                 }
-                if index == alignment.reference, settings.strategy == .auto {
+                if index == alignment.reference, settings.strategy == .auto || settings.strategy == .motion {
                     grit = try settings.noiseK * pyramid.finestNoiseSigma()
                 }
                 lap("fuse")
@@ -101,6 +107,7 @@ extension FocusStacker {
     /// map solved.
     private func analyse(
         frameCount: Int, load: (Int) throws -> any MTLTexture, lap: (String) -> Void, progress: (Double) -> Void,
+        protect: Bool,
     ) throws -> StackAnalysis {
         var analyses: [FrameAnalysis] = []
         var size = (width: 0, height: 0)
@@ -140,7 +147,10 @@ extension FocusStacker {
             Self.ignoreClipped(&focus, colour: analysis, radius: depthSettings.focusRadius + 1)
             return (StackAligner.warp(focus, by: transform, outside: 0).pixels, StackAligner.warp(luma, by: transform))
         }
-        let depth = StackDepthSolver.solve(volume: aligned.map(\.0), lumas: aligned.map(\.1), settings: depthSettings)
+        var depth = StackDepthSolver.solve(volume: aligned.map(\.0), lumas: aligned.map(\.1), settings: depthSettings)
+        if protect {
+            depth = StackDepthSolver.protect(depth, lumas: aligned.map(\.1), reference: alignment.reference)
+        }
         lap("depth")
         return StackAnalysis(alignment: alignment, depth: depth, width: size.width, height: size.height)
     }
@@ -167,11 +177,24 @@ extension FocusStacker {
     /// The depth map as a shared `.r32Float` texture, sampled bilinearly by the fusion kernels.
     func makeDepthTexture(_ depth: StackDepthMap) throws -> any MTLTexture {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: .r32Float, width: depth.width, height: depth.height, mipmapped: false,
+            pixelFormat: depth.protection == nil ? .r32Float : .rg32Float, width: depth.width, height: depth.height,
+            mipmapped: false,
         )
         descriptor.usage = [.shaderRead]
         descriptor.storageMode = .shared
         guard let texture = device.makeTexture(descriptor: descriptor) else { throw EngineError.gpuUnavailable }
+        if let weights = depth.protection {
+            let packed = zip(depth.depth, weights).map { SIMD2($0, $1) }
+            packed.withUnsafeBytes {
+                texture.replace(
+                    region: MTLRegionMake2D(0, 0, depth.width, depth.height),
+                    mipmapLevel: 0,
+                    withBytes: $0.baseAddress!,
+                    bytesPerRow: depth.width * 8,
+                )
+            }
+            return texture
+        }
         depth.depth.withUnsafeBytes {
             texture.replace(
                 region: MTLRegionMake2D(0, 0, depth.width, depth.height), mipmapLevel: 0,

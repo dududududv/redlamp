@@ -44,7 +44,7 @@ final class FusionPyramid {
         gaussians = try [warped] + sizes.dropFirst().map { try stacker.makeTexture(.rgba16Float, $0.0, $0.1) }
         details = try sizes.dropLast().map { try stacker.makeTexture(.rgba16Float, $0.0, $0.1) }
         switch strategy {
-        case .auto:
+        case .auto, .motion:
             blends = try sizes.map { try stacker.makeTexture(.rgba16Float, $0.0, $0.1) }
             nears = try sizes.prefix(coarseFrom).map { try stacker.makeTexture(.rgba16Float, $0.0, $0.1) }
             fars = try sizes.prefix(coarseFrom).map { try stacker.makeTexture(.rgba16Float, $0.0, $0.1) }
@@ -105,7 +105,7 @@ final class FusionPyramid {
             }
         }
         switch strategy {
-        case .auto:
+        case .auto, .motion:
             let window = settings.window
             for level in 0 ... levels {
                 let selects = level < coarseFrom
@@ -183,7 +183,7 @@ final class FusionPyramid {
         switch strategy {
         case .smooth:
             dispatch(encoder, kernels.stackFinish, [smooth, smooth, fused], grid: fused)
-        case .auto:
+        case .auto, .motion:
             // Salience is stored as a root, so the release ratio compares roots.
             let release = settings.release.squareRoot()
             var chosen: [any MTLTexture] = []

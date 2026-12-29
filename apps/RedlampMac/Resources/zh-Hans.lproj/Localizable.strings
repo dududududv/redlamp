@@ -3943,3 +3943,6 @@
 "Requires a fixed focal length and embedded RAW distortion data. Undo retouch strokes before changing geometry." = "需要固定焦段和 RAW 内嵌畸变数据。更改校正前请先撤销修补笔画。";
 "Use RAW frames with embedded distortion data, the same camera, lens and focal length." = "请选择同机身、同镜头、同焦段且包含畸变数据的 RAW 组。";
 "Missing or invalid distortion data." = "缺少有效的镜头畸变数据。";
+"Motion" = "防重影";
+"Motion merge" = "防重影合成";
+"Use the reference in moving areas. Retouch any missed edges from a frame." = "移动区域保留参考帧，可用源帧修补边缘。";

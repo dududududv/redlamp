@@ -221,6 +221,9 @@ public protocol EditingEngine: AnyObject, Sendable {
     /// Frees the generative model's memory (the Healing tool closed).
     func releaseGenerativeFill() async
 
+    /// Drop the previous session after publishing a staged merge.
+    func invalidateStack(_ url: URL) async
+
     /// The focus stack document at `url`, merged now or read from the cache, developed with the
     /// default edit within `maxLongEdge`. `progress` gets 0 ... 1 from any thread. Opening the
     /// document afterwards shows this merge, even if it changed since it was last opened.
@@ -240,6 +243,7 @@ public protocol EditingEngine: AnyObject, Sendable {
 }
 
 public extension EditingEngine {
+    func invalidateStack(_: URL) async {}
     /// Engines without raw stages build every photo the same way.
     func expect(_: RawRevision, for _: URL) {}
 

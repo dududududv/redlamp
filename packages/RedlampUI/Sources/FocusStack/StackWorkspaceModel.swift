@@ -151,6 +151,7 @@ public final class StackWorkspaceModel: Identifiable {
                 }
             try Task.checkCancellation()
             try document.write(to: documentURL)
+            await engine.invalidateStack(documentURL)
             let frames = included
             self.preview = preview
             unreadable = Set((preview.report.failedFrames ?? []).compactMap { failed in

@@ -191,13 +191,16 @@ kernel void rl_stack_fuse_auto(
     if (gid.x >= detail.get_width() || gid.y >= detail.get_height()) return;
     constexpr sampler bilinear(coord::normalized, filter::linear, address::clamp_to_edge);
     float2 uv = (float2(gid) + 0.5f) / float2(detail.get_width(), detail.get_height());
-    float d = depth.sample(bilinear, uv).r;
+    float2 guidance = depth.sample(bilinear, uv).rg;
+    float d = guidance.x;
     float4 coefficient = detail.read(gid);
     float weight = tent(d, p.frame.x);
     float3 blended = weight * coefficient.rgb + (p.flags.z != 0 ? 0.0f : blend.read(gid).rgb);
     blend.write(float4(blended, 1.0f), gid);
     if (p.flags.x == 0) return;
-    float s = salience(detail, int2(gid));
+    // At a moving contour keep the reference coefficient at every scale.
+    // The unprotected R-only depth texture samples zero in the green channel.
+    float s = guidance.y > 0.9f && abs(d - p.frame.x) > 0.5f ? -1.0f : salience(detail, int2(gid));
     bool inside = abs(d - p.frame.x) <= p.frame.y;
     float4 candidate = float4(coefficient.rgb, s);
     if (inside) {
