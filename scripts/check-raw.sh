@@ -6,7 +6,7 @@ ulimit -c 0
 root=$(cd "$(dirname "$0")/.." && pwd)
 p="$root/build/DerivedData/Build/Products/Release"
 if [[ $# -lt 2 ]]; then
-    echo "Usage: bash scripts/check-raw.sh --adjustments RAW [RAW ...]" >&2
+    echo "Usage: bash scripts/check-raw.sh (--adjustments | --modes) RAW [RAW ...]" >&2
     exit 2
 fi
 work=$(mktemp -d "$root/build/check-raw.XXXXXX")

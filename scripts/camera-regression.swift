@@ -28,17 +28,19 @@ struct Sample {
     let grid: [Double]
     let hash: String
 
-    init(width: Int, height: Int, bytes: Data, preview: Bool, side: Int = 40) throws {
+    init(width: Int, height: Int, bytes: Data, preview: Bool, side: Int = 40, undoTurn: Bool = false) throws {
         guard width > 0, height > 0, bytes.count == width * height * 8 else { throw Failure.input }
-        let cols = (width + side - 1) / side
-        let rows = (height + side - 1) / side
+        let cols = ((undoTurn ? height : width) + side - 1) / side
+        let rows = ((undoTurn ? width : height) + side - 1) / side
         var counts = [Int](repeating: 0, count: rows * cols)
         var values = [Double](repeating: 0, count: cols * rows * 3)
         try bytes.withUnsafeBytes { raw in
             let words = raw.bindMemory(to: UInt16.self)
             for y in 0 ..< height {
                 for x in 0 ..< width {
-                    let cell = 3 * ((y / side) * cols + x / side)
+                    let col = undoTurn ? y : x
+                    let row = undoTurn ? width - 1 - x : y
+                    let cell = 3 * ((row / side) * cols + col / side)
                     counts[cell / 3] += 1
                     let offset = 4 * (y * width + x)
                     for c in 0 ..< 3 {
@@ -55,7 +57,7 @@ struct Sample {
         hash = digest(bytes)
     }
 
-    init(frame: RenderedFrame, side: Int = 40) throws {
+    init(frame: RenderedFrame, side: Int = 40, undoTurn: Bool = false) throws {
         let surface = frame.surface
         guard IOSurfaceLock(surface, .readOnly, nil) == 0 else { throw Failure.preview }
         defer { IOSurfaceUnlock(surface, .readOnly, nil) }
@@ -69,14 +71,21 @@ struct Sample {
             let row = (IOSurfaceGetBaseAddress(surface) + y * stride).assumingMemoryBound(to: UInt8.self)
             data.append(row, count: width * 8)
         }
-        try self.init(width: width, height: frame.size.height, bytes: data, preview: true, side: side)
+        try self.init(
+            width: width,
+            height: frame.size.height,
+            bytes: data,
+            preview: true,
+            side: side,
+            undoTurn: undoTurn,
+        )
     }
 
-    init(image: CGImage) throws {
+    init(image: CGImage, undoTurn: Bool = false) throws {
         guard image.colorSpace?.name == CGColorSpace.displayP3, image.bitsPerComponent == 16,
               image.bitsPerPixel == 64, image.bytesPerRow == image.width * 8,
               let data = image.dataProvider?.data else { throw Failure.export }
-        try self.init(width: image.width, height: image.height, bytes: data as Data, preview: false)
+        try self.init(width: image.width, height: image.height, bytes: data as Data, preview: false, undoTurn: undoTurn)
     }
 }
 
@@ -126,15 +135,21 @@ func nextFrame(_ engine: RedlampEngine, _ request: RenderRequest) async throws -
     }
 }
 
-func render(_ engine: RedlampEngine, recipe: EditRecipe, size: PixelSize, generation: UInt64) async throws -> Pair {
+func render(
+    _ engine: RedlampEngine,
+    recipe: EditRecipe,
+    size: PixelSize,
+    generation: UInt64,
+    undoTurn: Bool = false,
+) async throws -> Pair {
     let frame = try await nextFrame(engine, RenderRequest(recipe: recipe, targetSize: target, generation: generation))
     guard frame.size == size else { throw Failure.preview }
-    let preview = try Sample(frame: frame)
+    let preview = try Sample(frame: frame, undoTurn: undoTurn)
     let image = try await engine.renderStill(StillRequest(
         recipe: recipe, maxLongEdge: edge, colorSpace: .displayP3, bitsPerComponent: 16, purpose: .export,
     ))
     guard image.width == size.width, image.height == size.height else { throw Failure.export }
-    return try Pair(preview: preview, export: Sample(image: image))
+    return try Pair(preview: preview, export: Sample(image: image, undoTurn: undoTurn))
 }
 
 func check(_ url: URL, index: Int) async throws -> Bool {
@@ -446,7 +461,94 @@ func adjustments(_ url: URL) async throws {
     }
 }
 
+/// R005. Never infer a camera mode from a filename. Report what the
+/// decoder saw and check the sensor and displayed axes independently.
+func mode(_ url: URL) async throws {
+    guard let header = ImageDecoder.identify(url), header.refusal == nil,
+          let decoder = header.decoder else { throw Failure.input }
+    let engine = try RedlampEngine(decoder: InProcessDecoder())
+    var recipe = EditRecipe()
+    engine.expect(recipe.rawRevision, for: url)
+    let info = try await engine.open(url)
+    let sensor = header.imageSize
+    let flipped = PixelSize(width: sensor.height, height: sensor.width)
+    let swapped = [5, 6].contains(header.orientation)
+    guard info.isRaw, let identity = info.diagnostics?.identity, identity.decoder == decoder,
+          identity.orientation == header.orientation, header.model == identity.model,
+          info.pixelSize == (swapped ? flipped : sensor) else { throw Failure.input }
+    if let wb = info.asShotWhiteBalance {
+        recipe[.temperature] = wb.temperature
+        recipe[.tint] = wb.tint
+    }
+    let plain = try await render(engine, recipe: recipe, size: info.pixelSize.fitted(within: target), generation: 1)
+    recipe.orientation = ImageOrientation(quarterTurns: 1)
+    let rotated = try await render(
+        engine,
+        recipe: recipe,
+        size: (swapped ? sensor : flipped).fitted(within: target),
+        generation: 2, undoTurn: true,
+    )
+    let turnPreview = Pair(preview: plain.preview, export: rotated.preview).error
+    let turnExport = Pair(preview: plain.export, export: rotated.export).error
+    print(
+        identity.model ?? "?",
+        decoder,
+        identity.sensor ?? "?",
+        header.orientation,
+        info.pixelSize.width,
+        info.pixelSize.height,
+        String(describing: info.aiDenoise),
+        plain.error,
+        rotated.error, turnPreview, turnExport,
+    )
+    await engine.releaseResources()
+    guard max(plain.error, rotated.error, turnPreview, turnExport) < 3 else { throw Failure.preview }
+}
+
+func refuseInvalidRaw() async throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let engine = try RedlampEngine(decoder: InProcessDecoder())
+    for (name, bytes) in [
+        ("unknown.ARW", Data(repeating: 0x5A, count: 4096)),
+        ("short.NEF", Data([73, 73, 42, 0, 8, 0, 0, 0])),
+    ] {
+        let file = dir.appending(path: name)
+        try bytes.write(to: file, options: .withoutOverwriting)
+        do {
+            _ = try await engine.open(file)
+            throw Failure.input
+        } catch let error as EngineError {
+            switch error {
+            case .unsupportedFile, .decodeFailed, .incompleteRaw, .notSupportedYet: print(name, error)
+            default: throw error
+            }
+        }
+        guard try Data(contentsOf: file) == bytes else { throw Failure.input }
+    }
+}
+
 do {
+    if CommandLine.arguments.count >= 3, CommandLine.arguments[1] == "--modes" {
+        try await refuseInvalidRaw()
+        var success = true
+        for (i, path) in CommandLine.arguments.dropFirst(2).enumerated() {
+            do { try await mode(URL(fileURLWithPath: path)) }
+            catch {
+                print(
+                    "FAIL",
+                    i + 1,
+                    (error as? Failure).map { String(describing: $0) } ?? String(describing: type(of: error)),
+                )
+                success = false
+            }
+        }
+        if !success {
+            exit(1)
+        }
+        exit(0)
+    }
     if CommandLine.arguments.count >= 3, CommandLine.arguments[1] == "--adjustments" {
         for path in CommandLine.arguments.dropFirst(2) {
             try await adjustments(URL(fileURLWithPath: path))
