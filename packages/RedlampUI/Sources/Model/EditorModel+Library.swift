@@ -71,7 +71,14 @@ public extension EditorModel {
                 select(next)
             }
         }
-        thumbnailLoader.warm(found)
+        // A filesystem listing can arrive before the index takes over. Use
+        // the same window as an indexed large folder, or the speculative
+        // thumbnail queue keeps a second full list long after the handoff.
+        if library.service != nil, found.count > library.largestRead {
+            thumbnailLoader.warm(Array(found.prefix(LibrarySources.warmedAsShown)))
+        } else {
+            thumbnailLoader.warm(found)
+        }
         noteCustomLabels(in: found)
     }
 

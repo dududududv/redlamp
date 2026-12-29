@@ -45,7 +45,7 @@ def summarize(path):
     for name, pair in idle.items():
         print(' ', name, mib(pair))
         limit = {'grid': 500, 'finalgrid': 500, 'jpg': 1024, 'raw': 1536}.get(name, math.inf)
-        if sum(pair) > limit or pair[1] > 100:
+        if sum(pair) > limit or (name in ('grid', 'finalgrid', 'raw') and sum(pair) == limit) or pair[1] > 100:
             failures.append(name)
     if 'round3' in idle:
         growth = sum(idle['round3']) / sum(idle['round1']) - 1

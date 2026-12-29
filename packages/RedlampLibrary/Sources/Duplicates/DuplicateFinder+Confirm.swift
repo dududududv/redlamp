@@ -28,7 +28,12 @@ public extension DuplicateFinder {
             try (reader.duplicateRows(photos), reader.photoHashes(photos))
         }
         let run = ConfirmationRun(finder: self, recorded: recorded, progress: progress)
-        var unread: [DuplicateRow] = []
+        // Only one array per volume survives the first await. Retaining the
+        // flat, grouped and sorted rows together costs tens of MiB in large shoots.
+        var unread: [String: [DuplicateRow]] = [:]
+        var roots: [String: String] = [:]
+        var count = 0
+        var bytes: Int64 = 0
         for group in candidates.groups {
             var readable: [DuplicateRow] = []
             for photo in group.photos {
@@ -50,7 +55,16 @@ public extension DuplicateFinder {
             if readable.count < 2 {
                 readable.forEach { run.resolve($0.record.id, .unconfirmed(.alone)) }
             } else if readingFiles {
-                unread += readable
+                for row in readable {
+                    if roots[row.volume] == nil {
+                        roots[row.volume] = row.root
+                    }
+                    unread[row.volume, default: []].append(row)
+                    count += 1
+                    if recorded[row.record.id]?.stands(for: row.record) != true {
+                        bytes += row.record.size
+                    }
+                }
             } else {
                 for row in readable {
                     if let hash = recorded[row.record.id], hash.stands(for: row.record) {
@@ -61,14 +75,23 @@ public extension DuplicateFinder {
                 }
             }
         }
-        run.start(unread)
+        run.start(count: count, bytes: bytes)
 
         if readingFiles {
             try await operations?.removeUnrestorable()
-            let byVolume = Dictionary(grouping: unread) { $0.volume }
+            for volume in Array(unread.keys) {
+                try Task.checkCancellation()
+                unread[volume]?.sort { lhs, rhs in
+                    lhs.folder != rhs.folder ? lhs.folder < rhs.folder : FileOrder.precedes(
+                        lhs.record.name,
+                        rhs.record.name,
+                    )
+                }
+            }
             await withTaskGroup(of: Void.self) { group in
-                for (volume, rows) in byVolume {
-                    group.addTask { await run.check(rows, onVolume: volume) }
+                for (volume, root) in roots {
+                    guard let rows = unread.removeValue(forKey: volume) else { continue }
+                    group.addTask { await run.check(rows, onVolume: volume, root: root) }
                 }
             }
             await run.flush(all: true)
@@ -128,12 +151,10 @@ final class ConfirmationRun: Sendable {
         }
     }
 
-    /// Counts `rows` as the candidates left to compare, and the bytes of those without a hash that stands.
-    func start(_ rows: [DuplicateRow]) {
-        let bytes = rows.filter { recorded[$0.record.id]?.stands(for: $0.record) != true }
-            .reduce(0) { $0 + $1.record.size }
+    /// Count only the bytes of files without a reusable hash.
+    func start(count: Int, bytes: Int64) {
         let progress = state.withLock { state in
-            state.progress.candidates = state.resolved.count + rows.count
+            state.progress.candidates = state.resolved.count + count
             state.progress.done = state.resolved.count
             state.progress.bytes = bytes
             return state.progress
@@ -142,14 +163,12 @@ final class ConfirmationRun: Sendable {
     }
 
     /// Checks and hashes `rows`, all on the volume the index names `volume`.
-    func check(_ rows: [DuplicateRow], onVolume volume: String) async {
-        guard let first = rows.first, let io = await finder.io(forVolume: volume, root: first.root) else {
+    func check(_ rows: [DuplicateRow], onVolume volume: String, root: String) async {
+        guard let io = await finder.io(forVolume: volume, root: root) else {
             rows.forEach { done($0, .unconfirmed(.offline)) }
             return
         }
-        let queue = DuplicateQueue(rows.sorted { lhs, rhs in
-            lhs.folder != rhs.folder ? lhs.folder < rhs.folder : FileOrder.precedes(lhs.record.name, rhs.record.name)
-        })
+        let queue = DuplicateQueue(rows)
         await withTaskGroup(of: Void.self) { group in
             for _ in 0 ..< DuplicateFinder.filesAtOnce(on: io) {
                 group.addTask {

@@ -182,6 +182,10 @@ import RedlampServices
             print("probe", stage, times.sorted()[12], times.sorted()[23], times)
         }
         if mode == "library" {
+            print("thumbnail backlog", model.thumbnailLoader.warmingRemaining)
+            if count >= 100_000 {
+                check(model.thumbnailLoader.warmingRemaining <= 1000, "unbounded thumbnail queue")
+            }
             urls.removeAll()
             print("first list seconds", -started.timeIntervalSinceNow)
             guard let service = model.library.service else { throw EngineError.decodeFailed("library") }
@@ -329,8 +333,17 @@ import RedlampServices
             #if !B083
                 let output = root.deletingLastPathComponent().appending(path: "exports", directoryHint: .isDirectory)
                 var settings = ExportSettings()
-                settings.sizing.mode = .longEdge
-                settings.sizing.longEdge = 1024
+                // R020 uses a homogeneous set of full-size RAWs, without sidecars.
+                let full = ProcessInfo.processInfo.environment["BENCH_FULL_TIFF"] == "1"
+                if full {
+                    settings.format = .tiff
+                    settings.bitDepth = 16
+                    settings.tiffCompression = .none
+                    settings.sizing.mode = .full
+                } else {
+                    settings.sizing.mode = .longEdge
+                    settings.sizing.longEdge = 1024
+                }
                 settings.destinationFolder = output
                 settings.revealInFinder = false
                 let targets = try ExportNames(
@@ -348,7 +361,7 @@ import RedlampServices
                 )
                 var report: BatchExport.Report?
                 model.batchExport.measureExport(targets, settings: settings) { report = $0 }
-                print("queued", count)
+                print("queued", count, settings.format, Date().timeIntervalSince1970)
                 sample()
                 var queuedJobRan = false
                 if mode == "cancel" {
@@ -367,10 +380,10 @@ import RedlampServices
                 while report == nil {
                     check(progressAt.duration(to: .now) < .seconds(600), "batch stalled")
                     try await Task.sleep(for: .milliseconds(100))
-                    if let done = model.batchExport.progress?.done, done >= last + 100 {
+                    if let done = model.batchExport.progress?.done, done >= last + (full ? 1 : 100) {
                         progressAt = .now
                         last = done
-                        print("written", done)
+                        print("written", done, Date().timeIntervalSince1970)
                         sample()
                     }
                 }
@@ -382,7 +395,16 @@ import RedlampServices
                 for target in targets.prefix(written) {
                     guard let source = CGImageSourceCreateWithURL(target.url as CFURL, nil),
                           let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
-                          max(image.width, image.height) == 1024 else { throw EngineError.decodeFailed("output") }
+                          let size = model.info?.pixelSize else { throw EngineError.decodeFailed("output") }
+                    if full {
+                        check(
+                            image.bitsPerComponent == 16 && image.width == size.width && image.height == size.height &&
+                                CGImageSourceGetType(source) as String? == "public.tiff",
+                            "full TIFF",
+                        )
+                    } else {
+                        check(max(image.width, image.height) == 1024, "JPEG size")
+                    }
                 }
                 print("verified", written, "cancelled", report.cancelled)
                 try await idle(mode, seconds)

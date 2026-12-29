@@ -122,6 +122,7 @@ final class SessionCache: Sendable {
         var hits = 0
         var misses = 0
         var discarded = 0
+        var builds = 0
         var clock: UInt64 = 0
         var bytes = 0
         /// What the latest decoded session held: the guess for one not decoded yet.
@@ -365,8 +366,8 @@ final class SessionCache: Sendable {
         }
     }
 
-    var diagnostics: (bytes: Int, ready: Int, pending: Int, hits: Int, misses: Int, discarded: Int) {
-        state.withLock { ($0.bytes, $0.ready.count, $0.decoding.count, $0.hits, $0.misses, $0.discarded) }
+    var diagnostics: (bytes: Int, ready: Int, pending: Int, hits: Int, misses: Int, discarded: Int, builds: Int) {
+        state.withLock { ($0.bytes, $0.ready.count, $0.decoding.count, $0.hits, $0.misses, $0.discarded, $0.builds) }
     }
 
     /// What the cached sessions hold, as the budget counts it.
@@ -451,6 +452,7 @@ final class SessionCache: Sendable {
                 let permit = await pool?.acquire(self, for: url)
                 let result = Result {
                     guard pool == nil || needed(url) else { throw Discarded() }
+                    state.withLock { $0.builds += 1 }
                     return try autoreleasepool {
                         try build(url) { self.needed(url) }
                     }

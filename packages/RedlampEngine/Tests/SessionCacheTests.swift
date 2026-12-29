@@ -279,6 +279,9 @@ struct NavigationPrefetchTests {
         #expect(plan([], 4100).isEmpty)
         #expect(plan(urls, 4110) == first)
         #expect(plan(current, 4120, small: true) == current)
+        let jump = [URL(fileURLWithPath: "/other/frame.ARW"), URL(fileURLWithPath: "/other/next.ARW")]
+        #expect(plan(jump, 4300) == [jump[0]])
+        #expect(plan([jump[1], urls[0], jump[0]], 4350) == [jump[1], urls[0]])
         #expect(plan(urls, 4400, worker: true) == [urls[0]])
         #expect(plan(current, 4900, worker: true) == [urls[1]])
     }

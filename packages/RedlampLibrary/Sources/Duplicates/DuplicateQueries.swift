@@ -41,14 +41,18 @@ extension IndexQueries {
         WHERE p.id = ? AND \(inLibrary(folder: "p.folder", state: "p.state"))
         """)
         var rows: [Int64: DuplicateRow] = [:]
+        // The joined path strings are identical for an entire folder.
+        var paths: [Int64: (folder: String, root: String, volume: String)] = [:]
         for photo in photos {
             try statement.bind(photo, at: 1)
             rows[photo] = try statement.first { row in
-                DuplicateRow(
-                    record: PhotoRecord(row), folder: row.string(at: extra) ?? "",
-                    root: row.string(at: extra + 1) ?? "",
+                let record = PhotoRecord(row)
+                let path = paths[record.folder] ?? (
+                    folder: row.string(at: extra) ?? "", root: row.string(at: extra + 1) ?? "",
                     volume: row.string(at: extra + 2) ?? "",
                 )
+                paths[record.folder] = path
+                return DuplicateRow(record: record, folder: path.folder, root: path.root, volume: path.volume)
             }
         }
         return rows

@@ -46,7 +46,7 @@ class WindowReportTests(unittest.TestCase):
 
     def test_grid_limit_combines_processes_at_the_same_instant(self):
         path = self.root / 'grid'
-        for decoder, expected in [(20, 0), (21, 1)]:
+        for decoder, expected in [(19, 0), (20, 1), (21, 1)]:
             path.write_text(f'sample 0 {100 << 20} {100 << 20}\nidle finalgrid 30\n'
                             f'sample 1 {480 << 20} {decoder << 20}\nPASS test\n')
             self.assertEqual(self.report(path).returncode, expected)

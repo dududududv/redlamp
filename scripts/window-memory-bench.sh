@@ -71,8 +71,6 @@ xcrun swiftc -O "${flags[@]}" -target arm64-apple-macos26.0 -F "$products" -I "$
   "$root/scripts/memory-footprint.swift" "$root/scripts/window-memory-bench.swift" -o "$bundle/Contents/MacOS/WindowBench"
 codesign --sign "$BENCH_SIGN_IDENTITY" "$bundle"
 check_bench_identity "$bundle"
-if [[ "$1" == library || "$1" == rawpreview ]]; then
-    mkdir "$folder/home"
-    export CFFIXED_USER_HOME="$folder/home"
-fi
+mkdir "$folder/home"
+export CFFIXED_USER_HOME="$folder/home"
 "$bundle/Contents/MacOS/WindowBench" "$1" "$3" | tee "$folder/run.log"

@@ -342,7 +342,7 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
 
     /// Instantaneous session counts and cumulative lookups. No URLs or retained sessions.
     @_spi(Harness) public var sessionStatistics: (
-        bytes: Int, ready: Int, pending: Int, hits: Int, misses: Int, discarded: Int,
+        bytes: Int, ready: Int, pending: Int, hits: Int, misses: Int, discarded: Int, builds: Int,
     ) {
         sessions.diagnostics
     }
@@ -1427,6 +1427,12 @@ struct NavigationPrefetch {
         }
         if settled, roomy, predicted == target, let previous, previous != target, let last, now - last < .seconds(2) {
             return Array(urls.lazy.filter { $0 != previous }.prefix(3))
+        }
+        // A jump to another part of a RAW shoot is not a prediction of the
+        // next photo. Wait for one directional step before reading ahead.
+        if let previous, previous != target, predicted != target, !urls.contains(previous),
+           SupportedFormats.isRaw(target) {
+            return [target]
         }
         if let last, now - last < .milliseconds(55) {
             return [target]
