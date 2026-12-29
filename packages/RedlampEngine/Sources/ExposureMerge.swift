@@ -186,6 +186,14 @@ enum ExposureMerge {
 
 extension RedlampEngine: ExposureMerging {
     public func mergeExposures(_ sources: [URL], reference: Int?) async throws -> ExposureComposite {
+        let frames = try await compositionFrames(sources)
+        let solution = try ExposureMerge.align(frames, reference: reference)
+        let fused = try ExposureMerge.fuse(frames, solution: solution)
+        try Task.checkCancellation()
+        return try compositeOutput(fused, width: frames[0].width, height: frames[0].height, solution: solution)
+    }
+
+    func compositionFrames(_ sources: [URL]) async throws -> [ExposureFrame] {
         guard sources.count == 3,
               Set(sources.map { $0.standardizedFileURL.resolvingSymlinksInPath() }).count == 3 else {
             throw EngineError.renderFailed(String(localized: "Choose three different source files."))
@@ -213,10 +221,7 @@ extension RedlampEngine: ExposureMerging {
             frames.append(frame)
             await releaseResources()
         }
-        let solution = try ExposureMerge.align(frames, reference: reference)
-        let fused = try ExposureMerge.fuse(frames, solution: solution)
-        try Task.checkCancellation()
-        return try compositeOutput(fused, width: frames[0].width, height: frames[0].height, solution: solution)
+        return frames
     }
 
     func exposureFrame(_ session: ImageSession) throws -> ExposureFrame {

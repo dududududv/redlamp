@@ -3,6 +3,7 @@ import Foundation
 
 /// A worker owns the source sessions, leaving the editor and its edit history untouched.
 public protocol ExposureMerging: EditingEngine {
+    func panorama(_ sources: [URL]) async throws -> ExposureComposite
     func mergeExposures(_ sources: [URL], reference: Int?) async throws -> ExposureComposite
 }
 

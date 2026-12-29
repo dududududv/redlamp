@@ -34,6 +34,11 @@ enum LibraryGridMenu {
                 }
                 merge.setAccessibilityIdentifier("library.menu.mergeExposures")
                 stackItems.append(merge)
+                let panorama = item(String(localized: "Horizontal panorama…"), key: nil, enabled: enabled) {
+                    model.compositeJob = CompositeJob(sources: sources, panorama: true)
+                }
+                panorama.setAccessibilityIdentifier("library.menu.panorama")
+                stackItems.append(panorama)
             }
         }
         add(stackItems, to: menu)

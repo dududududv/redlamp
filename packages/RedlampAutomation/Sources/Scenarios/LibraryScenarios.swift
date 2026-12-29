@@ -464,13 +464,24 @@
     enum ExportScenarios {
         static let all: [Scenario] = [
             formats, sizes, metadata, previous, shortWindow, chooseFolder, clickAfterMenu, jpegXL, batch, fromLibrary,
-            border, sharpening, exposures,
+            border, sharpening, exposures, panorama,
         ]
 
         static let exposures = Scenario(
             "library.merge-exposures", "Merge a three-frame bracket from the grid and cancel without writing",
             tiers: [], claims: [],
         ) { app in
+            try composite(app, panorama: false)
+        }
+
+        static let panorama = Scenario(
+            "library.panorama", "Stitch three horizontal views from the grid and leave the originals unchanged",
+            tiers: [], claims: [],
+        ) { app in
+            try composite(app, panorama: true)
+        }
+
+        private static func composite(_ app: RunningApp, panorama: Bool) throws {
             let scratch = try SourcesScratch(app, photos: [])
             defer { app.removeScratch(scratch) }
             let names = ["dark.png", "middle.png", "light.png"]
@@ -482,6 +493,14 @@
                 var bytes = [UInt8]()
                 for y in 0 ..< height {
                     for x in 0 ..< width {
+                        if panorama {
+                            let u = x + [0, 400, 200][i]
+                            let noise = (UInt32(y * 800 + u) &* 2_654_435_761) >> 27
+                            let edge = (u / 27 + y / 23 + u / 91) % 3 == 0
+                            let code = UInt8(40 + noise + (edge ? 85 : 0) + UInt32(u / 11))
+                            bytes.append(contentsOf: [code, code, code, 255])
+                            continue
+                        }
                         let v = Float(0.12) + 0.04 * sin(Float(x) * 0.18) + 0.035 * cos(Float(y) * 0.25)
                         let value = v * (x > 240 && y < 125 ? 12 : 1) * exposures[i]
                         let code = UInt8(min(1, value) * 255)
@@ -517,12 +536,15 @@
             try app.clickView("grid.middle.png", modifiers: .command)
             try app.clickView("grid.light.png", modifiers: .command)
             try app.wait("three selected") { $0.selectedCount == 3 }
-            try app.rightClick(.identifier("grid.middle.png"), choosing: String(localized: "Merge exposures…"))
+            try app.rightClick(
+                .identifier("grid.middle.png"),
+                choosing: panorama ? String(localized: "Horizontal panorama…") : String(localized: "Merge exposures…"),
+            )
             try app.wait("merged preview", timeout: 45) { _ in
                 guard let sheet = Views.editorWindow?.attachedSheet else { return false }
                 return Views.shown("merge.result", in: sheet) != nil
             }
-            for index in [0, 2, 1] {
+            for index in [0, 2, 1] where !panorama {
                 try click("merge.reference", segment: index + 1, inSheetOf: app)
                 try app.wait("changed reference", timeout: 45) { _ in
                     guard let sheet = Views.editorWindow?.attachedSheet else { return false }

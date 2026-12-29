@@ -119,6 +119,11 @@ struct FocusStackCommandTests: PaletteTesting {
         try #require(index >= 0)
         selected.performActionForItem(at: index)
         #expect(model.compositeJob?.sources == Array(photos.prefix(3)))
+        #expect(model.compositeJob?.panorama == false)
+        let pano = selected.indexOfItem(withTitle: String(localized: "Horizontal panorama…"))
+        try #require(pano >= 0)
+        selected.performActionForItem(at: pano)
+        #expect(model.compositeJob?.panorama == true)
     }
 
     @Test func `merging needs a detected stack`() throws {
