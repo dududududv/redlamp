@@ -12,6 +12,7 @@ struct RedlampMobile: App {
 struct EditorScreen: View {
     @State private var session = PhotoSession()
     @State private var importing = false
+    @State private var painting = false
     @State private var exposure: Double?
 
     var body: some View {
@@ -22,14 +23,51 @@ struct EditorScreen: View {
                 Text(session.image?.lastPathComponent ?? "Redlamp")
                     .font(.headline).lineLimit(1).truncationMode(.middle)
                 Spacer()
+                if UIDevice.current.userInterfaceIdiom == .pad, session.preview != nil {
+                    Button(painting ? "结束画笔" : "压感画笔", systemImage: painting ? "checkmark" : "pencil.tip") {
+                        painting.toggle()
+                    }
+                    .tint(painting ? .orange : .primary)
+                }
                 Button("撤销", systemImage: "arrow.uturn.backward") { session.undo() }
                     .disabled(session.undoStack.isEmpty)
+                if session.preview != nil {
+                    if let copy = session.shareURL {
+                        ShareLink(item: copy) { Label("分享副本", systemImage: "square.and.arrow.up") }
+                    } else {
+                        Button("生成分享副本", systemImage: "square.and.arrow.up") { session.exportCopy() }
+                    }
+                }
             }
             .labelStyle(.iconOnly).buttonStyle(.glass).controlSize(.large)
             .padding(.horizontal).padding(.vertical, 6)
             ZStack {
-                if let image = session.preview {
+                if session.suspended {
+                    ContentUnavailableView {
+                        Label("已释放预览内存", systemImage: "memorychip")
+                    } description: {
+                        Text("已存储的编辑仍然保留。")
+                    } actions: {
+                        Button("重新载入") { Task { await session.recover() } }.buttonStyle(.glassProminent)
+                    }
+                } else if let image = session.preview {
                     PhotoCanvas(image: image, viewport: $session.viewport)
+                        .overlay {
+                            if painting {
+                                PencilSurface(
+                                    pixels: CGSize(width: image.width, height: image.height),
+                                    viewport: session.viewport,
+                                    crop: session.document.recipe.crop,
+                                    commit: session.paint,
+                                )
+                            }
+                        }
+                        .overlay(alignment: .top) {
+                            if painting {
+                                Text("用 Apple Pencil 提亮 · +0.75 EV").font(.caption).padding(10).glassEffect()
+                                    .allowsHitTesting(false)
+                            }
+                        }
                 } else if !session.busy {
                     ContentUnavailableView {
                         Label("打开一张照片", systemImage: "photo")
@@ -44,7 +82,7 @@ struct EditorScreen: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            if session.image != nil {
+            if session.preview != nil {
                 HStack(spacing: 14) {
                     Image(systemName: "sun.max").accessibilityHidden(true)
                     Slider(value: Binding(get: { exposure ?? session.document.recipe[.exposure] }, set: {
@@ -64,7 +102,21 @@ struct EditorScreen: View {
                 .glassEffect().frame(maxWidth: 520).padding(.horizontal).padding(.vertical, 8)
             }
         }
-        .disabled(session.busy)
+        .disabled(session.busy || session.exporting)
+        .overlay {
+            if session.exporting {
+                HStack {
+                    ProgressView()
+                    Button("取消导出") { session.cancelExport() }
+                }.padding().glassEffect()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+            painting = false
+            exposure = nil
+            Task { await session.memoryWarning() }
+        }
+        .onChange(of: session.image) { painting = false }
         .background(Color(white: 0.075).ignoresSafeArea())
         .preferredColorScheme(.dark)
         .task { await session.resume() }

@@ -1,6 +1,7 @@
 import Foundation
 import RedlampDocument
 import RedlampEngineAPI
+import SwiftUI
 import Testing
 
 @Suite(.serialized)
@@ -64,8 +65,6 @@ struct PhotoSessionTests {
     }
 }
 
-import SwiftUI
-
 extension PhotoSessionTests {
     @Test func `canvas renders different regions at zoom`() throws {
         let width = 120
@@ -94,5 +93,65 @@ extension PhotoSessionTests {
         let left = try sample(60), right = try sample(-60)
         #expect(left[0] > 200 && left[1] < 10)
         #expect(right[1] > 200 && right[0] < 10)
+    }
+}
+
+extension PhotoSessionTests {
+    @Test func `pressure mask persists and memory warning stops export`() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let session = PhotoSession(root: root)
+        await session.open(Self.sample)
+        let before = try #require(session.preview)
+        var brush = PencilStroke(
+            canvas: CGSize(width: 800, height: 600),
+            pixels: CGSize(width: 1200, height: 600),
+            viewport: Viewport(),
+            crop: .full,
+        )
+        let outside = brush.append(CGPoint(x: 400, y: 1), force: 1, maximum: 4)
+        #expect(!outside)
+        let light = brush.append(CGPoint(x: 400, y: 300), force: 1, maximum: 4)
+        #expect(light)
+        let heavy = brush.append(CGPoint(x: 500, y: 300), force: 8, maximum: 4)
+        #expect(heavy)
+        #expect(brush.stroke.pressures == [0.25, 1])
+        session.paint(brush.stroke)
+        await session.waitForPreview()
+        #expect(session.preview?.dataProvider?.data != before.dataProvider?.data)
+        session.exportCopy()
+        #expect(session.exporting)
+        await Task.yield()
+        await session.memoryWarning()
+        #expect(session.preview == nil && session.suspended && !session.exporting && session.shareURL == nil)
+        #expect(!FileManager.default.fileExists(atPath: root.appending(path: "Shares").path))
+        await session.recover()
+        #expect(session.preview != nil && !session.suspended)
+        let shape = try #require(session.document.recipe.masks.first?.components.first?.shape)
+        guard case let .brush(loaded) = shape else { Issue.record("Missing pressure mask"); return }
+        #expect(loaded.strokes == [brush.stroke])
+        session.exportCopy()
+        session.cancelExport()
+        await session.waitForExport()
+        #expect(session.shareURL == nil && !session.exporting)
+    }
+
+    @Test func `brush mapping after rotation and split`() throws {
+        for canvas in [
+            CGSize(width: 320, height: 750),
+            CGSize(width: 1024, height: 768),
+            CGSize(width: 768, height: 1024),
+        ] {
+            var brush = PencilStroke(
+                canvas: canvas,
+                pixels: CGSize(width: 1200, height: 800),
+                viewport: Viewport(scale: 2),
+                crop: CropRect(left: 0.2, top: 0.1, right: 0.6, bottom: 0.9),
+            )
+            let center = brush.append(CGPoint(x: canvas.width / 2, y: canvas.height / 2), force: 2, maximum: 3)
+            #expect(center)
+            let point = try #require(brush.stroke.points.first)
+            #expect(abs(point.x - 0.4) < 0.0001 && abs(point.y - 0.5) < 0.0001)
+        }
     }
 }

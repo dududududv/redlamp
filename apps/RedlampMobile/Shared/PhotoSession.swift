@@ -98,6 +98,85 @@ final class PhotoSession {
     @ObservationIgnored private var engine: RedlampEngine?
     @ObservationIgnored private var task: Task<Void, Never>?
     private var generation = 0
+    private(set) var suspended = false
+    private(set) var exporting = false
+    private(set) var shareURL: URL?
+    @ObservationIgnored private var exportTask: Task<Void, Never>?
+    private var pressureGeneration = 0
+
+    func paint(_ stroke: BrushStroke) {
+        guard !stroke.points.isEmpty else { return }
+        edit {
+            var layer = MaskLayer(name: "画笔", components: [MaskComponent(shape: .brush(BrushMask(strokes: [stroke])))])
+            layer[.localExposure] = 0.75
+            $0.recipe.masks.append(layer)
+        }
+    }
+
+    func clearShare() {
+        if let shareURL {
+            try? FileManager.default.removeItem(at: shareURL)
+        }
+        shareURL = nil
+    }
+
+    func exportCopy() {
+        guard let engine, let image, !busy, !exporting, !suspended else { return }
+        clearShare()
+        exporting = true
+        var request = StillRequest(recipe: document.recipe, maxLongEdge: 2560, purpose: .export)
+        request.source = image
+        let folder = library.root.appending(path: "Shares")
+        exportTask = Task {
+            defer { exporting = false }
+            do {
+                try Task.checkCancellation()
+                let result = try await engine.renderStill(request)
+                try Task.checkCancellation()
+                let copy = try await ShareCopy.write(result, to: folder)
+                guard !Task.isCancelled else {
+                    try? FileManager.default.removeItem(at: copy)
+                    return
+                }
+                shareURL = copy
+            } catch {
+                if !Task.isCancelled {
+                    self.error = "导出失败，已保留编辑。\n\(error.localizedDescription)"
+                }
+            }
+        }
+    }
+
+    func cancelExport() {
+        exportTask?.cancel()
+    }
+
+    func waitForExport() async {
+        await exportTask?.value
+    }
+
+    func memoryWarning() async {
+        generation += 1
+        pressureGeneration += 1
+        task?.cancel()
+        cancelExport()
+        suspended = true
+        preview = nil
+        undoStack.removeAll()
+        let active = engine
+        engine = nil
+        await active?.releaseResources()
+        await waitForExport()
+    }
+
+    func recover() async {
+        guard suspended, !busy else { return }
+        if let image {
+            await open(image, importing: false)
+        } else {
+            suspended = false
+        }
+    }
 
     init(root: URL = URL.applicationSupportDirectory.appending(path: "MobileLibrary")) {
         library = MobileLibrary(root: root)
@@ -113,7 +192,8 @@ final class PhotoSession {
     }
 
     func open(_ url: URL, importing: Bool = true) async {
-        guard !busy else { return }
+        guard !busy, !exporting else { return }
+        let pressure = pressureGeneration
         busy = true
         defer { busy = false }
         generation += 1
@@ -126,12 +206,16 @@ final class PhotoSession {
             if importing {
                 staged = source.deletingLastPathComponent()
             }
+            guard pressureGeneration == pressure else { throw CancellationError() }
             let stored = try SidecarStore().loadThrowing(for: source) ?? Sidecar(recipe: EditRecipe())
             let renderer = try engine ?? RedlampEngine()
             engine = renderer
             _ = try await renderer.open(source)
             let result = try await Self.render(renderer, source: source, recipe: stored.recipe)
+            guard pressureGeneration == pressure else { throw CancellationError() }
             try library.remember(source)
+            suspended = false
+            clearShare()
             image = source
             document = stored
             preview = result
@@ -141,6 +225,7 @@ final class PhotoSession {
             if let staged {
                 try? FileManager.default.removeItem(at: staged)
             }
+            guard pressureGeneration == pressure else { return }
             self.error = "无法打开照片或读取编辑。\n\(error.localizedDescription)"
             if let image {
                 _ = try? await engine?.open(image)
@@ -183,11 +268,12 @@ final class PhotoSession {
     }
 
     private func store(_ next: Sidecar) -> Bool {
-        guard !busy, let image else { return false }
+        guard !busy, !suspended, !exporting, let image else { return false }
         do {
             var saved = next
             saved.modified = Date()
             try SidecarStore().save(saved, for: image)
+            clearShare()
             document = saved
             refresh(saved.recipe)
             return true
