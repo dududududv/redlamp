@@ -7,7 +7,7 @@ struct AssistantView: View {
     static let windowID = "editing-assistant"
     let model: EditorModel
     @State private var session = DesktopSession()
-    @State private var service = "Codex"
+    @State private var service = "agy"
     @State private var preview = false
     @State private var suggestions = false
     @State private var instruction = ""
@@ -96,20 +96,20 @@ struct AssistantView: View {
                     Button("Cancel") { request?.cancel(); session.review.reject() }
                 }
             }
-        } else if service == "Codex" {
+        } else {
             Section {
                 TextField("Describe the adjustment", text: $instruction, axis: .vertical)
                     .lineLimit(2 ... 5).accessibilityIdentifier("assistant.instruction")
                 if let issue {
                     Text(issue).foregroundStyle(.red).font(.callout)
                 }
-                Button("Send to Codex") { generate() }
+                Button("Send to \(service)") { generate() }
                     .disabled(instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || instruction.utf8
                         .count > 2048)
                     .accessibilityIdentifier("assistant.generate")
             } footer: {
                 Text(
-                    "Sends only this instruction and 11 current slider values and ranges to Codex. Both previews render locally. Review before applying.",
+                    "Sends only this instruction and 11 current slider values and ranges to \(service). Both previews render locally. Review before applying.",
                 )
             }
         }
@@ -123,6 +123,12 @@ struct AssistantView: View {
                 try await session.review.propose(id: UUID()) { base in
                     try await AdjustmentProvider.suggest(text, for: base, service: service)
                 }
+            } catch AdjustmentProvider.Failure.authorization {
+                guard !Task.isCancelled, session.code != nil else { return }
+                issue = String(localized: "Sign in with agy acp --login in Terminal and try again.")
+            } catch AdjustmentProvider.Failure.missing {
+                guard !Task.isCancelled, session.code != nil else { return }
+                issue = String(localized: "Install the selected command-line client first.")
             } catch {
                 guard !Task.isCancelled, session.code != nil else { return }
                 issue =

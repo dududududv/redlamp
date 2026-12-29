@@ -93,6 +93,26 @@ extension WindowMemoryBench {
             check(model.recipe == original && model.history.count == history, "reject or duplicate")
             if let live {
                 check(photo?.pathExtension == "png" && model.info?.pixelSize.width == 1024, "use a synthetic QA chart")
+                if live == "agy" {
+                    let attempt = Task {
+                        try await session.review.propose(id: UUID()) { base in
+                            try await AdjustmentProvider.suggest("曝光提高半档。", for: base, service: live)
+                        }
+                    }
+                    try await Task.sleep(for: .seconds(2))
+                    check(session.review.rendering, "expected pending ACP request")
+                    attempt.cancel()
+                    session.review.reject()
+                    do {
+                        try await attempt.value
+                        throw CocoaError(.fileReadCorruptFile)
+                    } catch is CancellationError {}
+                    check(
+                        session.review.draft == nil && model.recipe == original && model.history.count == history,
+                        "cancel",
+                    )
+                    print("PASS agy cancellation")
+                }
                 try await session.review.propose(id: UUID()) { base in
                     try await AdjustmentProvider.suggest("曝光提高半档，高光减 20，阴影增加 15，不改其他参数。", for: base, service: live)
                 }

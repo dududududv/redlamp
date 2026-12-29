@@ -168,7 +168,7 @@ struct DesktopSessionTests {
         let initial = model.recipe
         let adjustment = Data(#"{"adjustments":[{"key":"basic.exposure","value":0.5}]}"#.utf8)
         for disconnect in [false, true] {
-            try session.authorize(model, service: "Codex", preview: false, suggestions: true)
+            try session.authorize(model, service: "agy", preview: false, suggestions: true)
             await #expect(throws: AdjustmentReview.Failure.self) {
                 try await session.review.propose(id: UUID()) { _ in
                     if disconnect {
@@ -181,6 +181,23 @@ struct DesktopSessionTests {
             }
             #expect(!session.review.canAccept && session.review.draft == nil)
             #expect(model.recipe == initial)
+        }
+        try session.authorize(model, service: "agy", preview: false, suggestions: true)
+        try await session.review.propose(id: UUID()) { _ in
+            try AdjustmentACP.result(String(decoding: adjustment, as: UTF8.self))
+        }
+        #expect(session.review.accept())
+        #expect(model.recipe[.exposure] == 0.5)
+        model.undo()
+        #expect(model.recipe == initial)
+    }
+
+    @Test func `ACP requires one complete structured message`() throws {
+        let output = #"{"adjustments":[{"key":"basic.exposure","value":0.5}]}"#
+        let fenced = try AdjustmentACP.result("```json\n" + output + "\n```")
+        #expect(try AdjustmentReview.parse(fenced)[.exposure] == 0.5)
+        for text in ["", "Apply this " + output, output + output, String(output.dropLast())] {
+            #expect(throws: (any Error).self) { try AdjustmentACP.result(text) }
         }
     }
 

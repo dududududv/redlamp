@@ -3876,7 +3876,9 @@
 "Assistant adjustment" = "助手调整";
 "Preparing comparison…" = "正在准备前后对照…";
 "Describe the adjustment" = "描述你想要的效果";
-"Send to Codex" = "发送给 Codex";
+"Send to %@" = "发送给 %@";
 "Preview failed. The original edit is unchanged." = "预览失败，未更改现有编辑。";
-"Sends only this instruction and 11 current slider values and ranges to Codex. Both previews render locally. Review before applying." = "只向 Codex 发送这段要求和当前照片的 11 项滑块数值及范围。前后对照在本机渲染，确认后才会应用。";
+"Sends only this instruction and 11 current slider values and ranges to %@. Both previews render locally. Review before applying." = "只向 %@ 发送这段要求和当前照片的 11 项滑块数值及范围。前后对照在本机渲染，确认后才会应用。";
 "No usable adjustment. Check the client login or try a more specific instruction." = "未收到可用的调整。请检查客户端登录状态，或换一种更具体的说法。";
+"Sign in with agy acp --login in Terminal and try again." = "请在终端运行 agy acp --login 登录后重试。";
+"Install the selected command-line client first." = "请先安装所选服务的命令行客户端。";
