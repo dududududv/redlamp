@@ -710,6 +710,26 @@ static inline float3 borderColor(constant BorderParams &b, float2 q, float pixel
     return color;
 }
 
+// D65 Display P3 to BT.2020, followed by the inverse ST 2084 EOTF.
+// Keep reference white (203 cd/m²) and the two-stop ceiling independent of the screen.
+static inline float3 encodePQ(float3 p3) {
+    float3 rgb = float3(dot(p3, float3(0.7538330f, 0.1985974f, 0.0475696f)),
+                        dot(p3, float3(0.0457438f, 0.9417772f, 0.0124790f)),
+                        dot(p3, float3(-0.0012103f, 0.0176017f, 0.9836086f)));
+    float3 y = pow(clamp(rgb, 0.0f, 4.0f) * 0.0203f, float3(2610.0f / 16384.0f));
+    return pow((3424.0f / 4096.0f + (2413.0f / 128.0f) * y) /
+               (1.0f + (2392.0f / 128.0f) * y), float3(2523.0f / 32.0f));
+}
+
+kernel void rl_encode_pq(
+    texture2d<float, access::read> linear [[texture(0)]],
+    texture2d<float, access::write> out [[texture(1)]],
+    uint2 gid [[thread_position_in_grid]])
+{
+    if (gid.x >= out.get_width() || gid.y >= out.get_height()) return;
+    out.write(float4(encodePQ(linear.read(gid).rgb), 1.0f), gid);
+}
+
 // Fills the border around the photo, which rl_develop has already drawn into its rect, in the same
 // output encoding.
 kernel void rl_border(
@@ -734,7 +754,8 @@ kernel void rl_border(
     encoded = srgbEncode3(gamutMap(rec2020, p));
     int encoding = int(p.geometry.z);
     float3 result = encoding == 4 ? rec2020ToOKLab(rec2020)
-        : encoding == 0 || encoding == 3 || encoding == 6 || encoding == 8 || encoding == 9 ? srgbDecode3(encoded) : encoded;
+        : encoding == 0 || encoding == 3 || encoding == 6 || encoding >= 8 ? srgbDecode3(encoded) : encoded;
+    if (encoding == 11) result = encodePQ(result);
     out.write(float4(result, 1.0f), gid);
 }
 
@@ -1514,15 +1535,20 @@ kernel void rl_develop(
     // Where rotation or Transform leaves no photo, the frame is white, as Lightroom's is.
     if (outsideImage) encoded = float3(1.0f);
     float3 result = encoding == 4 ? rec2020ToOKLab(srgbDecode3(encoded))
-        : encoding == 0 || encoding == 3 || encoding == 6 || encoding == 8 || encoding == 9 ? srgbDecode3(encoded) : encoded;
+        : encoding == 0 || encoding == 3 || encoding == 6 || encoding >= 8 ? srgbDecode3(encoded) : encoded;
     // Preserve scene separation above white even where the SDR shoulder has flattened.
     // A unit gain below white keeps midtones identical. The shoulder approaches two stops
     // without a hard clip. Gate it with developed luminance so darkened areas stay dark.
     float auxiliary = encoding == 6 ? luma : 1.0f;
-    if (encoding == 9 && !outsideImage) {
+    if (encoding >= 9 && !outsideImage) {
         float excess = max(dot(scene / whitePoint, kRec2020Luma) - 1.0f, 0.0f);
         float gate = smoothstep(0.45f, 0.92f, dot(result, float3(0.229f, 0.692f, 0.079f)));
         auxiliary = 1.0f + 3.0f * gate * saturate(excess / (3.0f + excess));
+    }
+    if (encoding == 10 || encoding == 11) {
+        result *= auxiliary;
+        if (encoding == 11) result = encodePQ(result);
+        auxiliary = 1.0f;
     }
     out.write(float4(result, auxiliary), gid + uint2(p.outputOrigin.xy));
 }

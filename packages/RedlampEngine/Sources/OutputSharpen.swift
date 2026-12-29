@@ -15,15 +15,17 @@ enum OutputSharpen {
         medium: SharpeningMedium = .screen,
         colorSpace: OutputColorSpace,
         workingGamut: Bool = false,
+        hdrPQ: Bool = false,
         kernels: KernelLibrary,
         commands: any MTLCommandBuffer,
     ) throws {
         guard let encoder = commands.makeComputeCommandEncoder() else { throw EngineError.gpuUnavailable }
         if sharpening == .off {
-            encoder.setComputePipelineState(kernels.encodeSRGB)
+            let pipeline = hdrPQ ? kernels.encodePQ : kernels.encodeSRGB
+            encoder.setComputePipelineState(pipeline)
             encoder.setTexture(linear, index: 0)
             encoder.setTexture(output, index: 1)
-            encoder.dispatchGrid(width: output.width, height: output.height, pipeline: kernels.encodeSRGB)
+            encoder.dispatchGrid(width: output.width, height: output.height, pipeline: pipeline)
         } else {
             encoder.label = "Output sharpening"
             // Print presets compensate for ink spread within the same single 3x3 pass.

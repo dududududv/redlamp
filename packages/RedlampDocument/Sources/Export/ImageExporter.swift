@@ -114,6 +114,13 @@ public enum ImageExporter {
     }
 
     private static func prepared(_ source: CGImage, settings: ExportSettings, date: Date?) throws -> CGImage {
+        if settings.exportsHDR {
+            guard source.bitsPerComponent == 16, source.colorSpace?.name == CGColorSpace.itur_2100_PQ,
+                  settings.watermark == nil else { throw ExportError.cannotEncode(.png) }
+            return source
+        }
+        guard source.colorSpace?.name != CGColorSpace.itur_2100_PQ
+        else { throw ExportError.cannotEncode(settings.format) }
         let image = try settings.watermark?.apply(to: source, date: date) ?? source
         guard let output = settings.outputICC else { return image }
         guard settings.format.supportsOutputICC else { throw ExportError.cannotEncode(settings.format) }

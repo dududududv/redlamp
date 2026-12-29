@@ -940,6 +940,21 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
             size = size.fitted(within: PixelSize(width: limit, height: limit))
         }
         prepareDetail(forOversizedFrame: false)
+        if request.hdrPQ {
+            guard session.isRaw else {
+                throw EngineError
+                    .renderFailed(String(localized: "HDR PNG requires a RAW photo. Turn off HDR for SDR files."))
+            }
+            guard request.purpose == .export, request.bitsPerComponent == 16, !request.workingGamutForICC,
+                  request.maskOverlay == nil, request.outputSharpening == .off else {
+                throw EngineError
+                    .renderFailed(
+                        String(
+                            localized: "HDR PNG requires 16-bit output without ICC conversion or output sharpening.",
+                        ),
+                    )
+            }
+        }
         let sixteenBit = request.bitsPerComponent > 8
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: sixteenBit ? .rgba16Unorm : .rgba8Unorm,
@@ -951,7 +966,7 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
         if request.purpose == .export, size != developed, request.maskOverlay == nil {
             try developDownscaled(request, session: session, into: texture, size: size, cacheDetail: isOpen)
         } else {
-            let encoding: OutputEncoding = request
+            let encoding: OutputEncoding = request.hdrPQ ? .hdrPQ : request
                 .workingGamutForICC ? .workingRGB : (request.colorSpace == .sRGB ? .sRGB : .displayP3)
             try developStill(
                 request.recipe, session: session, into: texture, size: size, encoding: encoding,
@@ -968,7 +983,7 @@ public final class RedlampEngine: EditingEngine, @unchecked Sendable {
                 from: MTLRegionMake2D(0, 0, size.width, size.height), mipmapLevel: 0,
             )
         }
-        let colorSpaceName = request.workingGamutForICC ? CGColorSpace
+        let colorSpaceName = request.hdrPQ ? CGColorSpace.itur_2100_PQ : request.workingGamutForICC ? CGColorSpace
             .itur_2020_sRGBGamma : (request.colorSpace == .sRGB ? CGColorSpace.sRGB : CGColorSpace.displayP3)
         let bitmapInfo = CGImageAlphaInfo.noneSkipLast.rawValue
             | (sixteenBit ? CGImageByteOrderInfo.order16Little.rawValue : 0)
@@ -1285,7 +1300,7 @@ extension RedlampEngine {
             return texture
         }
         let fullTexture = try linearTexture(full)
-        let encoding: OutputEncoding = request
+        let encoding: OutputEncoding = request.hdrPQ ? .linearHDR : request
             .workingGamutForICC ? .linearWorkingRGB : (request.colorSpace == .sRGB ? .linearSRGB : .linear)
         try developStill(
             request.recipe, session: session, into: fullTexture, size: full, encoding: encoding,
@@ -1299,7 +1314,7 @@ extension RedlampEngine {
         )
         try OutputSharpen.encode(
             scaled, into: texture, sharpening: request.outputSharpening, medium: request.sharpeningMedium,
-            colorSpace: request.colorSpace, workingGamut: request.workingGamutForICC,
+            colorSpace: request.colorSpace, workingGamut: request.workingGamutForICC, hdrPQ: request.hdrPQ,
             kernels: kernels, commands: commands,
         )
         try finish(commands)

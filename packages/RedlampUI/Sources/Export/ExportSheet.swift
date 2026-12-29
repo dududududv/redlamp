@@ -170,11 +170,14 @@ public struct ExportSheet: View {
                 sizing: $settings.sizing,
                 sharpening: $settings.sharpening,
                 sharpeningMedium: $settings.sharpeningMedium,
+                hdr: settings.exportsHDR,
             )
-            WatermarkSection(mark: $settings.watermark, size: photoSize.map { size in
-                let canvas = recipe.map { settings.sizingSource(recipe: $0, size: size) } ?? size
-                return settings.sizing.isValid ? settings.sizing.resolve(canvas) : canvas
-            }, date: captureDate)
+            if !settings.exportsHDR || settings.watermark != nil {
+                WatermarkSection(mark: $settings.watermark, size: photoSize.map { size in
+                    let canvas = recipe.map { settings.sizingSource(recipe: $0, size: size) } ?? size
+                    return settings.sizing.isValid ? settings.sizing.resolve(canvas) : canvas
+                }, date: captureDate)
+            }
             Section {
                 Picker(String(localized: "Metadata"), selection: $settings.metadata) {
                     ForEach(ExportMetadataPolicy.allCases, id: \.self) { Text($0.name).tag($0) }
@@ -200,6 +203,9 @@ public struct ExportSheet: View {
         }
         if let problem = plan.problem {
             return problem
+        }
+        if settings.exportsHDR, settings.watermark != nil {
+            return String(localized: "Turn off the watermark or choose SDR to export.")
         }
         if !settings.sizing.isValid {
             return String(localized: "Enter a size above zero.")

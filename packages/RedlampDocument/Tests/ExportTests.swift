@@ -148,6 +148,45 @@ struct ExportReadingTests {
 }
 
 struct ExportWriterTests {
+    @Test func `PNG HDR requires PQ pixels and keeps the SDR preset intact`() throws {
+        var settings = ExportSettings()
+        settings.setFormat(.png)
+        settings.colorSpace = .displayP3
+        settings.bitDepth = 8
+        settings.sharpening = .high
+        let original = settings
+        settings.hdrPNG = true
+        let preset = try JSONDecoder().decode(ExportSettings.self, from: JSONEncoder().encode(settings))
+        #expect(preset == settings)
+        let source = URL(fileURLWithPath: "/example.arw")
+        let size = PixelSize(width: 256, height: 192)
+        let request = preset.stillRequest(recipe: EditRecipe(), source: source, size: size)
+        #expect(request.hdrPQ && !request.workingGamutForICC)
+        #expect(request.outputSharpening == .off && request.bitsPerComponent == 16)
+        let pq = Self.image(bits: 16, space: CGColorSpace.itur_2100_PQ)
+        let plain = Self.image(space: CGColorSpace.displayP3)
+        #expect(throws: ExportError.self) { try ImageExporter.encode(plain, settings: preset) }
+        #expect(throws: ExportError.self) { try ImageExporter.encode(pq, settings: original) }
+        let hdr = try ImageExporter.encode(pq, settings: preset)
+        let input = try #require(CGImageSourceCreateWithData(hdr as CFData, nil))
+        let image = try #require(CGImageSourceCreateImageAtIndex(input, 0, nil))
+        #expect(image.bitsPerComponent == 16)
+        #expect(image.colorSpace?.name == CGColorSpace.itur_2100_PQ)
+        #expect(hdr.range(of: Data([99, 73, 67, 80, 9, 16, 0, 1])) != nil)
+        settings.hdrPNG = false
+        #expect(settings == original)
+        let sdr = try ImageExporter.encode(plain, settings: settings)
+        let fallback = try #require(CGImageSourceCreateWithData(sdr as CFData, nil))
+        let decoded = try #require(CGImageSourceCreateImageAtIndex(fallback, 0, nil))
+        #expect(decoded.bitsPerComponent == 8 && decoded.colorSpace?.name == CGColorSpace.displayP3)
+        settings.hdrPNG = true
+        settings.setFormat(.jpeg)
+        settings.setFormat(.png)
+        #expect(!settings.exportsHDR)
+        let old = try JSONDecoder().decode(ExportSettings.self, from: Data(#"{"format":"png"}"#.utf8))
+        #expect(!old.exportsHDR)
+    }
+
     /// A gradient with some noise, so lossy sizes respond to quality.
     static func image(
         bits: Int = 8,

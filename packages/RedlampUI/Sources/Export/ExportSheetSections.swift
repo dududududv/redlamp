@@ -176,42 +176,52 @@ struct ExportFileSection: View {
                     Toggle(String(localized: "Limit file size to"), isOn: $settings.limitsFileSize)
                 }
             }
-            if settings.format.bitDepths.count > 1 {
-                Picker(String(localized: "Bit depth"), selection: $settings.bitDepth) {
-                    ForEach(settings.format.bitDepths, id: \.self) { Text("\($0)-bit").tag($0) }
+            if settings.format == .png {
+                Toggle(String(localized: "HDR highlights (RAW only)"), isOn: $settings.hdrPNG)
+                    .automationIdentifier("export.hdrPNG")
+            }
+            if settings.exportsHDR {
+                LabeledContent(String(localized: "Color space")) {
+                    Text(verbatim: "BT.2100 PQ · 16 bit")
                 }
-                .pickerStyle(.segmented)
-            }
-            LabeledContent(String(localized: "Color space")) {
-                Menu {
-                    ForEach(OutputColorSpace.allCases, id: \.self) { space in
-                        Button(space.name) { settings.outputICC = nil; settings.colorSpace = space }
+            } else {
+                if settings.format.bitDepths.count > 1 {
+                    Picker(String(localized: "Bit depth"), selection: $settings.bitDepth) {
+                        ForEach(settings.format.bitDepths, id: \.self) { Text("\($0)-bit").tag($0) }
                     }
-                    if settings.format.supportsOutputICC {
-                        Divider()
-                        Button("Adobe RGB (1998)") { settings.outputICC = .adobeRGB }
-                        Button("ProPhoto RGB") { settings.outputICC = .proPhoto }
-                        Button(String(localized: "Choose RGB ICC…")) { choosingICC = true }
-                    }
-                } label: {
-                    Text(settings.outputICC?.name ?? settings.colorSpace.name).lineLimit(1).truncationMode(.middle)
+                    .pickerStyle(.segmented)
                 }
-                .automationIdentifier("export.colorProfile")
-            }
-            .fileImporter(
-                isPresented: $choosingICC,
-                allowedContentTypes: [
-                    UTType(filenameExtension: "icc") ?? .data,
-                    UTType(filenameExtension: "icm") ?? .data,
-                ],
-            ) { result in
-                do { settings.outputICC = try ExportICC.load(result.get()) } catch { profileError = true }
-            }
-            .alert(
-                String(localized: "Choose an RGB output profile. The previous selection is unchanged."),
-                isPresented: $profileError,
-            ) {
-                Button(String(localized: "OK")) {}
+                LabeledContent(String(localized: "Color space")) {
+                    Menu {
+                        ForEach(OutputColorSpace.allCases, id: \.self) { space in
+                            Button(space.name) { settings.outputICC = nil; settings.colorSpace = space }
+                        }
+                        if settings.format.supportsOutputICC {
+                            Divider()
+                            Button("Adobe RGB (1998)") { settings.outputICC = .adobeRGB }
+                            Button("ProPhoto RGB") { settings.outputICC = .proPhoto }
+                            Button(String(localized: "Choose RGB ICC…")) { choosingICC = true }
+                        }
+                    } label: {
+                        Text(settings.outputICC?.name ?? settings.colorSpace.name).lineLimit(1).truncationMode(.middle)
+                    }
+                    .automationIdentifier("export.colorProfile")
+                }
+                .fileImporter(
+                    isPresented: $choosingICC,
+                    allowedContentTypes: [
+                        UTType(filenameExtension: "icc") ?? .data,
+                        UTType(filenameExtension: "icm") ?? .data,
+                    ],
+                ) { result in
+                    do { settings.outputICC = try ExportICC.load(result.get()) } catch { profileError = true }
+                }
+                .alert(
+                    String(localized: "Choose an RGB output profile. The previous selection is unchanged."),
+                    isPresented: $profileError,
+                ) {
+                    Button(String(localized: "OK")) {}
+                }
             }
         } header: {
             Text(String(localized: "File"))
@@ -221,7 +231,12 @@ struct ExportFileSection: View {
     }
 
     private var footer: String {
-        switch settings.format {
+        if settings.exportsHDR {
+            return String(
+                localized: "Turn off HDR to export a separate SDR PNG. HDR uses fixed color settings without output sharpening or watermarks.",
+            )
+        }
+        return switch settings.format {
         case .jpeg: String(localized: "Lossy and 8-bit: opens everywhere.")
         case .heic: String(
                 localized: "Lossy, about half the size of a JPEG of the same quality. 10-bit avoids banding in skies.",
@@ -281,6 +296,7 @@ struct ExportSizeSection: View {
     @Binding var sizing: ExportSizing
     @Binding var sharpening: OutputSharpening
     @Binding var sharpeningMedium: SharpeningMedium
+    var hdr = false
 
     var body: some View {
         Section {
@@ -330,7 +346,7 @@ struct ExportSizeSection: View {
                     Text(readout(photoSize)).monospacedDigit().foregroundStyle(.secondary)
                 }
             }
-            if sizing.mode != .full {
+            if !hdr, sizing.mode != .full {
                 Picker(String(localized: "Sharpening"), selection: $sharpening) {
                     ForEach(OutputSharpening.allCases, id: \.self) { Text($0.name).tag($0) }
                 }

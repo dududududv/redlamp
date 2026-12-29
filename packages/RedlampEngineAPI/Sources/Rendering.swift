@@ -213,6 +213,8 @@ public struct StillRequest: Sendable, Hashable {
     /// Intermediate for a subsequent ICC transform. Keep all working primaries
     /// in the returned tagged image, including colours outside Display P3.
     public var workingGamutForICC = false
+    /// RAW export only. BT.2100 PQ, with SDR reference white at 203 cd/m².
+    public var hdrPQ = false
 
     public init(
         recipe: EditRecipe,

@@ -3897,3 +3897,8 @@
 "Scores compare this selection only. Existing edits and increased clipping start unchecked. Ratings and originals stay unchanged." = "清晰度只在本组选片中比较。参考图以外已有编辑的照片，以及高光溢出增加的照片，默认不勾选。不会更改星级或原片。";
 "Sharpness unavailable" = "暂无清晰度评分";
 "Preview RAW highlights in HDR. Clipping warnings use SDR." = "以 HDR 预览 RAW 高光。开启剪切警告时使用 SDR。";
+"HDR highlights (RAW only)" = "HDR 高光（仅 RAW）";
+"Turn off HDR to export a separate SDR PNG. HDR uses fixed color settings without output sharpening or watermarks." = "关闭 HDR 可另存 SDR PNG。HDR 使用固定色彩空间，不支持输出锐化和水印。";
+"Turn off the watermark or choose SDR to export." = "请先关闭水印，或改用 SDR 导出。";
+"HDR PNG requires a RAW photo. Turn off HDR for SDR files." = "HDR PNG 仅支持 RAW 原片。请关闭 HDR 后再导出普通照片。";
+"HDR PNG requires 16-bit output without ICC conversion or output sharpening." = "HDR PNG 需要 16 位输出，不支持 ICC 转换或输出锐化。";

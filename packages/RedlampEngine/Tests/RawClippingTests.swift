@@ -1,4 +1,6 @@
+import CoreGraphics
 import Foundation
+import ImageIO
 import IOSurface
 import RedlampEngineAPI
 import Testing
@@ -89,6 +91,61 @@ struct RawClippingTests {
         request.showClipping = false
         request.includeHighlightGain = false
         try check(engine.renderFrame(request, session: session), hdr: false)
+    }
+
+    @Test func `PQ full and reduced exports keep RAW highlight steps in absolute light`() throws {
+        let levels: [Float] = [0.02, 0.10, 0.25, 0.48, 0.70, 0.94]
+        let session = try detail.makeSession(.bayer, width: 384, height: 128, noiseScale: 0) { x, _ in
+            levels[x / 64]
+        }
+        let engine = try RedlampEngine()
+        var recipe = EditRecipe()
+        recipe[.exposure] = 3
+        var preview = RenderRequest(recipe: recipe, targetSize: PixelSize(width: 384, height: 128))
+        preview.includeHighlightGain = true
+        let surface = try engine.renderFrame(preview, session: session).surface
+        let expected = (0 ..< 6).map { index -> Double in
+            IOSurfaceLock(surface, .readOnly, nil)
+            defer { IOSurfaceUnlock(surface, .readOnly, nil) }
+            let row = (IOSurfaceGetBaseAddress(surface) + 64 * IOSurfaceGetBytesPerRow(surface))
+                .assumingMemoryBound(to: Float16.self)
+            let offset = (index * 64 + 32) * 4
+            let y = 0.228975 * Double(row[offset]) + 0.691739 * Double(row[offset + 1]) + 0.079287 *
+                Double(row[offset + 2])
+            return 203 * y * Double(row[offset + 3])
+        }
+        func nits(_ code: UInt16) -> Double {
+            let x = pow(Double(code) / 65535, 32 / 2523.0)
+            return 10000 * pow(max(0, x - 3424 / 4096.0) / (2413 / 128.0 - 2392 / 128.0 * x), 16384 / 2610.0)
+        }
+        var request = StillRequest(recipe: recipe, bitsPerComponent: 16, purpose: .export)
+        request.hdrPQ = true
+        for width in [384, 192] {
+            request.maxLongEdge = width
+            let image = try engine.renderStillNow(request, session: session)
+            #expect(image.colorSpace?.name == CGColorSpace.itur_2100_PQ)
+            #expect(image.width == width)
+            let data = try #require(image.dataProvider?.data)
+            let bytes = try #require(CFDataGetBytePtr(data))
+            let row = UnsafeRawPointer(bytes + image.height / 2 * image.bytesPerRow)
+                .assumingMemoryBound(to: UInt16.self)
+            var measured = [Double]()
+            for i in levels.indices {
+                let offset = (2 * i + 1) * width / 12 * 4
+                let y = 0.2627 * nits(row[offset]) + 0.678 * nits(row[offset + 1]) + 0.0593 * nits(row[offset + 2])
+                measured.append(y)
+                #expect(abs(y - expected[i]) < 1.5)
+            }
+            #expect(measured[3] > 203 && measured[4] > measured[3] && measured[5] > measured[4])
+            if let directory = ProcessInfo.processInfo.environment["REDLAMP_HDR_TEST_OUTPUT"] {
+                let file = URL(fileURLWithPath: directory).appendingPathComponent("steps-\(width).png")
+                let out = try #require(CGImageDestinationCreateWithURL(file as CFURL, "public.png" as CFString, 1, nil))
+                CGImageDestinationAddImage(out, image, nil)
+                #expect(CGImageDestinationFinalize(out))
+            }
+        }
+        request.bitsPerComponent = 8
+        #expect(throws: EngineError.self) { try engine.renderStillNow(request, session: session) }
     }
 
     private func pixels(_ frame: RenderedFrame) -> [SIMD3<Float>] {

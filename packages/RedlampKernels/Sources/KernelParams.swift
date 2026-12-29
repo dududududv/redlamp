@@ -704,4 +704,7 @@ public enum OutputEncoding: Float {
     case linearWorkingRGB = 8
     /// Linear Display P3 with a scene-derived highlight multiplier in the fourth channel.
     case linearWithGain = 9
+    /// Extended linear Display P3 for HDR resampling, and final BT.2100 PQ.
+    case linearHDR = 10
+    case hdrPQ = 11
 }

@@ -1017,6 +1017,16 @@
                     }
                 }
             }
+            if try app.main({ $0.info?.isRaw == true }) {
+                var hdr = ExportSettings()
+                hdr.setFormat(.png)
+                hdr.hdrPNG = true
+                hdr.sizing = ExportSizing(mode: .longEdge)
+                hdr.sizing.longEdge = 800
+                let file = try app.export(hdr, as: "hdr-pq")
+                guard let tags = app.imageProperties(file) else { throw ScenarioFailure("HDR PNG missing") }
+                try app.expect(tags.depth == 16 && tags.space.contains("PQ"), "Unexpected HDR profile: \(tags.space)")
+            }
             for profile in [ExportICC.adobeRGB, .proPhoto] {
                 var settings = ExportSettings()
                 settings.setFormat(.tiff)

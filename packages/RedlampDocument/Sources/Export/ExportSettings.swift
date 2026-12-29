@@ -193,6 +193,11 @@ extension ExportNaming: Codable {
 /// Everything the Export dialog sets.
 public struct ExportSettings: Sendable, Hashable {
     public var format: ExportFormat = .jpeg
+    public var hdrPNG = false
+    public var exportsHDR: Bool {
+        format == .png && hdrPNG
+    }
+
     /// 0–100, for the lossy formats.
     public var quality = 90
     public var limitsFileSize = false
@@ -221,6 +226,9 @@ public struct ExportSettings: Sendable, Hashable {
     /// Changes the format, keeping the bit depth if the new format can hold it.
     public mutating func setFormat(_ format: ExportFormat) {
         self.format = format
+        if format != .png {
+            hdrPNG = false
+        }
         if !format.supportsOutputICC {
             outputICC = nil
         }
@@ -231,7 +239,10 @@ public struct ExportSettings: Sendable, Hashable {
 
     /// The bit depth the file will have.
     public var effectiveBitDepth: Int {
-        format.bitDepths.contains(bitDepth) ? bitDepth : format.defaultBitDepth
+        if exportsHDR {
+            return 16
+        }
+        return format.bitDepths.contains(bitDepth) ? bitDepth : format.defaultBitDepth
     }
 
     /// The render's bits per component: 16 for anything deeper than 8.
@@ -256,12 +267,13 @@ public struct ExportSettings: Sendable, Hashable {
         var request = StillRequest(
             recipe: border.apply(to: recipe),
             maxLongEdge: sizing.maxLongEdge(for: sizingSource(recipe: recipe, size: size)),
-            colorSpace: outputICC == nil ? colorSpace : .displayP3,
+            colorSpace: outputICC == nil && !exportsHDR ? colorSpace : .displayP3,
             bitsPerComponent: outputICC == nil ? bitsPerComponent : 16,
             purpose: .export,
         )
-        request.workingGamutForICC = outputICC != nil
-        request.outputSharpening = sharpening
+        request.hdrPQ = exportsHDR
+        request.workingGamutForICC = !exportsHDR && outputICC != nil
+        request.outputSharpening = exportsHDR ? .off : sharpening
         request.sharpeningMedium = sharpeningMedium
         request.source = source
         return request
@@ -270,7 +282,8 @@ public struct ExportSettings: Sendable, Hashable {
 
 extension ExportSettings: Codable {
     private enum CodingKeys: String, CodingKey {
-        case format, quality, limitsFileSize, fileSizeLimitKB, tiffCompression, bitDepth, colorSpace, sizing, outputICC,
+        case format, hdrPNG, quality, limitsFileSize, fileSizeLimitKB, tiffCompression, bitDepth, colorSpace, sizing,
+             outputICC,
              watermark
         case sharpening, sharpeningMedium, border, metadata, destinationFolder, naming, existingFiles, revealInFinder
     }
@@ -284,6 +297,7 @@ extension ExportSettings: Codable {
         }
         let defaults = ExportSettings()
         format = value(.format, defaults.format)
+        hdrPNG = format == .png && value(.hdrPNG, false)
         quality = min(max(value(.quality, defaults.quality), 0), 100)
         limitsFileSize = value(.limitsFileSize, defaults.limitsFileSize)
         fileSizeLimitKB = max(1, value(.fileSizeLimitKB, defaults.fileSizeLimitKB))
