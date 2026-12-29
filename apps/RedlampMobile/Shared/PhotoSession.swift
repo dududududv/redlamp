@@ -129,7 +129,33 @@ struct MobileLibrary: Sendable {
 final class PhotoSession {
     let library: MobileLibrary
     private(set) var photos: [URL] = []
+    private(set) var pixels: CGSize = .zero
     private(set) var image: URL?
+
+    func crop(aspect: Double?) {
+        var crop = CropRect.full
+        if let aspect {
+            guard aspect.isFinite, aspect > 0, pixels.height > 0, pixels.width > 0 else { return }
+            let relative = aspect / (pixels.width / pixels.height)
+            let width = min(1, relative)
+            let height = min(1, 1 / relative)
+            crop = CropRect(
+                left: (1 - width) / 2,
+                top: (1 - height) / 2,
+                right: (1 + width) / 2,
+                bottom: (1 + height) / 2,
+            )
+        }
+        edit { $0.recipe.crop = crop }
+    }
+
+    func choose(_ look: BuiltInBaseLook) {
+        edit {
+            $0.recipe.baseLook = look.reference
+            $0.recipe.treatment = look == .monochrome ? .blackAndWhite : .color
+        }
+    }
+
     var position: Int {
         image.flatMap { photos.firstIndex(of: $0) } ?? 0
     }
@@ -284,13 +310,14 @@ final class PhotoSession {
             let stored = try SidecarStore().loadThrowing(for: source) ?? Sidecar(recipe: EditRecipe())
             let renderer = try engine ?? RedlampEngine()
             engine = renderer
-            _ = try await renderer.open(source)
+            let info = try await renderer.open(source)
             let result = try await Self.render(renderer, source: source, recipe: stored.recipe)
             guard pressureGeneration == pressure else { throw CancellationError() }
             try library.remember(source, in: nextList)
             photos = nextList
             suspended = false
             clearShare()
+            pixels = CGSize(width: info.pixelSize.width, height: info.pixelSize.height)
             image = source
             document = stored
             preview = result
@@ -347,6 +374,9 @@ final class PhotoSession {
             saved.modified = Date()
             try SidecarStore().save(saved, for: image)
             clearShare()
+            if document.recipe.crop != saved.recipe.crop {
+                viewport = Viewport()
+            }
             let changed = document.recipe != saved.recipe
             document = saved
             if changed {

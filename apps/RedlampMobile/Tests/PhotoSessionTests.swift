@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import RedlampDocument
 import RedlampEngineAPI
 import SwiftUI
@@ -196,5 +197,42 @@ extension PhotoSessionTests {
             let image = try #require(ImageRenderer(content: strip).cgImage)
             #expect(image.width <= 320 && image.height <= 60)
         }
+    }
+}
+
+extension PhotoSessionTests {
+    @Test func `crop look and share survive recovery`() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let session = PhotoSession(root: root)
+        let sample = Self.sample.deletingLastPathComponent().appending(path: "QA02.ARW")
+        let url = FileManager.default.fileExists(atPath: sample.path) ? sample : Self.sample
+        await session.open(url)
+        let original = try #require(session.image)
+        session.crop(aspect: 1)
+        session.choose(.vivid)
+        session.edit { $0.recipe[.exposure] = 0.35 }
+        await session.waitForPreview()
+        let expected = session.document.recipe
+        #expect(expected.baseLook.id == BuiltInBaseLook.vivid.rawValue && !expected.crop.isFull)
+        await session.memoryWarning()
+        await session.recover()
+        #expect(session.document.recipe == expected)
+        session.exportCopy()
+        await session.waitForExport()
+        #expect(session.error == nil)
+        let copy = try #require(session.shareURL)
+        #expect(copy != original)
+        let source = try #require(CGImageSourceCreateWithURL(copy as CFURL, nil))
+        let decoded = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        #expect(abs(decoded.width - decoded.height) <= 1 && max(decoded.width, decoded.height) == 2560)
+        let properties = try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [String: Any])
+        #expect(properties[kCGImagePropertyGPSDictionary as String] == nil)
+        #expect(FileManager.default.contentsEqual(atPath: url.path, andPath: original.path))
+        session.clearShare()
+        #expect(!FileManager.default.fileExists(atPath: copy.path))
+        session.crop(aspect: nil)
+        #expect(session.document.recipe.crop.isFull)
+        await session.waitForPreview()
     }
 }

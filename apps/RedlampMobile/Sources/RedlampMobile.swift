@@ -33,11 +33,7 @@ struct EditorScreen: View {
                 Button("撤销", systemImage: "arrow.uturn.backward") { session.undo() }
                     .disabled(session.undoStack.isEmpty)
                 if session.preview != nil {
-                    if let copy = session.shareURL {
-                        ShareLink(item: copy) { Label("分享副本", systemImage: "square.and.arrow.up") }
-                    } else {
-                        Button("生成分享副本", systemImage: "square.and.arrow.up") { session.exportCopy() }
-                    }
+                    Button("分享副本", systemImage: "square.and.arrow.up") { session.exportCopy() }
                 }
             }
             .labelStyle(.iconOnly).buttonStyle(.glass).controlSize(.large)
@@ -138,6 +134,15 @@ struct EditorScreen: View {
             case let .failure(error): session.error = error.localizedDescription
             }
         }
+        .sheet(isPresented: Binding(get: { session.shareURL != nil }, set: {
+            if !$0 {
+                session.clearShare()
+            }
+        })) {
+            if let copy = session.shareURL {
+                ShareSheet(file: copy)
+            }
+        }
         .alert("Redlamp", isPresented: Binding(
             get: { session.error != nil },
             set: {
@@ -149,4 +154,14 @@ struct EditorScreen: View {
             Button("好", role: .cancel) {}
         } message: { Text(session.error ?? "") }
     }
+}
+
+private struct ShareSheet: UIViewControllerRepresentable {
+    let file: URL
+
+    func makeUIViewController(context _: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [file], applicationActivities: nil)
+    }
+
+    func updateUIViewController(_: UIActivityViewController, context _: Context) {}
 }
