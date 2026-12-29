@@ -71,7 +71,7 @@ public struct WorkingFolder: Sendable, Hashable, Identifiable {
 
     /// A bookmark can resolve by path on the wrong disk. Read the ID from
     /// the saved bookmark, then check a fresh URL without cached resource values.
-    private func matchesVolume(_ candidate: URL) -> Bool {
+    func matchesVolume(_ candidate: URL) -> Bool {
         guard let bookmark else { return true }
         let keys: [URLResourceKey] = [.volumeUUIDStringKey]
         let values = NSURL.resourceValues(forKeys: keys, fromBookmarkData: bookmark)
@@ -136,6 +136,24 @@ extension WorkingFolder: Codable {
 /// but the App Sandbox doesn't reach it through one after a restart.
 public enum FolderAccess {
     public static let isSandboxed = ProcessInfo.processInfo.environment["APP_SANDBOX_CONTAINER_ID"] != nil
+
+    /// Keep the resolved URL alive, and balance only successful starts. A URL
+    /// received directly from a panel can already be readable without a start.
+    public final class Scope: Sendable {
+        public let url: URL
+        public let started: Bool
+
+        public init(_ url: URL) {
+            self.url = url
+            started = FolderAccess.start(url)
+        }
+
+        deinit {
+            if started {
+                FolderAccess.stop(url)
+            }
+        }
+    }
 
     /// A security-scoped bookmark to `url`, which only reads it with `readOnly`; nil where none can
     /// be made.

@@ -25,6 +25,7 @@ public final class ImportPreferences {
     public private(set) var hasDestination: Bool
     /// The destination's and the backup's, which reach them in the App Sandbox.
     @ObservationIgnored private(set) var bookmarks: FolderBookmarks
+    @ObservationIgnored private var scopes: [String: FolderAccess.Scope] = [:]
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
@@ -110,9 +111,14 @@ public final class ImportPreferences {
     /// (ARC-17), at launch: off the main thread, as the folders may be on a disk that's slow to answer.
     public func bookmarkRemembered() async {
         let lacking = bookmarks.lacking(folders)
-        guard !lacking.isEmpty else { return keepBookmarks() }
-        let made = await Task.detached(priority: .utility) { FolderBookmarks.make(for: lacking) }.value
+        let snapshot = bookmarks, requested = folders
+        let (made, restored) = await Task.detached(priority: .utility) {
+            (FolderBookmarks.make(for: lacking), snapshot.restored(for: requested))
+        }.value
         keepBookmarks(adding: made)
+        scopes = restored.filter { path, _ in
+            snapshot.bookmark(for: path) == bookmarks.bookmark(for: path)
+        }
     }
 
     private func remember(_ url: URL) {
@@ -124,6 +130,7 @@ public final class ImportPreferences {
 
     private func keepBookmarks(adding made: [String: Data] = [:]) {
         if bookmarks.keep(folders, adding: made) {
+            scopes = scopes.filter { bookmarks.paths.contains($0.key) }
             saveBookmarks()
         }
     }

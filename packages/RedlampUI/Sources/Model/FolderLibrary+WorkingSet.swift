@@ -147,7 +147,7 @@ public extension FolderLibrary {
             let found = saved.map { ($0, $0.resolve()) }
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                for (root, resolved) in found {
+                for (root, resolved) in found where roots.contains(root) {
                     if let (folder, url) = resolved {
                         if folder != root {
                             replaceRoot(folder)
@@ -295,17 +295,14 @@ public extension FolderLibrary {
     /// Starts access to root `id` through `url`, the URL its bookmark resolved to, for as long as it stays in the
     /// working set: once, however often its path changes.
     private func startAccess(_ id: UUID, at url: URL) {
-        if let started = accessing[id] {
-            guard started != url else { return }
-            FolderAccess.stop(started)
+        if let existing = accessing[id], existing.url == url, existing.started {
+            return
         }
-        accessing[id] = url
-        FolderAccess.start(url)
+        accessing[id] = FolderAccess.Scope(url)
     }
 
     private func stopAccess(_ id: UUID) {
-        guard let url = accessing.removeValue(forKey: id) else { return }
-        FolderAccess.stop(url)
+        accessing[id] = nil
     }
 }
 

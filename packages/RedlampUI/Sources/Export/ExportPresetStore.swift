@@ -13,6 +13,7 @@ public final class ExportPresetStore {
     public private(set) var userPresets: [ExportPreset]
     /// The bookmarks of the folders the presets and Export with Previous export to.
     @ObservationIgnored private(set) var bookmarks: FolderBookmarks
+    @ObservationIgnored private var scopes: [String: FolderAccess.Scope] = [:]
 
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -100,9 +101,14 @@ public final class ExportPresetStore {
     /// launch: off the main thread, as a folder may be on a disk that's slow to answer.
     public func bookmarkRemembered() async {
         let lacking = bookmarks.lacking(folders)
-        guard !lacking.isEmpty else { return keepBookmarks() }
-        let made = await Task.detached(priority: .utility) { FolderBookmarks.make(for: lacking) }.value
+        let snapshot = bookmarks, requested = folders
+        let (made, restored) = await Task.detached(priority: .utility) {
+            (FolderBookmarks.make(for: lacking), snapshot.restored(for: requested))
+        }.value
         keepBookmarks(adding: made)
+        scopes = restored.filter { path, _ in
+            snapshot.bookmark(for: path) == bookmarks.bookmark(for: path)
+        }
     }
 
     private func remember(_ folder: URL?) {
@@ -114,6 +120,7 @@ public final class ExportPresetStore {
 
     private func keepBookmarks(adding made: [String: Data] = [:]) {
         if bookmarks.keep(folders, adding: made) {
+            scopes = scopes.filter { bookmarks.paths.contains($0.key) }
             saveBookmarks()
         }
     }

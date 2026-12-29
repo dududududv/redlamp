@@ -170,7 +170,7 @@ public final class FolderLibrary {
     @ObservationIgnored var lastPhotos: [String: String] = [:]
     @ObservationIgnored var lastPhotoOrder: [String] = []
     /// Roots whose access was started, by ID, and the URL each was started through.
-    @ObservationIgnored var accessing: [UUID: URL] = [:]
+    @ObservationIgnored var accessing: [UUID: FolderAccess.Scope] = [:]
     /// Roots whose bookmark is being made (`add`, `locate`), by ID, and what's saved in place of each meanwhile: the
     /// root as it was for one located again; for one just added, which isn't saved until it has its bookmark, the roots
     /// it took in, if any.

@@ -147,4 +147,21 @@ struct FolderAccessTests {
         let made = FolderBookmarks.make(for: [url.path, root.appending(path: "Nothing").path])
         #expect(made.keys.sorted() == (Self.makesSecurityScoped ? [url.standardizedFileURL.path] : []))
     }
+
+    @Test func `choosing a destination again repairs an invalid grant without reopening an unselected folder`() throws {
+        defer { cleanUp() }
+        let destination = try folder("Publish")
+        let path = destination.standardizedFileURL.path
+        var bookmarks = FolderBookmarks()
+        bookmarks.keep([path], adding: [path: Data([1, 2, 3])])
+        #expect(bookmarks.restored(for: [path]).isEmpty)
+        #expect(bookmarks.remember(destination) == Self.makesSecurityScoped)
+        #expect(bookmarks.restored(for: []).isEmpty)
+        if Self.makesSecurityScoped {
+            let saved = try #require(bookmarks.bookmark(for: path))
+            #expect(FolderAccess.resolve(saved)?.url.standardizedFileURL.path == path)
+            try FileManager.default.moveItem(at: destination, to: root.appending(path: "Renamed"))
+            #expect(bookmarks.restored(for: [path]).isEmpty)
+        }
+    }
 }

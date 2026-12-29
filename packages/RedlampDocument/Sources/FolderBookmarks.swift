@@ -18,14 +18,33 @@ public struct FolderBookmarks: Sendable, Hashable, Codable {
         bookmarks[Self.key(path)]
     }
 
-    /// Makes a bookmark for `url` now, as a panel chooses it, unless it has one: a panel's access lasts
-    /// until the app quits. True when it made one.
+    /// A fresh panel selection can repair a stale or revoked grant, even at the same path.
     @discardableResult
     public mutating func remember(_ url: URL) -> Bool {
         let path = Self.key(url.path)
-        guard bookmarks[path] == nil, let bookmark = FolderAccess.bookmark(for: url) else { return false }
+        if let old = bookmarks[path], let resolved = FolderAccess.resolve(old),
+           !resolved.isStale, Self.key(resolved.url.path) == path {
+            return false
+        }
+        guard let bookmark = FolderAccess.bookmark(for: url) else { return false }
         bookmarks[path] = bookmark
         return true
+    }
+
+    /// Restore a saved destination only at its recorded location. If a bookmark
+    /// followed a rename, never silently redirect a backup or an export.
+    /// Resolve away from the main actor and discard results superseded by a new choice.
+    public func restored(for paths: [String]) -> [String: FolderAccess.Scope] {
+        var scopes: [String: FolderAccess.Scope] = [:]
+        for path in Set(paths.map(Self.key)) {
+            guard let data = bookmarks[path],
+                  let resolved = FolderAccess.resolve(data), Self.key(resolved.url.path) == path else { continue }
+            let access = FolderAccess.Scope(resolved.url)
+            guard access.started, WorkingFolder(path: path, bookmark: data).matchesVolume(resolved.url),
+                  FolderAccess.reach(path) == .listable else { continue }
+            scopes[path] = access
+        }
+        return scopes
     }
 
     /// Those of `paths` without a bookmark.
