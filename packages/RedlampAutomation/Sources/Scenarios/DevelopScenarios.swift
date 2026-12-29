@@ -69,6 +69,12 @@
                 let now = try app.main { $0.baseLook }
                 try app.expect(now == look.reference, "The Base Look is \(now), not \(look)")
             }
+            guard let soft = try app
+                .main({ $0.recipes.currentBaseLooks.first { $0.id == "redlamp/film/soft-cinema" } }) else {
+                throw ScenarioFailure("Soft Cinema is missing from the look picker")
+            }
+            try app.expectRenders("Soft Cinema") { try app.main { $0.setBaseLook(soft.reference) } }
+            try app.wait("pinned Soft Cinema") { $0.baseLook == soft.reference }
             // The Base Look Amount's value takes typing.
             try app.main { $0.expandedPanels = [.basic] }
             app.pause(0.3)

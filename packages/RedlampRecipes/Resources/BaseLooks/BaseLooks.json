@@ -275,6 +275,23 @@
     "version" : 1
   },
   {
+    "file" : "base-soft-cinema.look.lzma",
+    "id" : "redlamp/film/soft-cinema",
+    "look" : {
+      "contrast" : 1,
+      "saturation" : 1,
+      "warmth" : 0
+    },
+    "name" : "Soft Cinema",
+    "summary" : "Open shadows, soft greens and restrained highlights.",
+    "table" : {
+      "sha256" : "9dafb14b48f053a763349ab22d571eee835fe2c36e6902a18447837153f98700",
+      "size" : 33,
+      "space" : "displayRec2020"
+    },
+    "version" : 1
+  },
+  {
     "file" : "base-soft-slide.look.lzma",
     "id" : "redlamp/film/soft-slide",
     "look" : {

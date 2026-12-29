@@ -73,3 +73,37 @@ struct BundledBaseLookTests {
         #expect(throws: BundledLookFile.ReadError.badTable) { try BundledLookFile.decode(cut) }
     }
 }
+
+extension BundledBaseLookTests {
+    @Test func `soft cinema`() throws {
+        let design = try StarterPackLooks.softCinema()
+        let look = try #require(BuiltInBaseLooks.package(id: design.id, version: 1))
+        #expect(look.slot == nil)
+        #expect(BuiltInBaseLooks.package(slot: "cinema")?.id == "redlamp/film/cinema")
+        let table = try #require(try look.definition().table)
+        let expected = try #require(try design.definition().table)
+        #expect(table.size == expected.size)
+        let worst = zip(table.values, expected.values).map { abs(Float($0) - Float($1)) }.max() ?? 0
+        #expect(worst < 0.002)
+        var last: Float = -1
+        for index in 0 ... 1024 {
+            let y = Float(index) / 1024
+            let output = table.sample(.init(repeating: y))
+            #expect(output.x > last)
+            #expect(output.max() - output.min() < 0.0006)
+            last = output.x
+        }
+        for skin: SIMD3<Float> in [[0.72, 0.49, 0.4], [0.38, 0.24, 0.18]] {
+            let result = table.sample(skin)
+            #expect(result.x > result.y && result.y > result.z)
+            #expect(abs(result.x - skin.x) < 0.045)
+        }
+        #expect(table.sample(.init(repeating: 0.08)).x > 0.08)
+        #expect(table.sample(.init(repeating: 1)).x < 1)
+        for color: SIMD3<Float> in [[0.91, 0.12, 0.09], [0.1, 0.8, 0.12], [0.12, 0.3, 0.9]] {
+            let result = table.sample(color)
+            #expect(result.max() - result.min() < color.max() - color.min())
+            #expect(result.max() - result.min() > 0.4)
+        }
+    }
+}

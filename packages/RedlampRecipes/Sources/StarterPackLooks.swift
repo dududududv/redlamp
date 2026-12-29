@@ -119,3 +119,24 @@ public enum StarterPackLooks {
         )
     }
 }
+
+public extension StarterPackLooks {
+    /// A separate creative look. Never redirect a camera card or a pinned Cinema edit.
+    static func softCinema() throws -> BaseLookPackage {
+        var design = LookDesign()
+        design.contrast = -0.12
+        design.pivot = 0.44
+        design.fade = 0.008
+        design.whiteRoll = 0.012
+        design.saturation = 0.89
+        design.chromaScales = [1, 1.08, 0.97, 0.88, 0.95, 0.95, 0.98, 1]
+        design.shadowDesaturation = 0.10
+        design.highlightDesaturation = 0.18
+        return try BaseLookPackage(
+            id: "redlamp/film/soft-cinema",
+            name: "Soft Cinema",
+            summary: "Open shadows, soft greens and restrained highlights.",
+            table: LookSynthesizer.table(for: design, size: 33),
+        )
+    }
+}

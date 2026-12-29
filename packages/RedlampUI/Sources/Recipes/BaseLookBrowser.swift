@@ -213,12 +213,12 @@ struct BaseLookBrowser: View {
                     Image(nsImage: icon).padding(3)
                 }
             }
-            Text(look.name).font(.caption).lineLimit(1)
+            Text(look.reference.displayTitle).font(.caption).lineLimit(1)
             if let profile = model.cameraProfileLooks.first(where: { $0.id == look.id }) {
                 Text(profile.supportLabel).font(.caption2).foregroundStyle(.secondary)
             }
         }
-        .help(look.summary ?? look.name)
+        .help(look.displayHelp ?? look.reference.displayTitle)
         .contentShape(Rectangle())
         .onTapGesture { model.setBaseLook(look.reference) }
         .onHover { inside in

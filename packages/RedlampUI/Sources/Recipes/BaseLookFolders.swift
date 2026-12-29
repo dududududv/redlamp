@@ -224,8 +224,10 @@ enum BaseLookFolders {
 
     private static func entry(_ package: BaseLookPackage, folder: String, kinds: Set<LookEntry.Kind>) -> LookEntry {
         LookEntry(
-            look: package.reference, name: package.name, summary: package.summary, folder: folder, kinds: kinds,
+            look: package.reference, name: package.reference.displayTitle, summary: package.displayHelp, folder: folder,
+            kinds: kinds,
             text: words([
+                package.reference.displayTitle, package.displayHelp,
                 package.name,
                 package.summary,
                 folder,
@@ -267,5 +269,20 @@ enum BaseLookFolders {
 
     private static func words(_ parts: [String?]) -> String {
         parts.compactMap(\.self).joined(separator: " ").lowercased()
+    }
+}
+
+/// Keep published names in edits and English names in the search index.
+extension BaseLookReference {
+    var displayTitle: String {
+        guard id.hasPrefix("redlamp/film/") else { return name }
+        return Bundle.main.localizedString(forKey: name, value: name, table: nil)
+    }
+}
+
+extension BaseLookPackage {
+    var displayHelp: String? {
+        guard id.hasPrefix("redlamp/film/"), let summary else { return summary }
+        return Bundle.main.localizedString(forKey: summary, value: summary, table: nil)
     }
 }

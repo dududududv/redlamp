@@ -8,14 +8,13 @@ enum StarterPackBuilder {
     static func build(into directory: URL?) throws {
         let folder = directory ?? Repository.root.appendingPathComponent("packages/RedlampRecipes/Resources/BaseLooks")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        for slot in FilmSlot.allCases {
-            let package = try StarterPackLooks.package(for: slot)
-            let name = "base-\(slot.rawValue)"
+        let slots = try FilmSlot.allCases.map { try ("base-\($0.rawValue)", StarterPackLooks.package(for: $0)) }
+        for (name, package) in try slots + [("base-soft-cinema", StarterPackLooks.softCinema())] {
             if let existing = BuiltInBaseLooks.installed(name, in: folder),
                existing.version == package.version, existing.table?.sha256 != package.table?.sha256 {
                 throw CLIError(description: """
-                \(slot.rawValue): the design changed but the version didn't. Published looks never change; \
-                bump StarterPackLooks.version (and the recipes that use it) instead.
+                \(name): the design changed but the version didn't. Published looks never change; \
+                bump the package version (and the recipes that use it) instead.
                 """)
             }
             try BuiltInBaseLooks.install(package, as: name, in: folder)

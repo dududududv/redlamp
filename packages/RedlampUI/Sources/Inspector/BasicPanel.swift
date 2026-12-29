@@ -108,11 +108,11 @@ struct BaseLookMenu: View {
                             model.setBaseLook(look.reference)
                         } label: {
                             if look.matches(current) {
-                                Label(look.name, systemImage: "checkmark")
+                                Label(look.reference.displayTitle, systemImage: "checkmark")
                             } else if let icon = LookIconImage.image(for: look.id, points: 18) {
-                                Label { Text(look.name) } icon: { Image(nsImage: icon) }
+                                Label { Text(look.reference.displayTitle) } icon: { Image(nsImage: icon) }
                             } else {
-                                Text(look.name)
+                                Text(look.reference.displayTitle)
                             }
                         }
                     }
@@ -127,7 +127,7 @@ struct BaseLookMenu: View {
                     ),
                 )
         } label: {
-            InspectorMenuLabel(value: current.name)
+            InspectorMenuLabel(value: current.displayTitle)
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
