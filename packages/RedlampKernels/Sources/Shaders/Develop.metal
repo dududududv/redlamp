@@ -982,6 +982,42 @@ static float3 addedVeil(float3 camera, float3 veil, float added, float greying, 
     return c * u / (1.0f - u) / gain;
 }
 
+// Residual lateral colour on a peripheral neutral step (process 33). Use green only
+// where the profile puts red and blue on opposite sides of it. Sample the full
+// pyramid, so the guide does not change at a tile boundary.
+static inline float3 neutralEdge(float3 camera, texture2d<float, access::sample> source,
+                                float2 uv, float2 redUV, float2 blueUV, float edge, constant DevelopParams &p) {
+    constexpr sampler linear(coord::normalized, filter::linear, mip_filter::linear, address::clamp_to_edge);
+    float2 size = float2(source.get_width(), source.get_height());
+    float2 radial = (uv - orient(p.lensProfile.yz, int(p.geometry.x))) * size;
+    float2 offset = radial / max(length(radial), 1.0f) * 3.0f * exp2(p.geometry.y) / size;
+    float3 a = source.sample(linear, uv - offset, level(p.geometry.y)).rgb;
+    float3 b = source.sample(linear, uv + offset, level(p.geometry.y)).rgb;
+    float span = abs(a.g - b.g);
+    if (span <= max(0.01f, 0.35f * max(a.g, b.g)) ||
+        camera.g <= min(a.g, b.g) || camera.g >= max(a.g, b.g)) return camera;
+
+    // Interpolate the already aligned endpoints at the measured green. Limit
+    // the correction to the interval between each channel and green. Never
+    // add colour or flip the fringe to the other side of neutral.
+    float2 r = orient(redUV, int(p.geometry.x));
+    float2 bl = orient(blueUV, int(p.geometry.x));
+    a.r = source.sample(linear, r - offset, level(p.geometry.y)).r;
+    a.b = source.sample(linear, bl - offset, level(p.geometry.y)).b;
+    b.r = source.sample(linear, r + offset, level(p.geometry.y)).r;
+    b.b = source.sample(linear, bl + offset, level(p.geometry.y)).b;
+    float2 predicted = mix(a.rb, b.rb, (camera.g - a.g) / (b.g - a.g));
+    float2 target = clamp(predicted, min(camera.rb, camera.gg), max(camera.rb, camera.gg));
+    float2 delta = target - camera.rb;
+    float2 colour = max(abs(a.rb - a.g), abs(b.rb - b.g)) / span;
+    float neutral = 1.0f - smoothstep(0.12f, 0.32f, max(colour.x, colour.y));
+    float detail = 1.0f - smoothstep(0.10f, 0.30f, max(abs(delta.x), abs(delta.y)) / span);
+    float2 separation = min(abs(r - uv), abs(bl - uv)) * size;
+    float evidence = smoothstep(0.0f, 0.125f, length(separation));
+    camera.rb += delta * (0.8f * detail * neutral * evidence * edge);
+    return camera;
+}
+
 kernel void rl_develop(
     texture2d<float, access::sample> source [[texture(0)]],
     texture2d<float, access::write> out [[texture(1)]],
@@ -1036,6 +1072,12 @@ kernel void rl_develop(
         if (p.lensProfile.w > 0.5f) {
             camera.r = source.sample(linearSampler, orient(redUV, int(p.geometry.x)), level(p.geometry.y)).r;
             camera.b = source.sample(linearSampler, orient(blueUV, int(p.geometry.x)), level(p.geometry.y)).b;
+        }
+    }
+    if (p.lensProfile2.w > 0.5f && dot(redUV - imageUV, blueUV - imageUV) < 0.0f) {
+        float edge = smoothstep(0.38f, 0.55f, lensRadius(imageUV, p));
+        if (edge > 0.0f) {
+            camera = neutralEdge(camera, source, sourceUV, redUV, blueUV, edge, p);
         }
     }
     // From raw revision 3, values below black reach this far, so noise reduction and the pyramid's

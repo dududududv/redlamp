@@ -141,7 +141,8 @@ public struct EditRecipe: Sendable, Hashable {
     /// 31: keep high-ISO sharpening from reversing visible fine detail.
     /// 32: AI-filtered RAWs skip global luminance and colour denoising.
     /// A new version records its references for the process-stability gate (`ProcessStabilityTests`).
-    public static let currentProcessVersion = 32
+    /// 33: suppress residual lateral colour on neutral RAW edges with profiled fringes.
+    public static let currentProcessVersion = 33
     public static let linearPointCurve = [CurvePoint(x: 0, y: 0), CurvePoint(x: 1, y: 1)]
 
     /// Sidecars written before process versions existed are version 1.

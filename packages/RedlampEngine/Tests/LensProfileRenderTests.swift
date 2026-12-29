@@ -80,6 +80,45 @@ struct LensProfileRenderTests {
         }
     }
 
+    @Test func `neutral edge refinement requires a profiled RAW fringe straddling green`() throws {
+        var old = EditRecipe()
+        old.processVersion = 32
+        var current = old
+        current.processVersion = 33
+        var lens = Self.lens
+        lens.center = SIMD2(repeating: 0.5)
+        lens.vignetting = []
+        lens.distortion = lens.radii.map { _ in SIMD3(1.001, 1, 0.999) }
+        let x = Self.width - 60
+        func step(_ i: Int, _: Int) -> SIMD3<Double> {
+            // A grey step with a weak colour fringe at the transition.
+            if i == x {
+                return SIMD3(0.25, 0.21, 0.17)
+            }
+            return SIMD3(repeating: i < x ? 0.04 : 0.38)
+        }
+        let grey = try session(lens: lens, color: step)
+        let index = Self.height / 2 * Self.width + x
+        let before = try render(grey, old)
+        let after = try render(grey, current)
+        func spread(_ pixel: SIMD3<Float>) -> Float {
+            pixel.max() - pixel.min()
+        }
+        #expect(spread(before[index]) > 0.02)
+        #expect(spread(after[index]) < 0.6 * spread(before[index]))
+        #expect(before[index + 15] == after[index + 15])
+
+        let paint = try session(lens: lens) { i, _ in
+            i < x ? SIMD3(0.02, 0.05, 0.1) : SIMD3(0.8, 0.4, 0.1)
+        }
+        #expect(try render(paint, old) == render(paint, current))
+        lens.distortion = lens.radii.map { _ in SIMD3(0.998, 1, 0.999) }
+        for profile in [lens, nil] {
+            let other = try session(lens: profile, color: step)
+            #expect(try render(other, old) == render(other, current))
+        }
+    }
+
     @Test func `the kernel corrects distortion, fringes and vignetting as the geometry says`() throws {
         let profiled = try session(lens: Self.lens) { x, y in
             Self.pattern(SIMD2((Double(x) + 0.5) / Double(Self.width), (Double(y) + 0.5) / Double(Self.height)))
