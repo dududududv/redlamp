@@ -454,7 +454,7 @@ struct CanvasControls: View {
     }
 }
 
-private struct CanvasControlStyle: ButtonStyle {
+struct CanvasControlStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.modifier(CanvasControlFeedback(pressed: configuration.isPressed))
     }

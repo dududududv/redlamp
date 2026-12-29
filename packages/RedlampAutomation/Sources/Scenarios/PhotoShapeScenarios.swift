@@ -1,6 +1,7 @@
 #if DEBUG || REDLAMP_PROFILING
     import AppKit
     import ImageIO
+    import RedlampDesign
     import RedlampEngineAPI
     @_spi(Harness) import RedlampUI
     import UniformTypeIdentifiers
@@ -10,7 +11,7 @@
     /// header, as for a folder the library hasn't indexed yet; then one turned a quarter and one cropped square in
     /// Develop, shown from the library's renders of their edits.
     enum PhotoShapeScenarios {
-        static let all: [Scenario] = [shapes, canvasWalk]
+        static let all: [Scenario] = [shapes, canvasWalk, singleDisplayWalk]
 
         /// The photos in the order they were taken, each with the EXIF orientation it's written with.
         private static let photos = [("Portrait.jpg", 6), ("Turned.jpg", 1), ("Square.jpg", 1)]
@@ -236,6 +237,17 @@
             "diagnostics.canvas-walk", "Walk 101 photos on two displays in a narrow window, with trackpad gestures",
             tiers: [], claims: [],
         ) { app in
+            try walk(app, single: false)
+        }
+
+        static let singleDisplayWalk = Scenario(
+            "diagnostics.canvas-single-display", "Check 101 frames, colors, readout and window motion on one display",
+            tiers: [], claims: [],
+        ) { app in
+            try walk(app, single: true)
+        }
+
+        static func walk(_ app: RunningApp, single: Bool) throws {
             guard let root = ProcessInfo.processInfo.environment["REDLAMP_CANVAS_FIXTURES"] else {
                 throw ScenarioSkip("Set REDLAMP_CANVAS_FIXTURES to a folder of 101 JPEG/ARW files")
             }
@@ -294,9 +306,9 @@
                 try waitForPhoto(app, name)
                 try verifyContents(app, name, references)
                 if index.isMultiple(of: 10) {
-                    try exerciseLoupe(app, name, index)
+                    try exerciseLoupe(app, name, index, single: single)
                     if index.isMultiple(of: 20) {
-                        try exerciseEditor(app, name, index)
+                        try exerciseEditor(app, name, index, single: single)
                     }
                     app.step("Checked \(index) transitions, \(name)")
                 }
@@ -441,14 +453,17 @@
             }
         }
 
-        static func moveWindow(_ app: RunningApp, to index: Int) throws {
+        static func moveWindow(_ app: RunningApp, to index: Int, offset: CGFloat = 0) throws {
             let screen = try app.main { _ -> String in
                 guard let window = Views.editorWindow, NSScreen.screens.indices.contains(index) else {
                     throw ScenarioFailure("Need a window and two displays")
                 }
                 let screen = NSScreen.screens[index]
                 let area = screen.visibleFrame
-                window.setFrame(CGRect(x: area.midX - 512, y: area.midY - 360, width: 1024, height: 720), display: true)
+                window.setFrame(
+                    CGRect(x: area.midX - 512 + offset, y: area.midY - 360, width: 1024, height: 720),
+                    display: true,
+                )
                 return "Display \(index) \(screen.frame), \(window.frame.size), \(window.backingScaleFactor)x"
             }
             try app.wait("window on \(screen)") { _ in
@@ -484,7 +499,26 @@
             }
         }
 
-        static func exerciseLoupe(_ app: RunningApp, _ name: String, _ index: Int) throws {
+        static func inspectReadout(_ app: RunningApp) throws {
+            guard let host = app.host else { throw ScenarioFailure("Theme unavailable") }
+            let original = try app.main { _ in host.theme.selection }
+            defer { try? app.main { _ in host.theme.selection = original }}
+            let summary = try app.main { $0.info?.exposureSummary }
+            try app.expect(summary?.isEmpty == false, "First control photo needs exposure metadata")
+            for appearance in [ThemeAppearance.dark, .light] {
+                try app.main { _ in host.theme.selection.appearance = appearance }
+                try app.waitForCanvas()
+                try app.hover(.canvas, at: CGPoint(x: appearance == .dark ? 0.45 : 0.55, y: 0.5))
+                try app
+                    .wait("RGB sample and retained camera settings") {
+                        $0.pixelReadout != nil && $0.info?.exposureSummary == summary
+                    }
+                try shot(app, "sample-" + appearance.rawValue)
+                try app.main { $0.hoverReadout(at: nil) }
+            }
+        }
+
+        static func exerciseLoupe(_ app: RunningApp, _ name: String, _ index: Int, single: Bool) throws {
             let target = Target.identifier("library.loupe")
             if index == 0 {
                 try shot(app, "loupe")
@@ -494,7 +528,7 @@
                 model.libraryViews.loupeZoom != .fit && shown("library.loupe")?.showsFullPhoto == true
             }
             if index % 20 == 10 {
-                try moveWindow(app, to: 1)
+                try moveWindow(app, to: single ? 0 : 1, offset: single ? 90 : 0)
             }
             let before = try app.main { _ in shown("library.loupe")?.frame.origin }
             try pan(app, target)
@@ -504,7 +538,7 @@
             try waitForPhoto(app, name)
         }
 
-        static func exerciseEditor(_ app: RunningApp, _ name: String, _ index: Int) throws {
+        static func exerciseEditor(_ app: RunningApp, _ name: String, _ index: Int, single: Bool) throws {
             try app.press(.editTool)
             try app.wait("Develop \(name)", timeout: 45) { model in
                 model.module == .develop && model.info?.url.lastPathComponent == name && model.hasFrame
@@ -517,6 +551,25 @@
             let focus = try app.main { _ in Views.editorWindow?.firstResponder.map { ObjectIdentifier($0) } }
             try app.pinch(.canvas, by: [0.35, 0.35, 0.35])
             try app.wait("canvas pinch") { $0.canvas.zoom != .fit }
+            if single {
+                let state = try app.main { model in (
+                    model.canvas.center,
+                    model.canvas.zoomPercent,
+                    Views.editorWindow?.frame,
+                ) }
+                try moveWindow(app, to: 0, offset: -90)
+                app.pause(0.1)
+                try app.main { model in
+                    guard let frame = Views.editorWindow?.frame, frame.origin != state.2?.origin,
+                          frame.size == state.2?.size, model.canvas.center == state.0,
+                          model.canvas.zoomPercent == state.1 else {
+                        throw ScenarioFailure("Moving a zoomed window changed the photo or did not move the window")
+                    }
+                }
+                if index == 0 {
+                    try inspectReadout(app)
+                }
+            }
             try moveWindow(app, to: 0)
             try app.main { _ in
                 guard !NSApp.isActive, let responder = Views.editorWindow?.firstResponder,

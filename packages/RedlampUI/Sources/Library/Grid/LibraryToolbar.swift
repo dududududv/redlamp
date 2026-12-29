@@ -551,6 +551,68 @@ extension LibraryToolbarView {
 /// A toolbar button: a symbol or a title, acting as it's pressed. On, it's lit as a segmented control's chosen
 /// segment is; bordered, it has a push button's bezel at rest too, for an action that ends something (Done).
 final class ToolbarButton: NSView, ThemeFollowing {
+    private var tracking: NSTrackingArea?
+    private let feedback = CALayer()
+    private(set) var hovered = false
+
+    override func updateTrackingAreas() {
+        if let tracking {
+            removeTrackingArea(tracking)
+        }
+        super.updateTrackingAreas()
+        let area = NSTrackingArea(
+            rect: .zero,
+            options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            owner: self,
+            userInfo: nil,
+        )
+        addTrackingArea(area)
+        tracking = area
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        addCursorRect(visibleRect, cursor: .arrow)
+    }
+
+    override func mouseEntered(with _: NSEvent) {
+        highlight(true)
+    }
+
+    override func mouseExited(with _: NSEvent) {
+        highlight(false)
+    }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        highlight(false, animated: false)
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil {
+            highlight(false, animated: false)
+        }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
+    private func highlight(_ inside: Bool, animated: Bool = true) {
+        let next = inside && isEnabled && !isHiddenOrHasHiddenAncestor
+        guard hovered != next else { return }
+        hovered = next
+        let start = feedback.presentation()?.opacity ?? feedback.opacity
+        feedback.removeAnimation(forKey: "opacity")
+        feedback.opacity = next ? 0.11 : 0
+        if animated, window != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = start
+            fade.toValue = feedback.opacity
+            fade.duration = 0.14
+            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            feedback.add(fade, forKey: "opacity")
+        }
+        update()
+    }
+
     var onPress: (() -> Void)?
     var isOn = false {
         didSet {
@@ -562,7 +624,9 @@ final class ToolbarButton: NSView, ThemeFollowing {
 
     var isEnabled = true {
         didSet {
-            if isEnabled != oldValue {
+            if !isEnabled, hovered {
+                highlight(false, animated: false)
+            } else if isEnabled != oldValue {
                 update()
             }
         }
@@ -610,7 +674,9 @@ final class ToolbarButton: NSView, ThemeFollowing {
         self.palette = palette
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerRadius = 6
+        feedback.actions = LibraryGridCell.noActions
+        feedback.opacity = 0
+        layer?.addSublayer(feedback)
         if symbol != nil {
             addSubview(image)
         }
@@ -637,13 +703,16 @@ final class ToolbarButton: NSView, ThemeFollowing {
 
     private func update() {
         let tokens = onSurround ? LibraryLook.surroundTokens : LibraryLook.tokens
-        let color = (isEnabled ? (isOn ? tokens.value : tokens.label) : tokens.tertiaryLabel).nsColor
+        feedback.backgroundColor = tokens.label.cgColor
+        let color = (isEnabled ? (isOn ? tokens.value : hovered ? tokens.labelHover : tokens.label) : tokens
+            .tertiaryLabel).nsColor
         if palette == nil {
             image.contentTintColor = color
         }
         image.alphaValue = isEnabled ? 1 : 0.4
         label.textColor = color
         layer?.backgroundColor = isOn ? ToolbarLook.on(tokens) : isBordered ? ToolbarLook.bezel(tokens) : nil
+        setAccessibilitySelected(isOn)
         setAccessibilityValue(isOn ? String(localized: "on") : nil)
         setAccessibilityEnabled(isEnabled)
     }
@@ -654,6 +723,10 @@ final class ToolbarButton: NSView, ThemeFollowing {
 
     override func layout() {
         super.layout()
+        let radius = min(bounds.width, bounds.height) / 2
+        layer?.cornerRadius = radius
+        feedback.cornerRadius = radius
+        feedback.frame = bounds
         if let symbol {
             // Insets on a zero-size button produce CGRect.null, whose origin is infinite.
             let slot = bounds.insetBy(dx: 4, dy: 3)
@@ -867,7 +940,7 @@ enum ToolbarLook {
     /// Puts a group's bezel in `view`, below the buttons it's to go behind.
     static func install(_ bezel: CALayer, in view: NSView, tokens: PaletteTokens = LibraryLook.tokens) {
         bezel.backgroundColor = group(tokens)
-        bezel.cornerRadius = 8
+        bezel.cornerRadius = 13
         bezel.actions = LibraryGridCell.noActions
         bezel.isHidden = true
         view.wantsLayer = true

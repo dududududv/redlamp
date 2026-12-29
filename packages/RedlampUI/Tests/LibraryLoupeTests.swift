@@ -323,6 +323,32 @@ struct LibraryLoupeTests {
         let toolbar = modules.content.library.toolbar
         toolbar.layoutSubtreeIfNeeded()
         let fit = try #require(toolbar.subviews.first { $0.accessibilityIdentifier() == "library.toolbar.fit" })
+        let control = try #require(fit as? ToolbarButton)
+        let actual = try #require(toolbar.subviews.first { $0.accessibilityIdentifier() == "library.toolbar.actual" })
+        #expect(control.frame.width >= control.titleWidth + 14)
+        #expect(actual.frame.minX - control.frame.maxX == 2)
+        control.updateTrackingAreas()
+        control.updateTrackingAreas()
+        #expect(control.trackingAreas.filter { $0.owner as? ToolbarButton === control }.count == 1)
+        let pointer = try #require(NSEvent.enterExitEvent(
+            with: .mouseEntered,
+            location: .zero,
+            modifierFlags: [],
+            timestamp: 0,
+            windowNumber: 0,
+            context: nil,
+            eventNumber: 0,
+            trackingNumber: 0,
+            userData: nil,
+        ))
+        control.mouseEntered(with: pointer)
+        #expect(control.hovered && control.isOn)
+        control.mouseExited(with: pointer)
+        #expect(!control.hovered && control.isOn)
+        control.isEnabled = false
+        control.mouseEntered(with: pointer)
+        #expect(!control.hovered && !control.accessibilityPerformPress())
+        control.isEnabled = true
         let middle = toolbar.convert(CGPoint(x: fit.frame.midX, y: fit.frame.midY), to: toolbar.superview)
         #expect(toolbar.hitTest(middle) === fit, "the grid's buttons, hidden in the loupe, take no clicks")
 

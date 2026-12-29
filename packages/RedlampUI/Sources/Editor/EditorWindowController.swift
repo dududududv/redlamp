@@ -331,19 +331,16 @@ private struct PanelToggle: View {
     let label: String
     let symbol: String
     let toggle: () -> Void
-    @State private var hovered = false
 
     var body: some View {
         Button(action: toggle) {
             Image(systemName: symbol)
                 .font(.system(size: 12))
-                .foregroundStyle(Color.primary.opacity(hovered ? 0.94 : 0.68))
+                .foregroundStyle(Color.primary.opacity(0.76))
                 .frame(width: 30, height: 30)
-                .background(Color.primary.opacity(hovered ? 0.08 : 0), in: Circle())
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .onHover { hovered = $0 }
+        .buttonStyle(CanvasControlStyle())
         .accessibilityLabel(label)
     }
 }
