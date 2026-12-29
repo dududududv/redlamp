@@ -69,26 +69,92 @@ struct MobileLibrary: Sendable {
         }
     }
 
-    func remember(_ image: URL) throws {
-        let fields = [image.deletingLastPathComponent().lastPathComponent, image.lastPathComponent]
-        try JSONEncoder().encode(fields).write(to: root.appending(path: "selection.json"), options: .atomic)
+    private struct Selection: Codable {
+        let paths: [[String]]
+        let current: Int
     }
 
-    func last() throws -> URL? {
+    func remember(_ image: URL, in photos: [URL]) throws {
+        guard let current = photos.firstIndex(of: image) else { throw CocoaError(.fileNoSuchFile) }
+        let paths = photos.map { [$0.deletingLastPathComponent().lastPathComponent, $0.lastPathComponent] }
+        try JSONEncoder().encode(Selection(paths: paths, current: current))
+            .write(to: root.appending(path: "selection.json"), options: .atomic)
+    }
+
+    func last() throws -> (selected: URL, photos: [URL])? {
         let path = root.appending(path: "selection.json")
         guard FileManager.default.fileExists(atPath: path.path) else { return nil }
-        let fields = try JSONDecoder().decode([String].self, from: Data(contentsOf: path))
-        guard fields.count == 2, UUID(uuidString: fields[0]) != nil,
-              !fields[1].contains("/"), fields[1] != "..",
-              fields[1] != "." else { throw CocoaError(.fileReadCorruptFile) }
-        return root.appending(path: fields[0]).appending(path: fields[1])
+        let data = try Data(contentsOf: path)
+        let decoder = JSONDecoder()
+        let list: Selection = if let legacy = try? decoder.decode([String].self, from: data) {
+            Selection(paths: [legacy], current: 0)
+        } else {
+            try decoder.decode(Selection.self, from: data)
+        }
+        let photos = try list.paths.map { fields -> URL in
+            guard fields.count == 2, UUID(uuidString: fields[0]) != nil, !fields[1].isEmpty,
+                  !fields[1].contains("/"), fields[1] != "..",
+                  fields[1] != "." else { throw CocoaError(.fileReadCorruptFile) }
+            return root.appending(path: fields[0]).appending(path: fields[1])
+        }
+        guard photos.indices.contains(list.current) else { throw CocoaError(.fileReadCorruptFile) }
+        return (photos[list.current], photos)
+    }
+
+    func ingestBatch(_ files: [URL]) throws -> [URL] {
+        var copies = [URL]()
+        do {
+            for file in files {
+                try Task.checkCancellation()
+                try copies.append(ingest(file))
+            }
+        } catch {
+            discard(copies)
+            throw error
+        }
+        return copies
+    }
+
+    func discard(_ staged: [URL]) {
+        for file in staged {
+            let folder = file.deletingLastPathComponent()
+            guard folder.deletingLastPathComponent().standardizedFileURL.path == root.standardizedFileURL.path,
+                  UUID(uuidString: folder.lastPathComponent) != nil else { continue }
+            try? FileManager.default.removeItem(at: folder)
+        }
     }
 }
 
 @MainActor @Observable
 final class PhotoSession {
     let library: MobileLibrary
+    private(set) var photos: [URL] = []
     private(set) var image: URL?
+    var position: Int {
+        image.flatMap { photos.firstIndex(of: $0) } ?? 0
+    }
+
+    func select(_ index: Int) async {
+        guard photos.indices.contains(index), index != position else { return }
+        await open(photos[index], importing: false)
+    }
+
+    func judge(rating: Int) {
+        edit {
+            var metadata = $0.metadata ?? PhotoMetadata()
+            metadata.rating = max(0, min(5, rating))
+            $0.metadata = metadata.isEmpty ? nil : metadata
+        }
+    }
+
+    func toggle(_ flag: PhotoFlag) {
+        edit {
+            var metadata = $0.metadata ?? PhotoMetadata()
+            metadata.flag = metadata.flag == flag ? nil : flag
+            $0.metadata = metadata.isEmpty ? nil : metadata
+        }
+    }
+
     private(set) var preview: CGImage?
     private(set) var document = Sidecar(recipe: EditRecipe())
     private(set) var busy = false
@@ -186,26 +252,34 @@ final class PhotoSession {
         guard image == nil, !busy else { return }
         do {
             if let last = try library.last() {
-                await open(last, importing: false)
+                photos = last.photos
+                await open(last.selected, importing: false)
             }
         } catch { self.error = "无法恢复上次编辑。原有文件已保留。" }
     }
 
     func open(_ url: URL, importing: Bool = true) async {
+        await open([url], importing: importing)
+    }
+
+    func open(_ files: [URL], importing: Bool = true) async {
+        guard !files.isEmpty else { return }
         guard !busy, !exporting else { return }
         let pressure = pressureGeneration
         busy = true
         defer { busy = false }
         generation += 1
         task?.cancel()
-        var staged: URL?
+        var staged: [URL] = []
         do {
-            let source = try await Task.detached(priority: .userInitiated) { [library] in
-                try importing ? library.ingest(url) : url
-            }.value
             if importing {
-                staged = source.deletingLastPathComponent()
+                staged = try await Task.detached(priority: .userInitiated) { [library] in
+                    try library.ingestBatch(files)
+                }.value
             }
+            let source = importing ? staged[0] : files[0]
+            let nextList = photos + staged
+            guard nextList.contains(source) else { throw CocoaError(.fileReadNoPermission) }
             guard pressureGeneration == pressure else { throw CancellationError() }
             let stored = try SidecarStore().loadThrowing(for: source) ?? Sidecar(recipe: EditRecipe())
             let renderer = try engine ?? RedlampEngine()
@@ -213,7 +287,8 @@ final class PhotoSession {
             _ = try await renderer.open(source)
             let result = try await Self.render(renderer, source: source, recipe: stored.recipe)
             guard pressureGeneration == pressure else { throw CancellationError() }
-            try library.remember(source)
+            try library.remember(source, in: nextList)
+            photos = nextList
             suspended = false
             clearShare()
             image = source
@@ -222,9 +297,7 @@ final class PhotoSession {
             viewport = Viewport()
             undoStack.removeAll()
         } catch {
-            if let staged {
-                try? FileManager.default.removeItem(at: staged)
-            }
+            library.discard(staged)
             guard pressureGeneration == pressure else { return }
             self.error = "无法打开照片或读取编辑。\n\(error.localizedDescription)"
             if let image {
@@ -274,8 +347,11 @@ final class PhotoSession {
             saved.modified = Date()
             try SidecarStore().save(saved, for: image)
             clearShare()
+            let changed = document.recipe != saved.recipe
             document = saved
-            refresh(saved.recipe)
+            if changed {
+                refresh(saved.recipe)
+            }
             return true
         } catch {
             self.error = "未能存储本次修改。\n\(error.localizedDescription)"

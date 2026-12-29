@@ -155,3 +155,46 @@ extension PhotoSessionTests {
         }
     }
 }
+
+extension PhotoSessionTests {
+    @Test func `rating and flag follow the photo across restarts`() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let session = PhotoSession(root: root)
+        await session.open([Self.sample, Self.sample])
+        #expect(session.photos.count == 2 && session.position == 0)
+        session.judge(rating: 5)
+        session.toggle(.pick)
+        await session.select(1)
+        #expect(session.document.metadata?.flag == nil && session.position == 1)
+        session.judge(rating: 2)
+        session.toggle(.reject)
+        await session.select(2)
+        #expect(session.position == 1)
+        let restored = PhotoSession(root: root)
+        await restored.resume()
+        #expect(restored.position == 1 && restored.document.metadata?.rating == 2)
+        #expect(restored.document.metadata?.flag == .reject)
+        await restored.select(0)
+        #expect(restored.position == 0 && restored.document.metadata?.rating == 5)
+        #expect(restored.document.metadata?.flag == .pick)
+        restored.toggle(.pick)
+        #expect(restored.document.metadata?.flag == nil)
+        restored.undo()
+        #expect(restored.document.metadata?.flag == .pick)
+        let files = restored.photos
+        await restored.open([Self.sample, root.appending(path: "missing.ARW")])
+        #expect(restored.error != nil && restored.photos == files)
+        let directories = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+        #expect(directories.filter { UUID(uuidString: $0.lastPathComponent) != nil }.count == 2)
+    }
+
+    @Test func `review fits compact width`() throws {
+        for editing in [true, false] {
+            let strip = ReviewStrip(session: PhotoSession(), editing: .constant(editing))
+                .environment(\.locale, Locale(identifier: "zh-Hans")).fixedSize()
+            let image = try #require(ImageRenderer(content: strip).cgImage)
+            #expect(image.width <= 320 && image.height <= 60)
+        }
+    }
+}

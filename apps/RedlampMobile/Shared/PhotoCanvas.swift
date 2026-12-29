@@ -3,6 +3,7 @@ import SwiftUI
 struct PhotoCanvas: View {
     let image: CGImage
     @Binding var viewport: Viewport
+    var step: (Int) -> Void = { _ in }
     @GestureState private var pinch: MagnifyGesture.Value?
     @GestureState private var drag = CGSize.zero
 
@@ -19,7 +20,14 @@ struct PhotoCanvas: View {
                 .gesture(MagnifyGesture().updating($pinch) { value, state, _ in state = value }
                     .onEnded { viewport = transform($0, .zero, fit, canvas) })
                 .simultaneousGesture(DragGesture().updating($drag) { value, state, _ in state = value.translation }
-                    .onEnded { viewport = transform(nil, $0.translation, fit, canvas) })
+                    .onEnded {
+                        if viewport.scale == 1, pinch == nil, abs($0.translation.width) > 48,
+                           abs($0.translation.width) > 1.5 * abs($0.translation.height) {
+                            step($0.translation.width < 0 ? 1 : -1)
+                        } else {
+                            viewport = transform(nil, $0.translation, fit, canvas)
+                        }
+                    })
                 .onTapGesture(count: 2) { viewport = viewport.scale > 1 ? Viewport() : Viewport(scale: 2) }
                 .onChange(of: canvas) { viewport = transform(nil, .zero, fit, canvas) }
                 .accessibilityElement().accessibilityLabel("照片")

@@ -11,6 +11,7 @@ struct RedlampMobile: App {
 
 struct EditorScreen: View {
     @State private var session = PhotoSession()
+    @State private var editing = UIDevice.current.userInterfaceIdiom == .pad
     @State private var importing = false
     @State private var painting = false
     @State private var exposure: Double?
@@ -51,23 +52,26 @@ struct EditorScreen: View {
                         Button("重新载入") { Task { await session.recover() } }.buttonStyle(.glassProminent)
                     }
                 } else if let image = session.preview {
-                    PhotoCanvas(image: image, viewport: $session.viewport)
-                        .overlay {
-                            if painting {
-                                PencilSurface(
-                                    pixels: CGSize(width: image.width, height: image.height),
-                                    viewport: session.viewport,
-                                    crop: session.document.recipe.crop,
-                                    commit: session.paint,
-                                )
-                            }
+                    PhotoCanvas(image: image, viewport: $session.viewport) { direction in
+                        let target = session.position + direction
+                        Task { await session.select(target) }
+                    }
+                    .overlay {
+                        if painting {
+                            PencilSurface(
+                                pixels: CGSize(width: image.width, height: image.height),
+                                viewport: session.viewport,
+                                crop: session.document.recipe.crop,
+                                commit: session.paint,
+                            )
                         }
-                        .overlay(alignment: .top) {
-                            if painting {
-                                Text("用 Apple Pencil 提亮 · +0.75 EV").font(.caption).padding(10).glassEffect()
-                                    .allowsHitTesting(false)
-                            }
+                    }
+                    .overlay(alignment: .top) {
+                        if painting {
+                            Text("用 Apple Pencil 提亮 · +0.75 EV").font(.caption).padding(10).glassEffect()
+                                .allowsHitTesting(false)
                         }
+                    }
                 } else if !session.busy {
                     ContentUnavailableView {
                         Label("打开一张照片", systemImage: "photo")
@@ -82,7 +86,7 @@ struct EditorScreen: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            if session.preview != nil {
+            if editing, session.preview != nil {
                 HStack(spacing: 14) {
                     Image(systemName: "sun.max").accessibilityHidden(true)
                     Slider(value: Binding(get: { exposure ?? session.document.recipe[.exposure] }, set: {
@@ -101,6 +105,9 @@ struct EditorScreen: View {
                 .padding(.horizontal, 20).padding(.vertical, 10)
                 .glassEffect().frame(maxWidth: 520).padding(.horizontal).padding(.vertical, 8)
             }
+            if session.preview != nil {
+                ReviewStrip(session: session, editing: $editing).padding(.bottom, 6)
+            }
         }
         .disabled(session.busy || session.exporting)
         .overlay {
@@ -116,11 +123,16 @@ struct EditorScreen: View {
             exposure = nil
             Task { await session.memoryWarning() }
         }
-        .onChange(of: session.image) { painting = false }
+        .onChange(of: session.image) { painting = false; exposure = nil }
+        .onChange(of: editing) { painting = false }
         .background(Color(white: 0.075).ignoresSafeArea())
         .preferredColorScheme(.dark)
         .task { await session.resume() }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.image, .rawImage]) { result in
+        .fileImporter(
+            isPresented: $importing,
+            allowedContentTypes: [.image, .rawImage],
+            allowsMultipleSelection: true,
+        ) { result in
             switch result {
             case let .success(url): Task { exposure = nil; await session.open(url) }
             case let .failure(error): session.error = error.localizedDescription
