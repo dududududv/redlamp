@@ -38,6 +38,24 @@ struct CompositeSheet: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 14))
+            HStack {
+                Picker(String(localized: "Motion reference"), selection: $reference) {
+                    Text(String(localized: "Automatic")).tag(nil as Int?)
+                    ForEach(job.sources.indices, id: \.self) { i in
+                        Text(verbatim: "\(i + 1)").tag(Optional(i))
+                    }
+                }
+                .pickerStyle(.segmented)
+                .fixedSize()
+                .automationIdentifier("merge.reference")
+                Spacer()
+                if let result {
+                    Text(String(localized: "Using frame \(result.reference + 1)")).foregroundStyle(.secondary)
+                        .automationIdentifier("merge.active.\(result.reference)")
+                }
+            }
+            .disabled(result == nil && failure == nil)
+            .help(String(localized: "Keep moving details from this exposure. Clipped areas may use another frame."))
             if let failure {
                 Label(failure, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary)
                     .textSelection(.enabled)
@@ -46,7 +64,8 @@ struct CompositeSheet: View {
                 HStack {
                     ForEach(job.sources.indices, id: \.self) { i in
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(verbatim: job.sources[i].lastPathComponent).lineLimit(1).truncationMode(.middle)
+                            Text(verbatim: "\(i + 1)  \(job.sources[i].lastPathComponent)").lineLimit(1)
+                                .truncationMode(.middle)
                             Text(verbatim: String(format: "%+.2f EV", result.stops[i]))
                                 .monospacedDigit().foregroundStyle(.secondary)
                         }.frame(maxWidth: .infinity, alignment: .leading)

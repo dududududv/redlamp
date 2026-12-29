@@ -131,6 +131,22 @@ enum ExposureMerge {
         return Solution(reference: anchor, transforms: transforms, correlations: correlations, stops: normalized)
     }
 
+    /// Gate each warped observation against the selected exposure in scene light.
+    /// Compare RGB, not just brightness: similarly bright moving colours also ghost.
+    /// Clipped and buried reference samples cannot distinguish motion from clipping.
+    static func agreement(_ candidate: SIMD4<Float>, _ anchor: SIMD4<Float>, scale: Float) -> Float {
+        if anchor.w >= 0.97 || anchor.w <= 0.01 {
+            return 1
+        }
+        let d = abs(candidate - anchor)
+        let deviation = max(d.x, max(d.y, d.z))
+        let signal = max(anchor.x, max(anchor.y, anchor.z))
+        let noise = 0.003 * max(1, scale.squareRoot())
+        let residual = (deviation - noise) / max(signal, 0.02)
+        let fraction = max(0, min(1, (residual - 0.08) / 0.18))
+        return 1 - fraction * fraction * (3 - 2 * fraction)
+    }
+
     static func fuse(_ frames: [ExposureFrame], solution: Solution) throws -> [SIMD4<Float>] {
         let anchor = frames[solution.reference]
         let scales = solution.stops.map { exp2(-$0) }
@@ -142,7 +158,10 @@ enum ExposureMerge {
                 let index = y * anchor.width + x
                 var sum = SIMD4<Float>.zero
                 var total: Float = 0
-                var best = anchor.pixels[index] * scales[solution.reference]
+                let original = anchor.pixels[index]
+                let base = original * scales[solution.reference]
+                let reference = SIMD4(base.x, base.y, base.z, original.w)
+                var best = base
                 var peak: Float = .infinity
                 for i in frames.indices {
                     guard let p = frames[i].sample(solution.transforms[i], x: x, y: y) else { continue }
@@ -152,8 +171,9 @@ enum ExposureMerge {
                         peak = p.w
                     }
                     let weight = max(0, min(1, (0.98 - p.w) * 6)) * min(1, max(0, p.w * 12)) / scales[i]
-                    sum += value * weight
-                    total += weight
+                    let support = i == solution.reference ? 1 : agreement(value, reference, scale: scales[i])
+                    sum += value * (weight * support)
+                    total += weight * support
                 }
                 var pixel = total > 0 ? sum / total : best
                 pixel.w = 1

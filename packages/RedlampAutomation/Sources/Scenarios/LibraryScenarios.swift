@@ -522,6 +522,13 @@
                 guard let sheet = Views.editorWindow?.attachedSheet else { return false }
                 return Views.shown("merge.result", in: sheet) != nil
             }
+            for index in [0, 2, 1] {
+                try click("merge.reference", segment: index + 1, inSheetOf: app)
+                try app.wait("changed reference", timeout: 45) { _ in
+                    guard let sheet = Views.editorWindow?.attachedSheet else { return false }
+                    return Views.shown("merge.active.\(index)", in: sheet) != nil
+                }
+            }
             try app.expect(try app.pressInSheet(KeyCombo(.escape)), "Merge did not close on Escape")
             let after = try names.map { try Data(contentsOf: scratch.photo($0)) }
             try app.expect(after == inputs, "Merging changed the sources")

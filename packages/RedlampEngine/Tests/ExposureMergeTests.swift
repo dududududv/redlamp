@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import RedlampEngineAPI
+import simd
 import Testing
 @testable import RedlampEngine
 
@@ -56,9 +57,111 @@ struct ExposureMergeTests {
         #expect(output.hdr.colorSpace?.name == CGColorSpace.itur_2100_PQ)
     }
 
+    @Test func `moving silhouette and thin leaves follow the selected reference without a second copy`() throws {
+        let exposures: [Float] = [0.5, 1, 2]
+        let starts = [118, 145, 172]
+        let frames = exposures.indices.map { i -> ExposureFrame in
+            let input = frame(exposures[i])
+            var pixels = input.pixels
+            for y in 60 ..< 150 {
+                for x in 110 ..< 194 {
+                    let u = x - starts[i]
+                    let head = (u - 5) * (u - 5) + (y - 80) * (y - 80) <= 25
+                    let body = (85 ..< 123).contains(y) && (0 ... 10).contains(u)
+                    let leaf = (135 ..< 146).contains(y) && (0 ... 1).contains(u - (y - 135) / 2)
+                    if head || body || leaf {
+                        let c = SIMD4<Float>(0.32, 0.06, 0.03, 0.32) * exposures[i]
+                        pixels[y * width + x] = c
+                    }
+                }
+            }
+            return ExposureFrame(width: width, height: height, pixels: pixels)
+        }
+        for index in frames.indices {
+            let solution = try ExposureMerge.align(frames, reference: index)
+            let output = try ExposureMerge.fuse(frames, solution: solution)
+            for i in starts.indices {
+                for (x, y) in [(starts[i] + 5, 80), (starts[i] + 4, 100), (starts[i] + 2, 139)] {
+                    let red = output[y * width + x].x
+                    let expected: Float = i == index ? 0.32 : scene(x, y)
+                    #expect(abs(red - expected) < 0.02)
+                }
+            }
+        }
+    }
+
+    @Test func `unrelated frame fails before output and identifies its position`() throws {
+        let bad = ExposureFrame(
+            width: width,
+            height: height,
+            pixels: [SIMD4<Float>](repeating: SIMD4(repeating: 0.5), count: width * height),
+        )
+        do {
+            _ = try ExposureMerge.align([frame(0.5), frame(1), bad], reference: 1)
+            Issue.record("Unrelated frame accepted")
+        } catch let EngineError.renderFailed(message) {
+            #expect(message.contains("3"))
+        }
+    }
+
     @Test func `a repeated exposure is rejected`() {
         let frames = [frame(1), frame(1), frame(1)]
         #expect(throws: EngineError.self) { try ExposureMerge.align(frames, reference: nil) }
+    }
+
+    /// Controlled exposures from local copies test real textures, not a physical bracket.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["REDLAMP_COMPOSITE_SAMPLES"] != nil))
+    func `local RAW backgrounds retain a single moving edge at each reference`() async throws {
+        let engine = try RedlampEngine()
+        let path = try #require(ProcessInfo.processInfo.environment["REDLAMP_COMPOSITE_SAMPLES"])
+        let files = try FileManager.default.contentsOfDirectory(
+            at: URL(fileURLWithPath: path),
+            includingPropertiesForKeys: nil,
+        )
+        .filter { $0.pathExtension.lowercased() == "arw" }
+        try #require(!files.isEmpty)
+        for file in files.prefix(2) {
+            let info = try await engine.open(file)
+            let session = try #require(engine.currentSession())
+            let scene = try engine.renderQueue.sync { try engine.exposureFrame(session) }
+            let w = min(640, scene.width)
+            let h = min(480, scene.height)
+            try #require(w >= 360 && h >= 240)
+            let exposures: [Float] = [0.5, 1, 2]
+            let frames = exposures.indices.map { i -> ExposureFrame in
+                var pixels = [SIMD4<Float>]()
+                for y in 0 ..< h {
+                    for x in 0 ..< w {
+                        let sx = x * scene.width / w
+                        let sy = y * scene.height / h
+                        let source = scene.pixels[sy * scene.width + sx]
+                        var color = simd_clamp(source, SIMD4(repeating: 0.025), SIMD4(repeating: 0.39))
+                        let dx = x - w / 3 - i * 47
+                        if ((0 ..< 12).contains(dx) && (80 ..< 164).contains(y)) ||
+                            ((0 ... 1).contains(dx - y % 9) && (204 ..< 222).contains(y)) {
+                            color = SIMD4(0.45, 0.015, 0.02, 0.45)
+                        }
+                        color.w = max(color.x, max(color.y, color.z))
+                        pixels.append(color * exposures[i])
+                    }
+                }
+                return ExposureFrame(width: w, height: h, pixels: pixels)
+            }
+            for i in frames.indices {
+                let solution = try ExposureMerge.align(frames, reference: i)
+                let result = try ExposureMerge.fuse(frames, solution: solution)
+                for j in frames.indices {
+                    for (x, y) in [(w / 3 + j * 47 + 6, 100), (w / 3 + j * 47 + 3, 210)] {
+                        let p = y * w + x
+                        let expected = frames[i].pixels[p] / exposures[i]
+                        let d = abs(result[p] - expected)
+                        #expect(max(d.x, max(d.y, d.z)) < 0.02)
+                    }
+                }
+                print("Bracket check", info.model ?? "unknown", i, solution.correlations)
+            }
+            await engine.releaseResources()
+        }
     }
 
     func png(_ frame: ExposureFrame) throws -> Data {

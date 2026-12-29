@@ -3917,3 +3917,7 @@
 "Choose three different source files." = "请选择三个不同的源文件。";
 "Cannot create a merged image." = "无法生成合并图像。";
 "Save Copy…" = "存储副本…";
+"Motion reference" = "去鬼影参考帧";
+"Using frame %lld" = "使用第 %lld 张";
+"Keep moving details from this exposure. Clipped areas may use another frame." = "以这张照片中的运动细节为准，曝光溢出区域可能采用其他帧。";
+"Automatic" = "自动";
