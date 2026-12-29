@@ -273,6 +273,7 @@ struct ToneReading {
     let face: Bool
     private let chroma: SIMD2<Double>
     private let localClip: Double
+    let blackFloor: Double
 
     /// Score only safe, fully developed candidates. Utility photos and
     /// unsupported images can use the deterministic metering result.
@@ -323,6 +324,7 @@ struct ToneReading {
         var sum = 0.0, local = 0.0, weight = 0.0
         var tint = SIMD2<Double>.zero, hotspots = 0.0
         var clipped = 0, bins = [Int](repeating: 0, count: 256)
+        var luma = [Int](repeating: 0, count: 256)
         data.withUnsafeBytes { raw in
             let values = raw.bindMemory(to: UInt16.self)
             for y in 0 ..< image.height {
@@ -337,6 +339,7 @@ struct ToneReading {
                     }
                     let lum = (0.229 * Double(r) + 0.692 * Double(g) + 0.079 * Double(b)) / 65535
                     sum += lum
+                    luma[min(255, Int(lum * 256))] += 1
                     if x >= left, x < right, y >= top, y < bottom {
                         let dx = Double(2 * x + 1 - left - right) / Double(right - left)
                         let dy = Double(2 * y + 1 - top - bottom) / Double(bottom - top)
@@ -358,6 +361,12 @@ struct ToneReading {
         chroma = weight > 0 ? tint / (65535 * max(local, 0.05 * weight)) : .zero
         localClip = weight > 0 ? hotspots / weight : 0
         clipping = Double(clipped) / Double(count)
+        var shadowRank = count / 20, low = 0
+        while low < 255, shadowRank >= luma[low] {
+            shadowRank -= luma[low]
+            low += 1
+        }
+        blackFloor = Double(low) / 255
         var rank = count / 500
         var high = 255
         while high > 0, rank >= bins[high] {
@@ -385,6 +394,28 @@ struct ToneReading {
               trial.clipping <= clipping + 0.0005, trial.localClip <= localClip + 0.0005 else { return false }
         let drift = trial.chroma - chroma
         return max(abs(drift.x), abs(drift.y)) <= 0.045
+    }
+
+    /// In a dark scene with bright accents, spend the remaining headroom
+    /// on the subject rather than pushing the lights further into white.
+    func lowKeyLift(over output: Self, settings: [ParameterID: Double]) -> [ParameterID: Double]? {
+        guard !face, let subject, subject < 0.32, mean < 0.27, peak > 0.75,
+              let current = output.subject, current < 0.34 else { return nil }
+        var next = settings
+        let gap = min(0.12, 0.36 - current)
+        next[.shadows] = ParameterID.shadows.spec.quantize(min(40, (settings[.shadows] ?? 0) + gap * 200))
+        next[.highlights] = ParameterID.highlights.spec.quantize(max(-75, (settings[.highlights] ?? 0) - 15))
+        next[.blacks] = min(-4, settings[.blacks] ?? 0)
+        return next
+    }
+
+    func acceptsLowKey(_ trial: Self, over output: Self) -> Bool {
+        guard !face, let previous = output.subject, let lifted = trial.subject,
+              trial.clipping <= min(clipping + 0.0005, output.clipping),
+              trial.localClip <= localClip + 0.0005,
+              abs(trial.blackFloor - blackFloor) <= 0.02,
+              trial.mean <= mean + 0.065 else { return false }
+        return lifted >= previous + 0.005 || (trial.clipping < output.clipping && lifted >= previous - 0.005)
     }
 
     /// Don't turn an intentionally dark frame into daylight. For a genuinely
