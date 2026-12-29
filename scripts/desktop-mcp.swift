@@ -84,6 +84,7 @@ extension WindowMemoryBench {
             model.recipe == original && model.selection == photo && model.history.count == history && !NSApp.isActive,
             "read side effects",
         )
+        var response: Data?
         let requestID = UUID().uuidString
         let params: [String: Any] = [
             "photo": id,
@@ -120,7 +121,13 @@ extension WindowMemoryBench {
                     print("PASS agy cancellation")
                 }
                 try await session.review.propose(id: UUID()) { base in
-                    try await AdjustmentProvider.suggest("曝光提高半档，高光减 20，阴影增加 15，不改其他参数。", for: base, service: live)
+                    let result = try await AdjustmentProvider.suggest(
+                        "曝光提高半档，高光减 20，阴影增加 15，不改其他参数。",
+                        for: base,
+                        service: live,
+                    )
+                    response = result
+                    return result
                 }
                 guard let draft = session.review.draft else { throw CocoaError(.fileReadCorruptFile) }
                 check(
@@ -156,6 +163,10 @@ extension WindowMemoryBench {
                 print("PASS", live, "adjustment, compare, revise, accept once and undo")
             }
         }
+        if let live, urls.count >= 3 {
+            guard let response else { throw CocoaError(.fileReadCorruptFile) }
+            try await batchReview(model, urls: urls, reply: response, service: live)
+        }
         guard let other = urls.first(where: { $0 != photo }) else { throw CocoaError(.fileNoSuchFile) }
         model.select(other)
         _ = try await call("current_photo", denied: true)
@@ -165,12 +176,12 @@ extension WindowMemoryBench {
     }
 
     /// Replay only numeric adjustments against private RAW copies. This path never invokes a provider.
-    static func batchReview(_ model: EditorModel, urls: [URL], reply: Data) async throws {
+    static func batchReview(_ model: EditorModel, urls: [URL], reply: Data, service: String = "agy") async throws {
         let baseline = model.recipe
         model.selectAllPhotos()
         try await wait("selection") { model.selectedCount == urls.count && DesktopSession.available(model) }
         let session = DesktopSession()
-        try session.authorize(model, service: "agy", preview: false, suggestions: true)
+        try session.authorize(model, service: service, preview: false, suggestions: true)
         try await session.review.propose(id: UUID()) { _ in reply }
         try await session.review.prepareBatch()
         let batch = session.review.batch
