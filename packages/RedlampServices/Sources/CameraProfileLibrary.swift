@@ -30,21 +30,29 @@ public final class CameraProfileLibrary: Sendable {
 
         /// Where Lightroom Classic and Camera Raw keep them on a Mac.
         public static var standard: Locations {
-            let home = FileManager.default.homeDirectoryForCurrentUser
-            let apps = [URL(fileURLWithPath: "/Applications", isDirectory: true), home.appending(path: "Applications")]
-            let resources = apps.flatMap { folder in
-                ["Adobe Lightroom Classic/Adobe Lightroom Classic.app", "Adobe Lightroom Classic.app"].map {
-                    folder.appending(path: $0 + "/Contents/Resources", directoryHint: .isDirectory)
+            #if os(macOS)
+                let home = FileManager.default.homeDirectoryForCurrentUser
+                let apps = [
+                    URL(fileURLWithPath: "/Applications", isDirectory: true),
+                    home.appending(path: "Applications"),
+                ]
+                let resources = apps.flatMap { folder in
+                    ["Adobe Lightroom Classic/Adobe Lightroom Classic.app", "Adobe Lightroom Classic.app"].map {
+                        folder.appending(path: $0 + "/Contents/Resources", directoryHint: .isDirectory)
+                    }
                 }
-            }
-            return Locations(
-                cameraRaw: URL(fileURLWithPath: "/Library/Application Support/Adobe/CameraRaw", isDirectory: true),
-                userCameraRaw: home.appending(
-                    path: "Library/Application Support/Adobe/CameraRaw",
-                    directoryHint: .isDirectory,
-                ),
-                lightroomResources: resources,
-            )
+                return Locations(
+                    cameraRaw: URL(fileURLWithPath: "/Library/Application Support/Adobe/CameraRaw", isDirectory: true),
+                    userCameraRaw: home.appending(
+                        path: "Library/Application Support/Adobe/CameraRaw",
+                        directoryHint: .isDirectory,
+                    ),
+                    lightroomResources: resources,
+                )
+            #else
+                // A mobile document may refer to a Mac-only profile. Never search outside the container.
+                return Locations(cameraRaw: nil, userCameraRaw: nil)
+            #endif
         }
     }
 

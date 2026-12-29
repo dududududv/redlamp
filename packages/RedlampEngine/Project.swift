@@ -6,6 +6,6 @@ let project = Project(
     settings: .redlampProject,
     targets: [
         .frameworkTarget(module: .engine),
-        .frameworkTestTarget(module: .engine),
+        .frameworkTestTarget(module: .engine, dependencies: [Module.document.dependency]),
     ],
 )
