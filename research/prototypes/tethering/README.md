@@ -23,6 +23,7 @@ swiftc -O tether-probe.swift -o build/tether-probe
 build/tether-probe --self-test    # no hardware, no browsing or shutter requests
 build/tether-probe --json /tmp/tether-probe-info.json                 # list the camera, dump DeviceInfo
 build/tether-probe watch --minutes 3 --json /tmp/tether-probe-watch.json   # press the shutter on the camera
+# Only with explicit permission to fire the shutter, and PC+Camera set on the body
 build/tether-probe watch --shoot 5 --json /tmp/tether-probe-shoot.json     # the Mac asks for 5 pictures
 ```
 
@@ -39,7 +40,17 @@ What the SDK says, from `ImageCaptureCore.framework/Headers` (macOS 26.5 SDK):
 
 The probe filters for a local Sony USB camera. Downloads are staged in private directories, verified by name and byte count, and published via an exclusive hard link. Use a local APFS destination. Existing files win. Card deletion and truncation are disabled explicitly. A disconnect invalidates pending transfers and shutter timers. Reconnection during the watch interval starts a new receive-only session. For this probe use one body at a time, with unique file names. Inspect camera and card independently before reporting support.
 
+## Reading a run
+
+Use a new JSON path for each run. Exit 2 indicates invalid arguments. Exit 3 indicates missing or incomplete observations, including a missing camera, unverified identity, interrupted downloads or a watch with no new file after reconnect. Exit 4 indicates the report could not be saved. Existing reports are preserved.
+
+Exit 0 means the body returned DeviceInfo (`identified`) or the probe published files during a watch (`files-received`). Check `sessions` for model, firmware, shutter capability, request times, published counts, failures and interruptions. Match `timings` by generation. Times are in seconds relative to each attachment. Reconnect using the same body in the same mode. Only the first connection can receive shutter requests.
+
+For a requested sequence, the probe counts files by which request was most recent when each item appeared, even if a download finishes later. Each request interval must contain at least one successfully published file. Two files in one interval cannot make up for a missing interval. This timing test cannot attribute a file to a specific shutter action. Use unique filenames, avoid manual shots during a requested sequence, and compare the frame sequence and contents against the card before claiming support.
+
 ## Results
+
+On 29 December 2026, the optimized build passed the offline self-test. On macOS 27.3 with no Sony body connected the 12-second discovery returned `no-camera` (exit 3) with no sessions, requests or files. An occupied report path returned 4 and preserved the existing bytes. Camera testing is pending.
 
 Run on 5 October 2026 (no camera connected yet): the probe builds with the Xcode 26.6 toolchain, runs from Cursor's sandboxed shell and browses for cameras; with nothing connected it finds none. Whether it sees a camera from inside that sandbox is still to be tried.
 

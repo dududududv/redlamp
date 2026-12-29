@@ -188,12 +188,21 @@ struct Options {
         if rest.first == "watch" {
             watch = true; rest = rest.dropFirst()
         }
+        var seen = Set<String>()
         while let flag = rest.popFirst() {
-            let value = rest.popFirst() ?? ""
+            guard seen.insert(flag).inserted, let value = rest.popFirst(),
+                  !value.isEmpty, !value.hasPrefix("--") else { exit(2) }
             switch flag {
-            case "--shoot": shoot = Int(value) ?? 0
-            case "--minutes": minutes = Double(value) ?? minutes
-            case "--dir": directory = URL(fileURLWithPath: value)
+            case "--shoot":
+                guard watch, let count = Int(value), (1 ... 30).contains(count) else { exit(2) }
+                shoot = count
+            case "--minutes":
+                guard watch, let duration = Double(value), duration.isFinite,
+                      duration > 0, duration <= 60 else { exit(2) }
+                minutes = duration
+            case "--dir":
+                guard watch else { exit(2) }
+                directory = URL(fileURLWithPath: value)
             case "--json": json = URL(fileURLWithPath: value)
             default:
                 FileHandle.standardError.write(Data("unknown option \(flag)\n".utf8))
@@ -206,22 +215,94 @@ struct Options {
 /// A reconnect gets a fresh generation. Explicit shutter requests apply only
 /// to the original attachment, never to its replacement or a stale timer.
 struct Connection {
-    private(set) var generation = 0
-    private(set) var connected = false
-    mutating func attach() {
-        generation += 1; connected = true
+    struct Request: Encodable {
+        let sentAt: Double
+        var filesObserved = 0
     }
 
-    mutating func remove() {
-        connected = false
+    struct Session: Encodable {
+        let generation: Int
+        var model: String?
+        var firmware: String?
+        var canRequestShutter = false
+        var requests: [Request] = []
+        var published = 0
+        var interrupted = 0
+        var disconnected = false
+        var failures: [String: Int] = [:]
+    }
+
+    private(set) var sessions: [Session] = []
+    var generation: Int {
+        sessions.count
+    }
+
+    var connected: Bool {
+        sessions.last?.disconnected == false
+    }
+
+    var verified: Bool {
+        connected && sessions.last?.model != nil
+    }
+
+    mutating func attach() {
+        sessions.append(Session(generation: generation + 1))
+    }
+
+    mutating func identify(_ ticket: Int, model: String, firmware: String, capable: Bool) -> Bool {
+        guard accepts(ticket), !model.isEmpty,
+              sessions.first?.model.map({ $0 == model }) ?? true else { return false }
+        sessions[ticket - 1].model = model
+        sessions[ticket - 1].firmware = firmware
+        sessions[ticket - 1].canRequestShutter = capable
+        return true
+    }
+
+    mutating func remove(interrupted: Int = 0) {
+        guard connected else { return }
+        let index = generation - 1
+        sessions[index].interrupted += interrupted
+        sessions[index].disconnected = true
     }
 
     func accepts(_ ticket: Int) -> Bool {
         connected && generation == ticket
     }
 
-    func mayShoot(_ ticket: Int, capable: Bool) -> Bool {
-        capable && ticket == 1 && accepts(ticket)
+    mutating func request(_ ticket: Int, capable: Bool, at time: Double) -> Bool {
+        guard capable, ticket == 1, accepts(ticket), verified, sessions[0].canRequestShutter else { return false }
+        sessions[0].requests.append(Request(sentAt: time))
+        return true
+    }
+
+    /// Capture the request index at item arrival. A slow transfer can finish
+    /// after another shutter request. RAW + JPEG may share one interval.
+    mutating func published(_ ticket: Int, requestIndex: Int? = nil) {
+        guard accepts(ticket), verified else { return }
+        sessions[ticket - 1].published += 1
+        if let requestIndex, sessions[ticket - 1].requests.indices.contains(requestIndex) {
+            sessions[ticket - 1].requests[requestIndex].filesObserved += 1
+        }
+    }
+
+    mutating func fail(_ reason: String) {
+        guard connected else { return }
+        let index = generation - 1
+        sessions[index].failures[reason, default: 0] += 1
+    }
+
+    /// This describes the run, never a hardware compatibility verdict.
+    func outcome(watch: Bool, requested: Int) -> String {
+        guard let current = sessions.last else { return "no-camera" }
+        guard verified else { return connected ? "not-identified" : "disconnected" }
+        guard sessions.allSatisfy({ $0.model != nil && $0.failures.isEmpty && $0.interrupted == 0 })
+        else { return "incomplete" }
+        guard watch else { return "identified" }
+        let requests = sessions[0].requests
+        guard requests.count == requested else { return "requests-incomplete" }
+        guard requests.allSatisfy({ $0.filesObserved > 0 }) else { return "files-incomplete" }
+        guard current.published > 0 else { return "no-new-files" }
+        return "files-received"
     }
 }
 
@@ -261,7 +342,8 @@ struct Transfer {
     }
 
     func publish(_ connection: Connection, returned: String?) throws {
-        guard connection.accepts(ticket), returned == name else { throw CocoaError(.fileReadUnknown) }
+        guard connection.accepts(ticket), connection.verified,
+              returned == name else { throw CocoaError(.fileReadUnknown) }
         let staged = directory.appendingPathComponent(name)
         let attrs = try FileManager.default.attributesOfItem(atPath: staged.path)
         guard attrs[.type] as? FileAttributeType == .typeRegular,
@@ -283,7 +365,11 @@ func selfTest() throws {
     var connection = Connection()
     connection.attach()
     let ticket = connection.generation
-    precondition(connection.mayShoot(ticket, capable: true) && !connection.mayShoot(ticket, capable: false))
+    precondition(Connection().outcome(watch: false, requested: 0) == "no-camera")
+    precondition(!connection.request(ticket, capable: true, at: 2))
+    precondition(connection.identify(ticket, model: "Sony test", firmware: "1", capable: true))
+    precondition(connection.outcome(watch: false, requested: 0) == "identified")
+    precondition(connection.request(ticket, capable: true, at: 2) && !connection.request(ticket, capable: false, at: 2))
     let name = "test.arw"
     let final = root.appendingPathComponent(name)
     let bytes = Data([1, 2, 3])
@@ -299,14 +385,51 @@ func selfTest() throws {
     }
     precondition((try? Transfer(root, name: "../test", size: 3, ticket: ticket)) == nil)
     try attempt(bytes.prefix(2), false, ticket)
-    connection.remove()
-    precondition(!connection.mayShoot(ticket, capable: true))
+    connection.remove(interrupted: 1)
+    precondition(!connection.request(ticket, capable: true, at: 2))
     try attempt(bytes, false, ticket)
     connection.attach()
-    precondition(!connection.mayShoot(connection.generation, capable: true))
+    let second = connection.generation
+    precondition(!connection.verified && connection.outcome(watch: true, requested: 1) == "not-identified")
+    precondition(!connection.identify(ticket, model: "Sony test", firmware: "1", capable: true))
+    precondition(!connection.identify(second, model: "other", firmware: "1", capable: true))
+    try attempt(bytes, false, second)
+    precondition(connection.identify(second, model: "Sony test", firmware: "1", capable: true))
+    precondition(!connection.request(second, capable: true, at: 2))
+    connection.published(ticket)
+    precondition(connection.sessions[1].published == 0)
     try attempt(bytes, false, ticket)
     try attempt(bytes, true, connection.generation)
     try attempt(Data([9, 9, 9]), false, connection.generation)
+    connection.published(second)
+    precondition(connection.sessions[0].requests.count == 1 && connection.sessions[1].requests.isEmpty)
+    precondition(connection.sessions[0].interrupted == 1 && connection.sessions[1].published == 1)
+    precondition(connection.outcome(watch: true, requested: 1) == "incomplete")
+    var burst = Connection()
+    burst.attach()
+    precondition(burst.identify(1, model: "Sony test", firmware: "1", capable: true))
+    precondition(burst.request(1, capable: true, at: 2))
+    precondition(burst.request(1, capable: true, at: 8))
+    burst.published(1, requestIndex: 0)
+    burst.published(1, requestIndex: 0)
+    precondition(burst.outcome(watch: true, requested: 2) == "files-incomplete")
+    burst.published(1, requestIndex: 1)
+    precondition(burst.outcome(watch: true, requested: 2) == "files-received")
+    var clean = Connection()
+    clean.attach()
+    precondition(clean.identify(1, model: "Sony test", firmware: "1", capable: false))
+    precondition(!clean.request(1, capable: true, at: 2))
+    precondition(clean.outcome(watch: true, requested: 1) == "requests-incomplete")
+    precondition(clean.outcome(watch: true, requested: 0) == "no-new-files")
+    clean.published(1)
+    clean.remove()
+    clean.attach()
+    precondition(clean.identify(2, model: "Sony test", firmware: "1", capable: true))
+    precondition(clean.outcome(watch: true, requested: 0) == "no-new-files")
+    clean.published(2)
+    precondition(clean.outcome(watch: true, requested: 0) == "files-received")
+    clean.fail("collision")
+    precondition(clean.outcome(watch: true, requested: 0) == "incomplete")
     let contents = try Data(contentsOf: final)
     let remaining = try fm.contentsOfDirectory(atPath: root.path)
     precondition(contents == bytes && remaining == [name])
@@ -318,6 +441,7 @@ func selfTest() throws {
 // MARK: - Probe
 
 struct Timing: Codable {
+    var generation: Int
     var file: String
     var bytes: Int
     var requestedAt: Double? // seconds since the session opened: requestTakePicture
@@ -330,15 +454,18 @@ final class Probe: NSObject, ICDeviceBrowserDelegate, ICCameraDeviceDelegate {
     let options: Options
     let browser = ICDeviceBrowser()
     var cameras: [ICCameraDevice] = []
-    var sessionStart = Date()
+    var sessionStart = ProcessInfo.processInfo.systemUptime
     var ready = false
     var connection = Connection()
     var pending = [URL: Transfer]()
+    var transfers = [URL: Progress]()
+    var earlyFiles = [ICCameraFile]()
+    var productID: Int32?
+    var deviceID: String?
     var finished = false
     var transaction: UInt32 = 1
     var report: [String: Any] = [:]
     var timings: [Timing] = []
-    var lastRequest: Double?
     var firstEventAfterRequest: Double?
     var known = Set<String>()
 
@@ -348,7 +475,7 @@ final class Probe: NSObject, ICDeviceBrowserDelegate, ICCameraDeviceDelegate {
     }
 
     func now() -> Double {
-        Date().timeIntervalSince(sessionStart)
+        ProcessInfo.processInfo.systemUptime - sessionStart
     }
 
     func log(_ message: String) {
@@ -381,12 +508,22 @@ final class Probe: NSObject, ICDeviceBrowserDelegate, ICCameraDeviceDelegate {
         guard let camera = device as? ICCameraDevice, !finished, cameras.isEmpty,
               camera.usbVendorID == 0x054C,
               camera.transportType == ICDeviceTransport.transportTypeUSB.rawValue else { return }
+        // Keep the device identifier only in memory. Don't switch bodies during a watch.
+        if let productID, productID != camera.usbProductID {
+            return
+        }
+        if let deviceID, deviceID != camera.uuidString {
+            return
+        }
+        productID = camera.usbProductID
+        deviceID = camera.uuidString
         connection.attach()
         cameras.append(camera)
+        report = [:]
         report["connections"] = connection.generation
         let ticket = connection.generation
         DispatchQueue.main.asyncAfter(deadline: .now() + 60) {
-            guard self.connection.accepts(ticket), self.report["deviceInfo"] == nil else { return }
+            guard self.connection.accepts(ticket), !self.connection.verified else { return }
             self.log("session, catalog or device info timed out")
             self.finish()
         }
@@ -399,7 +536,7 @@ final class Probe: NSObject, ICDeviceBrowserDelegate, ICCameraDeviceDelegate {
         report["usbVendorID"] = camera.usbVendorID
         report["usbProductID"] = camera.usbProductID
         camera.delegate = self
-        sessionStart = Date()
+        sessionStart = ProcessInfo.processInfo.systemUptime
 
         camera.requestOpenSession()
     }
@@ -410,21 +547,29 @@ final class Probe: NSObject, ICDeviceBrowserDelegate, ICCameraDeviceDelegate {
 
     func disconnect(_ device: ICDevice) {
         guard device === cameras.first else { return }
-        connection.remove()
+        connection.remove(interrupted: pending.count)
+        earlyFiles.removeAll()
         ready = false
         known.removeAll()
-        lastRequest = nil
         firstEventAfterRequest = nil
         cameras.removeAll()
         device.delegate = nil
-        for transfer in pending.values {
-            transfer.discard()
-        }
-        pending.removeAll()
+        cancelTransfers()
         log("camera disconnected, cancelled all pending requests")
         if !options.watch {
             finish()
         }
+    }
+
+    func cancelTransfers() {
+        for progress in transfers.values {
+            progress.cancel()
+        }
+        transfers.removeAll()
+        for transfer in pending.values {
+            transfer.discard()
+        }
+        pending.removeAll()
     }
 
     // MARK: ICDeviceDelegate
@@ -459,16 +604,10 @@ final class Probe: NSObject, ICDeviceBrowserDelegate, ICCameraDeviceDelegate {
         let sent = now()
         let ticket = connection.generation
         camera.requestSendPTPCommand(command, outData: nil) { data, response, error in
-            DispatchQueue.main
-                .async { guard self.connection.accepts(ticket),
-                               camera === self.cameras.first else { return }; self.deviceInfo(
-                        camera,
-                        data,
-                        response,
-                        error,
-                        sent,
-                    )
-                }
+            DispatchQueue.main.async {
+                guard self.connection.accepts(ticket), camera === self.cameras.first else { return }
+                self.deviceInfo(camera, data, response, error, sent)
+            }
         }
     }
 
@@ -483,11 +622,16 @@ final class Probe: NSObject, ICDeviceBrowserDelegate, ICCameraDeviceDelegate {
             (now() - sent) * 1000,
             error.map { ", error \($0)" } ?? "",
         ))
-        guard error == nil, code == 0x2001, let info = parseDeviceInfo(data) else {
-            log(
-                "could not parse DeviceInfo (first bytes: \(data.prefix(16).map { String(format: "%02X", $0) }.joined()))",
-            )
-            report["deviceInfoRaw"] = data.prefix(64).map { String(format: "%02X", $0) }.joined()
+        guard error == nil, code == 0x2001, let info = parseDeviceInfo(data),
+              connection.identify(
+                  connection.generation,
+                  model: info.model,
+                  firmware: info.deviceVersion,
+                  capable: camera.capabilities
+                      .contains(ICDeviceCapability.cameraDeviceCanTakePicture.rawValue),
+              )
+        else {
+            log("DeviceInfo unavailable or camera changed")
             return finish()
         }
         let ops = describe(info.operations, operationNames)
@@ -522,22 +666,27 @@ final class Probe: NSObject, ICDeviceBrowserDelegate, ICCameraDeviceDelegate {
     func afterInfo(_ camera: ICCameraDevice) {
         guard options.watch else { return finish() }
         do { try FileManager.default.createDirectory(at: options.directory, withIntermediateDirectories: true) }
-        catch { log("destination unavailable"); return finish() }
+        catch { connection.fail("destination"); log("destination unavailable"); return finish() }
+        let queued = earlyFiles
+        earlyFiles.removeAll()
+        cameraDevice(camera, didAdd: queued)
         let ticket = connection.generation
         guard ticket == 1 else { log("reconnected in receive-only mode"); return }
         log("watching for \(options.minutes) min; press the shutter on the camera"
             + (options.shoot > 0 ? ", or wait for \(options.shoot) requested pictures" : ""))
         for index in 0 ..< options.shoot {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2 + 6 * Double(index)) {
-                guard self.connection.mayShoot(
+                guard !self.finished, camera === self.cameras.first, self.connection.accepts(ticket) else { return }
+                guard self.connection.request(
                     ticket,
-                    capable: camera.capabilities.contains(ICDeviceCapability.cameraDeviceCanTakePicture.rawValue),
-                ),
-                    camera === self.cameras.first, !self.finished else {
-                    self.log("requestTakePicture skipped: the camera doesn't report ICCameraDeviceCanTakePicture")
+                    capable: camera.capabilities
+                        .contains(ICDeviceCapability.cameraDeviceCanTakePicture.rawValue),
+                    at: self.now(),
+                )
+                else {
+                    self.log("requestTakePicture skipped: camera does not advertise this capability")
                     return
                 }
-                self.lastRequest = self.now()
                 self.firstEventAfterRequest = nil
                 self.log("requestTakePicture")
                 camera.requestTakePicture()
@@ -554,8 +703,10 @@ final class Probe: NSObject, ICDeviceBrowserDelegate, ICCameraDeviceDelegate {
         while let value = r.u32() {
             parameters.append(String(format: "0x%08X", value))
         }
+        let ticket = connection.generation
         DispatchQueue.main.async {
-            if self.lastRequest != nil, self.firstEventAfterRequest == nil {
+            guard self.connection.accepts(ticket) else { return }
+            if self.connection.sessions.last?.requests.last != nil, self.firstEventAfterRequest == nil {
                 self.firstEventAfterRequest = self.now()
             }
             self.log("event \(eventNames[code] ?? hex(code)) \(parameters.joined(separator: " "))")
@@ -565,32 +716,40 @@ final class Probe: NSObject, ICDeviceBrowserDelegate, ICCameraDeviceDelegate {
     // MARK: ICCameraDeviceDelegate
 
     func cameraDevice(_ camera: ICCameraDevice, didAdd items: [ICCameraItem]) {
-        guard camera === cameras.first, ready, !finished else { return }
+        guard options.watch, camera === cameras.first, ready, !finished else { return }
+        guard connection.verified else {
+            earlyFiles.append(contentsOf: items.compactMap { $0 as? ICCameraFile })
+            return
+        }
         for case let file as ICCameraFile in items where !known.contains(file.name ?? "") {
             known.insert(file.name ?? "")
             let added = now()
             log("new file \(file.name ?? "?") (\(file.fileSize) bytes, \(file.uti ?? "?"))")
-            guard options.watch else { continue }
-            let requested = lastRequest, firstEvent = firstEventAfterRequest
+            let requestIndex = connection.sessions.last?.requests.indices.last
+            let requested = connection.sessions.last?.requests.last?.sentAt, firstEvent = firstEventAfterRequest
             guard let filename = file.name, let transfer = try? Transfer(
                 options.directory,
                 name: filename,
                 size: Int64(file.fileSize),
                 ticket: connection.generation,
-            ) else { log("unsafe or unavailable destination"); continue }
+            ) else { connection.fail("staging"); log("unsafe or unavailable destination"); continue }
             pending[transfer.directory] = transfer
-            _ = file.requestDownload(options: transfer.options) { name, error in
+            transfers[transfer.directory] = file.requestDownload(options: transfer.options) { name, error in
                 DispatchQueue.main.async {
                     defer { transfer.discard() }
                     guard self.pending.removeValue(forKey: transfer.directory) != nil else { return }
+                    self.transfers[transfer.directory] = nil
                     let done = self.now()
                     if let error {
+                        self.connection.fail("download")
                         self.log("download of \(file.name ?? "?") failed: \(error)")
                         return
                     }
                     do { try transfer.publish(self.connection, returned: name) }
-                    catch { self.log("not published: \(error)"); return }
+                    catch { self.connection.fail("publish"); self.log("not published: \(error)"); return }
+                    self.connection.published(transfer.ticket, requestIndex: requestIndex)
                     let timing = Timing(
+                        generation: transfer.ticket,
                         file: name ?? file.name ?? "?",
                         bytes: Int(file.fileSize),
                         requestedAt: requested,
@@ -645,20 +804,31 @@ final class Probe: NSObject, ICDeviceBrowserDelegate, ICCameraDeviceDelegate {
         }
     }
 
-    func device(_: ICDevice, didEncounterError error: Error?) {
+    func device(_ device: ICDevice, didEncounterError error: Error?) {
+        guard device === cameras.first else { return }
+        if error != nil {
+            connection.fail("device")
+        }
         log("device error: \(error.map { "\($0)" } ?? "?")")
     }
 
     func finish() {
         guard !finished else { return }
         finished = true
-        connection.remove()
-        for transfer in pending.values {
-            transfer.discard()
+        if !pending.isEmpty {
+            connection.fail("unfinished-transfers")
         }
-        pending.removeAll()
+        let outcome = connection.outcome(watch: options.watch, requested: options.shoot)
+        report["outcome"] = outcome
+        report["sessions"] = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(connection.sessions))
+        report["requestedShots"] = options.shoot
+        log("probe outcome: \(outcome)")
+        var status: Int32 = (outcome == "identified" || outcome == "files-received") ? 0 : 3
+        connection.remove()
+        cancelTransfers()
         report["timings"] = timings.map { timing -> [String: Any] in
             var entry: [String: Any] = [
+                "generation": timing.generation,
                 "file": timing.file,
                 "bytes": timing.bytes,
                 "itemAddedAt": timing.itemAddedAt,
@@ -669,16 +839,19 @@ final class Probe: NSObject, ICDeviceBrowserDelegate, ICCameraDeviceDelegate {
             return entry
         }
         report["macOS"] = ProcessInfo.processInfo.operatingSystemVersionString
-        if let url = options.json, let data = try? JSONSerialization.data(
-            withJSONObject: report,
-            options: [.prettyPrinted, .sortedKeys],
-        ) {
-            do { try data.write(to: url, options: .withoutOverwriting); log("wrote \(url.path)") } catch {
+        if let url = options.json {
+            do {
+                let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
+                try data.write(to: url, options: .withoutOverwriting)
+                log("wrote \(url.path)")
+            } catch {
                 log("report not saved: \(error)")
+                status = 4
             }
         }
         cameras.first?.requestCloseSession()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { exit(0) }
+        let code = status
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { exit(code) }
     }
 }
 
@@ -687,8 +860,6 @@ if CommandLine.arguments.dropFirst() == ["--self-test"] {
 }
 
 let options = Options(CommandLine.arguments)
-guard (0 ... 30).contains(options.shoot), options.minutes.isFinite, options.minutes > 0,
-      options.minutes <= 60 else { exit(2) }
 let probe = Probe(options: options)
 probe.start()
 RunLoop.main.run()
