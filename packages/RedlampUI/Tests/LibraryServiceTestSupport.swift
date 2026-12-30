@@ -17,6 +17,8 @@ enum LibrarySandbox {
     /// The folders whose libraries' indexes are closing, still to go.
     private nonisolated static let going = Mutex<Set<URL>>([])
 
+    private nonisolated static let closingIndexes = DispatchGroup()
+
     /// Closes `services` as the app does when it quits, then removes `base` once their indexes have closed, the work
     /// queued on them done, so that SQLite's files don't go while they're open and no snapshot of an index makes the
     /// folder again: the photos first, so that a thumbnail the indexer queued for one finds it gone and writes nothing,
@@ -30,11 +32,14 @@ enum LibrarySandbox {
             library.close()
         }
         _ = removingAtExit
-        going.withLock { _ = $0.insert(base) }
+        closingIndexes.enter()
         Task.detached(priority: .userInitiated) {
             for index in indexes {
                 await index.close()
             }
+            // Only closed indexes can be unlinked safely by the exit handler.
+            going.withLock { _ = $0.insert(base) }
+            closingIndexes.leave()
             let contents = (try? FileManager.default.contentsOfDirectory(at: base, includingPropertiesForKeys: nil))
                 ?? []
             for item in contents where !kept.contains(item.standardizedFileURL.path) {
@@ -50,6 +55,7 @@ enum LibrarySandbox {
     /// Removes the folders still to go as the process exits.
     private nonisolated static let removingAtExit: Void = {
         atexit {
+            _ = LibrarySandbox.closingIndexes.wait(timeout: .now() + 2)
             for folder in LibrarySandbox.going.withLock({ $0 }) {
                 try? FileManager.default.removeItem(at: folder)
             }

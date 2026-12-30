@@ -68,6 +68,9 @@ public struct SoftFrames: Sendable, Equatable {
         public let winner: Int64
         public let measured: Int
         public let basis: PhotoSharpness.Focus
+        /// One primary photo per undecided frame, including softer alternatives.
+        /// Shared across all entries in the burst (copy-on-write).
+        public let candidates: [Int64]
     }
 
     /// A frame's verdict and its sharpness against its burst's sharpest, where it has one.
@@ -188,6 +191,7 @@ public struct SoftFrames: Sendable, Equatable {
                         winner: winner,
                         measured: scores.count(where: { $0 != nil }),
                         basis: focus,
+                        candidates: group.compactMap { frames[$0].decision.isDecided ? nil : frames[$0].photos.first },
                     )
                     for i in group {
                         reviews[i] = pick

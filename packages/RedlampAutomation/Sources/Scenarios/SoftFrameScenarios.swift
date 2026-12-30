@@ -99,8 +99,43 @@
                     model.select(first.url)
                 }
             }
+            if try !app.main({ $0.libraryFilters?.filter.sections.contains(.attribute) == true }) {
+                try app.clickButton("library.filter.attribute")
+            }
+            try app.wait("a visible proposals menu") { _ in
+                guard let view = item("Bursts Only")?.target as? NSView else { return false }
+                return !view.isHiddenOrHasHiddenAncestor && !view.visibleRect.isEmpty
+            }
             try app.wait("a recommendation for the active burst") { _ in item("Ignore This Burst") != nil }
-            try choose(app, "Ignore This Burst")
+            try choose(app, "Review Burst…")
+            try app.wait("two readable candidate previews") { _ in
+                guard let content = reviewButton("apply")?.window?.contentView else { return false }
+                return Views.all(NSImageView.self, in: content).filter { $0.image != nil && $0.bounds.width > 150 }
+                    .count == 2
+            }
+            try app.main { _ in
+                if let window = reviewButton("apply")?.window {
+                    _ = Snapshot.capture(window, to: app.runDirectory.appending(path: "burst-review.png"))
+                }
+                reviewButton("toggle.0")?.performClick(nil)
+                reviewButton("toggle.1")?.performClick(nil)
+                reviewButton("next")?.performClick(nil)
+                reviewButton("toggle.1")?.performClick(nil)
+                reviewButton("apply")?.performClick(nil)
+            }
+            try app.wait("two alternate picks without a reject") { model in
+                let flagged = model.items.filter { $0.metadata.flag != nil }
+                return !model.isWritingCulling && flagged.count == 2 && flagged
+                    .allSatisfy { $0.metadata.flag == .pick && $0.name.hasPrefix("A_") }
+            }
+            try app.press(.undo)
+            try app.wait("both alternates undone in one step") { model in
+                !model.isWritingCulling && model.items.allSatisfy { $0.metadata.flag == nil } && shown(model, .proposed)
+                    .count == 2
+            }
+            try choose(app, "Review Burst…")
+            try app.wait("the burst reopened") { _ in reviewButton("skip") != nil }
+            try app.main { _ in reviewButton("skip")?.performClick(nil) }
             try app.wait("only the other burst still suggested") { model in
                 shown(model, .proposed).count == 1 && model.items.allSatisfy { $0.metadata.flag == nil }
             }
@@ -145,6 +180,17 @@
                 guard let item = item(title), let action = item.action else { return }
                 NSApp.sendAction(action, to: item.target, from: item)
             }
+        }
+
+        @MainActor private static func reviewButton(_ id: String) -> NSButton? {
+            for window in NSApp.windows where window.isVisible {
+                if let content = window.contentView,
+                   let button = Views.all(NSButton.self, in: content)
+                   .first(where: { $0.accessibilityIdentifier() == "burst." + id }) {
+                    return button
+                }
+            }
+            return nil
         }
 
         @MainActor private static func item(_ title: String) -> NSMenuItem? {

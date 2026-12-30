@@ -102,7 +102,11 @@ public enum CullingChange: Sendable, Hashable {
         case let .flags(flags):
             return zip(photos, ids).map { photo, id in
                 var photo = photo
-                photo.flag = flags[id] ?? photo.flag
+                // Recheck at application time, including rows just read from
+                // a large list. A cached suggestion may predate a manual edit.
+                guard photo.rating == 0, photo.flag == nil, photo.label == nil,
+                      photo.customLabel == nil else { return photo }
+                photo.flag = flags[id]
                 return photo
             } + photos.dropFirst(ids.count)
         case let .rating(stars):

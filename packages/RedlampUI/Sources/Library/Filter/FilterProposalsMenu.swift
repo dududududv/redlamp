@@ -10,7 +10,7 @@ final class FilterProposalsMenu: NSPopUpButton {
         case off = 1, onePerMoment, bestTwo, runsOnly
         case proposed = 10, soft, changedByYou
         case accept = 20
-        case acceptBurst, ignoreBurst, restoreBurst
+        case acceptBurst, ignoreBurst, restoreBurst, reviewBurst
 
         /// The mode it shows proposals in, for the first four.
         var mode: SoftFrames.Mode?? {
@@ -38,6 +38,7 @@ final class FilterProposalsMenu: NSPopUpButton {
             case .onePerMoment, .bestTwo, .runsOnly: mode??.title ?? ""
             case .proposed, .soft, .changedByYou: trait?.title ?? ""
             case .accept: String(localized: "Accept Proposals")
+            case .reviewBurst: String(localized: "Review Burst…")
             case .acceptBurst: String(localized: "Pick This Burst’s Recommendation")
             case .ignoreBurst: String(localized: "Ignore This Burst")
             case .restoreBurst: String(localized: "Undo Last Ignored Burst")
@@ -48,6 +49,7 @@ final class FilterProposalsMenu: NSPopUpButton {
     weak var reviewSource: LibrarySoftFrames?
     private let detail = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let explanation = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private var popover: NSPopover?
     private var review: LibrarySoftFrames.Review?
 
     var onChoose: ((Choice) -> Void)?
@@ -120,6 +122,7 @@ final class FilterProposalsMenu: NSPopUpButton {
             String(localized: "Select a measured burst in Bursts Only")
         explanation.title = review?.reason ?? ""
         explanation.isHidden = review == nil
+        item(.reviewBurst)?.isEnabled = review.map { (reviewSource?.candidates(for: $0).count ?? 0) > 1 } ?? false
         item(.acceptBurst)?.isEnabled = review != nil
         item(.ignoreBurst)?.isEnabled = review != nil
         item(.restoreBurst)?.isEnabled = reviewSource?.canRestoreBurst == true
@@ -128,6 +131,16 @@ final class FilterProposalsMenu: NSPopUpButton {
     @objc private func chose(_ item: NSMenuItem) {
         if let choice = Choice(rawValue: item.tag) {
             switch choice {
+            case .reviewBurst:
+                guard let reviewSource, let review, window != nil else { return }
+                let panel = NSPopover()
+                guard let controller = BurstReviewView(source: reviewSource, review: review, popover: panel)
+                else { return }
+                panel.behavior = .transient
+                panel.contentViewController = controller
+                panel.contentSize = controller.view.frame.size
+                popover = panel
+                panel.show(relativeTo: bounds, of: self, preferredEdge: .minY)
             case .acceptBurst: if let review {
                     reviewSource?.acceptBurst(review)
                 }

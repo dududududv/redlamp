@@ -3965,3 +3965,24 @@
 "Stop receiving" = "停止接收";
 "Soft Cinema" = "柔光电影";
 "Open shadows, soft greens and restrained highlights." = "提亮暗部，柔化绿色，收敛高光。";
+
+/* Burst comparison */
+"Review Burst…" = "并排复核连拍…";
+"Review Burst" = "复核连拍";
+"Previous candidate" = "上一张候选";
+"Next candidate" = "下一张候选";
+"Skip Burst" = "跳过本组";
+"Recommended" = "推荐";
+"Loading preview…" = "正在载入预览…";
+"Preview unavailable" = "预览不可用";
+"Check the subject and framing" = "请核对主体和构图";
+"Check eyes manually" = "眼部状态不确定，请手动核对";
+"Check each person" = "多人画面，请逐一核对";
+"Possible blink · check eyes" = "可能闭眼，请核对";
+"Check expression" = "请核对表情";
+"Selected to keep" = "已选留用";
+"Select to keep" = "选为留用";
+"Expressions may differ. You can keep both." = "表情可能不同，可同时留用两张。";
+"Relative detail only. Unselected frames stay unchanged." = "百分比表示组内相对清晰度。未选照片保持原样。";
+"Keep Selected (%lld)" = "留用所选（%lld）";
+"Selection changed. Reopen the burst to review it." = "照片状态已变化，请重新打开本组复核。";

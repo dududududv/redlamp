@@ -261,6 +261,59 @@ public final class LibrarySoftFrames {
         return Review(pick: pick, photo: listed, name: item.name)
     }
 
+    struct Candidate: Equatable {
+        let photo: Int64
+        let url: URL
+        let name: String
+        let relative: Float?
+    }
+
+    var scheduler: WorkScheduler {
+        model?.library.scheduler ?? .shared
+    }
+
+    /// Build the visible set only on demand. Keep RAW+JPEG as one choice,
+    /// and don't accidentally flag a filtered-out frame or a manual decision.
+    func candidates(for review: Review) -> [Candidate] {
+        guard currentBurst() == review, let library = model?.library else { return [] }
+        let ids = review.pick.candidates
+        var temporary = [Int64: Int64]()
+        if !library.showsIndexIDs {
+            let wanted = Set(ids)
+            for (url, id) in shownIDs where wanted.contains(id) {
+                temporary[id] = library.photoID(of: url)
+            }
+        }
+        var result = [Candidate]()
+        for id in ids {
+            guard let listed = library.showsIndexIDs ? id : temporary[id],
+                  let position = library.photoList.index(of: listed),
+                  let item = library.row(at: position) else { continue }
+            let meta = item.metadata
+            guard meta.rating == 0, meta.flag == nil, meta.label == nil, meta.customLabel == nil else { continue }
+            let candidate = Candidate(
+                photo: listed,
+                url: item.url,
+                name: item.name,
+                relative: verdicts.entry(of: id)?.relative,
+            )
+            if listed == review.photo {
+                result.insert(candidate, at: 0)
+            } else {
+                result.append(candidate)
+            }
+        }
+        return result
+    }
+
+    @discardableResult func keep(_ selected: Set<Int64>, from review: Review, displayed: [Candidate]) -> Bool {
+        guard let model, !selected.isEmpty, candidates(for: review) == displayed else { return false }
+        let photos = displayed.map(\.photo).filter(selected.contains)
+        guard photos.count == selected.count else { return false }
+        model.cull(.flags(Dictionary(uniqueKeysWithValues: photos.map { ($0, PhotoFlag.pick) })), photos: photos)
+        return true
+    }
+
     @discardableResult func acceptBurst(_ review: Review) -> Bool {
         guard let model, currentBurst() == review else { return false }
         model.cull(.flags([review.photo: .pick]), photos: [review.photo])

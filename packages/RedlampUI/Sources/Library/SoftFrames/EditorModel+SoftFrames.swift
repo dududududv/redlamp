@@ -35,7 +35,7 @@ public extension EditorModel {
     @discardableResult
     func acceptProposals() -> Bool {
         let softFrames = librarySoftFrames
-        guard module == .library, !softFrames.verdicts.isEmpty else { return false }
+        guard module == .library, !isWritingCulling, !softFrames.verdicts.isEmpty else { return false }
         let selection = photoSelection
         let proposals = softFrames.proposals { selection.count < 2 || selection.contains($0) }
         guard !proposals.isEmpty else { return false }

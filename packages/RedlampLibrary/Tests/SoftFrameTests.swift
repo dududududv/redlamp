@@ -162,6 +162,9 @@ struct SoftFrameTests {
             setting: .init(),
         )
         #expect(runs.photos(.proposed).sorted() == [2, 8])
+        #expect(runs.entry(of: 2)?.burstPick?.candidates == [1, 2, 3, 5, 6])
+        #expect(runs.entry(of: 4)?.burstPick?.candidates == runs.entry(of: 2)?.burstPick?.candidates)
+        #expect(runs.entry(of: 8)?.burstPick?.candidates == [8, 9, 10])
         #expect(runs.photos(.soft).sorted() == [1, 3, 4, 9], "the pair is soft by its JPEG, and frame 10 at 0.75 isn't")
         #expect(runs.verdict(of: 6) == .none && runs.verdict(of: 7) == .none, "6 isn't measured; 7 is shot alone")
 

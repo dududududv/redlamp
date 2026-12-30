@@ -84,6 +84,75 @@ struct LibrarySoftFramesTests {
         return first + second
     }
 
+    @Test func `alternate picks stay in their burst and undo restores the flags after reopening`() async throws {
+        let sandbox = SourcesSandbox()
+        defer { sandbox.remove() }
+        let frames = try Self.shoot(sandbox)
+        let model = try await sandbox.open()
+        let folder = sandbox.folder("Shoot")
+        model.showFolder(folder)
+        try await sandbox.eventually { model.items.count == 7 && model.library.showsIndexIDs }
+        try await sandbox.cull(.rating5, [frames[3]])
+        try await sandbox.cull(.flagReject, [frames[6]])
+        model.select(frames[0])
+        model.showProposals(.runsOnly)
+        let source = model.librarySoftFrames
+        try await sandbox.eventually(seconds: 60) { source.currentBurst()?.pick.candidates.count == 3 }
+        let review = try #require(source.currentBurst())
+        let choices = source.candidates(for: review)
+        #expect(Set(choices.map(\.url)) == Set(frames.prefix(3)))
+        #expect(choices.first?.photo == review.photo)
+        let outside = try #require(model.library.photoID(of: frames[4]))
+        #expect(!source.keep([outside], from: review, displayed: choices))
+        model.select(frames[4])
+        try await sandbox.eventually { source.currentBurst()?.name.hasPrefix("B_") == true }
+        #expect(!source.keep([review.photo], from: review, displayed: choices))
+        let second = try #require(source.currentBurst())
+        source.ignore(second.pick)
+        model.select(frames[0])
+        try await sandbox.eventually { source.currentBurst() == review }
+        let alternate = Set(choices.dropFirst().map(\.photo))
+        let before = model.cullingUndoCount
+        try #require(source.keep(alternate, from: review, displayed: choices))
+        try await sandbox
+            .eventually { !model.isWritingCulling && model.items.count(where: { $0.metadata.flag == .pick }) == 2 }
+        #expect(model.cullingUndoCount == before + 1)
+        #expect(Set(model.items.filter { $0.metadata.flag == .pick }.map(\.url)) == Set(choices.dropFirst().map(\.url)))
+        #expect(model.perform(.undo))
+        try await sandbox.eventually { !model.isWritingCulling && model.items.allSatisfy { $0.metadata.flag != .pick }}
+        await sandbox.service?.settled()
+        model.showProposals(nil)
+        sandbox.service?.close()
+        await sandbox.service?.core?.index.close()
+        let reopened = try await sandbox.open()
+        reopened.showFolder(folder)
+        reopened.showProposals(.runsOnly)
+        let again = reopened.librarySoftFrames
+        try await sandbox
+            .eventually(seconds: 60) { reopened.items.count == 7 && again.verdicts.photos(.proposed).count == 2 }
+        #expect(reopened.items.filter { $0.metadata.rating == 5 }.map(\.url) == [frames[3]])
+        #expect(reopened.items.filter { $0.metadata.flag != nil }.map(\.url) == [frames[6]])
+        #expect(reopened.items.first { $0.url == frames[6] }?.metadata.flag == .reject)
+        #expect(!again.canRestoreBurst)
+        for (url, count) in [(frames[0], 4), (frames[4], 3)] {
+            reopened.select(url)
+            try await sandbox.eventually { again.currentBurst()?.pick.measured == count }
+        }
+    }
+
+    @Test func `a delayed proposal cannot override a subsequent manual edit`() {
+        var values = Array(repeating: CullingValues(PhotoMetadata()), count: 5)
+        values[0].rating = 4
+        values[1].flag = .reject
+        values[2].label = .red
+        values[3].customLabel = "review"
+        let ids: [Int64] = [1, 2, 3, 4, 5]
+        let change = CullingChange.flags(Dictionary(uniqueKeysWithValues: ids.map { ($0, PhotoFlag.pick) }))
+        let after = change.resolved(values, ids: ids)
+        #expect(after.prefix(4) == values.prefix(4))
+        #expect(after[4].flag == .pick)
+    }
+
     @Test func `review a single burst without flagging the other frames, restore ignored and undo`() async throws {
         let sandbox = SourcesSandbox()
         defer { sandbox.remove() }
