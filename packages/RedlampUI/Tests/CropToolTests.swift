@@ -38,6 +38,23 @@ struct CropToolTests {
         #expect(abs(a - b) < 1e-6, "\(a) vs \(b) \(note)")
     }
 
+    @Test func `undo and redo a panorama framing without losing its full extent`() async throws {
+        let model = try await openModel(PixelSize(width: 4096, height: 1360))
+        let wide = PanoramaCrop.wide.crop(width: 4096, height: 1360)
+        let cinema = PanoramaCrop.cinema.crop(width: 4096, height: 1360)
+        model.setCrop(wide)
+        model.setCrop(cinema)
+        #expect(model.recipe.crop == cinema)
+        model.undo()
+        #expect(model.recipe.crop == wide)
+        model.undo()
+        #expect(model.recipe.crop.isFull)
+        model.redo()
+        #expect(model.recipe.crop == wide)
+        model.redo()
+        #expect(model.recipe.crop == cinema)
+    }
+
     @Test func `an aspect fits the largest centred crop`() async throws {
         let model = try await openModel()
         model.setCropAspect(.square)

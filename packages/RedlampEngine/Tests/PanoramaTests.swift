@@ -1,5 +1,6 @@
 import Foundation
 import RedlampEngineAPI
+import simd
 import Testing
 @testable import RedlampEngine
 
@@ -68,6 +69,26 @@ struct PanoramaTests {
         #expect(throws: EngineError.self) { try Panorama.layout(group(wall, shift: 216)) }
     }
 
+    @Test func `insufficient overlap identifies the failing pair in capture order`() throws {
+        let image = chart()
+        // The first overlap is 25%, the second only 16.7%.
+        let frames = [0, 216, 456].map { origin in
+            let pixels = (0 ..< image.height).flatMap { y in
+                let start = y * image.width + origin
+                return image.pixels[start ..< start + 288]
+            }
+            return ExposureFrame(width: 288, height: image.height, pixels: pixels)
+        }
+        for (ordered, pair) in [(frames, 2), (Array(frames.reversed()), 1)] {
+            do {
+                _ = try Panorama.layout(ordered)
+                Issue.record("Accepted an overlap below 20%")
+            } catch let EngineError.renderFailed(reason) {
+                #expect(reason.contains(String(pair)) && reason.contains(String(pair + 1)))
+            }
+        }
+    }
+
     @Test func `sky and straight rooflines remain continuous without transparent edges`() throws {
         var original = chart()
         var pixels = original.pixels
@@ -130,6 +151,21 @@ struct PanoramaTests {
                 #expect(match.x == dx && match.y == 5)
                 print("Pair fit", info.model ?? "unknown", match)
             }
+            let panorama = try Panorama.stitch(frames, layout: layout)
+            try #require(layout.width == image.width && layout.height == image.height - 20)
+            var worst: Float = 0
+            var holes = 0
+            for i in panorama.indices {
+                let p = panorama[i]
+                if p.w != 1 || !p.x.isFinite || !p.y.isFinite || !p.z.isFinite {
+                    holes += 1
+                }
+                let d = abs(p - image.pixels[i + 10 * image.width])
+                worst = max(worst, d.x, d.y, d.z)
+            }
+            print("Panorama reconstruction", info.model ?? "unknown", worst, holes)
+            #expect(holes == 0)
+            #expect(worst < 0.0001)
             await engine.releaseResources()
         }
     }
