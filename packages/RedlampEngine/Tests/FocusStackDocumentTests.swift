@@ -85,6 +85,103 @@ extension FocusStackTests {
         #expect(try pixels(detail) != pixels(image))
     }
 
+    /// One isolated sequence in capture order. Keep documents and both caches
+    /// away from the sources and exercise a cold reopen after a manual repair.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["REDLAMP_FOCUS_SAMPLES"] != nil))
+    func `a real sequence retains the repaired region after a cold reopen`() async throws {
+        let path = try #require(ProcessInfo.processInfo.environment["REDLAMP_FOCUS_SAMPLES"])
+        let urls = try FileManager.default.contentsOfDirectory(
+            at: URL(fileURLWithPath: path), includingPropertiesForKeys: nil,
+        ).filter { ["jpg", "dng", "arw", "rw2"].contains($0.pathExtension.lowercased()) }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        try #require(urls.count >= 3)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent("repair.redlampstack")
+        var doc = FocusStackDocument(frames: urls, strategy: .motion, at: url)
+        try doc.write(to: url)
+        let engine = try RedlampEngine(stillTile: 2048, stackCache: folder.appendingPathComponent("cache"))
+        let initial = try await engine.focusStack(at: url, maxLongEdge: 1536) { _ in }
+        let report = initial.report
+        print(
+            "Stack input",
+            report.frames,
+            report.width,
+            report.height,
+            report.reference,
+            report.minimumCorrelation,
+            report.confidentDepthFraction,
+        )
+        #expect(report.frames == urls.count)
+        #expect(report.failedFrames?.isEmpty != false)
+        let source = report.reference == 0 ? urls.count - 1 : 0
+        doc.retouch = [FocusStackStroke(
+            source: .frame(doc.frames[source]), radius: 0.08, hardness: 0.6,
+            points: [SIMD2(0.38, 0.5), SIMD2(0.62, 0.5)],
+        )]
+        try doc.write(to: url)
+        let preview = try await engine.focusStack(at: url, maxLongEdge: 1536) { _ in }
+        let before = try pixels(initial.image), repaired = try pixels(preview.image)
+        try #require(before.count == repaired.count)
+        let changed = before.indices.count { before[$0] != repaired[$0] }
+        print("Stack retouch changed components", changed)
+        #expect(changed > 0)
+        #expect(changed < before.count / 3)
+        await engine.releaseResources()
+        let cold = try RedlampEngine(stillTile: 2048, stackCache: folder.appendingPathComponent("cold"))
+        _ = try await cold.open(url)
+        let image = try await cold.renderStill(StillRequest(recipe: EditRecipe(), maxLongEdge: 1536, purpose: .export))
+        let exported = try pixels(image)
+        #expect(exported.count == repaired.count)
+        #expect(exported.elementsEqual(repaired))
+        await cold.releaseResources()
+    }
+
+    @Test func `a source stroke recovers one hair behind an occluder without a second outline`() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let width = 384, height = 256
+        let frames = syntheticStack(frames: 3, width: width, height: height) { x, _ in x < width / 2 ? 0 : 2 }
+        let urls = try frames.enumerated().map { i, input in
+            var frame = input
+            for y in 96 ..< 160 {
+                for x in 164 ..< 220 {
+                    let strand = x == 184 + 8 * i + (y - 128) / 4
+                    let occluded = i != 1 && (116 ..< 140).contains(y)
+                    frame.pixels[y * width + x] = occluded ? 0.9 : (strand ? 0.01 : 0.5)
+                }
+            }
+            let url = folder.appendingPathComponent("frame\(i).png")
+            try writePNG(frame, to: url)
+            return url
+        }
+        let url = folder.appendingPathComponent("strand.redlampstack")
+        var doc = FocusStackDocument(frames: urls, strategy: .motion, at: url)
+        doc.retouch = [FocusStackStroke(
+            source: .frame(doc.frames[1]), radius: 0.08, hardness: 1, points: [SIMD2(0.5, 0.5)],
+        )]
+        try doc.write(to: url)
+        let engine = try RedlampEngine(stillTile: 2048, stackCache: folder.appendingPathComponent("cache"))
+        let stack = try engine.stacks.stack(at: url)
+        let w = stack.decoded.width
+        for y in 118 ... 138 {
+            let centre = 192 + (y - 128) / 4
+            let row = (y - stack.crop.y) * w
+            let values = (-10 ... 10).map { offset in
+                Float(Float16(bitPattern: stack.decoded.samples[(row + centre + offset - stack.crop.x) * 4]))
+            }
+            // The 0.5 sRGB backdrop decodes to about 0.214 in linear light.
+            if y == 128 {
+                print("Strand profile", values)
+            }
+            #expect(values[9 ... 11].contains { $0 < 0.11 })
+            #expect(values.prefix(8).allSatisfy { (0.16 ... 0.28).contains($0) })
+            #expect(values.suffix(8).allSatisfy { (0.16 ... 0.28).contains($0) })
+        }
+    }
+
     @Test func `a stroke blends its source in with a soft edge`() {
         let (width, height) = (100, 50)
         let zero = Float16(0).bitPattern

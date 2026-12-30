@@ -30,6 +30,33 @@ private final class RecordingDecoder: ImageDecoding {
     }
 }
 
+/// Give the small focus charts a camera-space layout and a known distortion.
+private struct StackLensDecoder: ImageDecoding {
+    var isAvailable: Bool {
+        true
+    }
+
+    func decode(_ url: URL) throws -> DecodedImage {
+        let chart = try InProcessDecoder().decode(url)
+        var info = chart.info
+        info.isRaw = true
+        info.model = "Test camera"
+        info.lens = "Test lens"
+        info.focalLength = 50
+        var frame = DecodedImage(
+            width: chart.width, height: chart.height, layout: .balancedCameraHalf(nil),
+            samples: chart.samples, blackLevels: [0, 0, 0], whiteLevel: 1,
+            asShotMultipliers: SIMD3(repeating: 1), cameraToSRGB: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+            xyzToCamera: nil, orientation: chart.orientation, baselineExposure: 0, info: info,
+        )
+        frame.lensCorrection = LensCorrection(
+            source: .sony, center: SIMD2(repeating: 0.5), radii: [0, 1],
+            distortion: [SIMD3(repeating: 1), SIMD3(repeating: 0.9)], vignetting: [],
+        )
+        return frame
+    }
+}
+
 extension FocusStackTests {
     /// A stack document over `count` synthetic frames in a new folder.
     private func stackDocument(frames count: Int, in folder: URL) throws -> (URL, [URL]) {
@@ -46,6 +73,38 @@ extension FocusStackTests {
         let documentURL = folder.appendingPathComponent("stack.redlampstack")
         try FocusStackDocument(frames: urls, at: documentURL).write(to: documentURL)
         return (documentURL, urls)
+    }
+
+    @Test func `retouch and cache preserve the single lens correction on a stack`() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (url, frames) = try stackDocument(frames: 3, in: folder)
+        let cache = folder.appendingPathComponent("cache")
+        var document = try FocusStackDocument.read(url)
+        document.correctLens = true
+        document.retouch = [
+            FocusStackStroke(source: .frame(document.frames[0]), radius: 0.1, points: [SIMD2(0.25, 0.5)]),
+        ]
+        try document.write(to: url)
+        let decoder = StackLensDecoder()
+        let engine = try RedlampEngine(stillTile: 2048, stackCache: cache, decoder: decoder)
+        let merged = try engine.stacks.stack(at: url)
+        #expect(merged.decoded.stackLensApplied)
+        let reopened = try RedlampEngine(stillTile: 2048, stackCache: cache, decoder: decoder)
+        let saved = try reopened.stacks.stack(at: url)
+        #expect(saved.report == merged.report)
+        #expect(saved.decoded.stackLensApplied)
+        #expect(saved.decoded.samples.elementsEqual(merged.decoded.samples))
+
+        // A profile can still be supplied at develop time. A corrected stack
+        // must suppress it even if its source has a matching lens.
+        var decoded = saved.decoded
+        decoded.lensCorrection = try decoder.decode(frames[0]).lensCorrection
+        let builder = SessionBuilder(device: device, queue: queue, kernels: kernels)
+        let session = try builder.build(decoded)
+        #expect(session.info.lensCorrection == nil)
+        decoded.stackLensApplied = false
+        #expect(try builder.build(decoded).info.lensCorrection != nil)
     }
 
     @Test func `every frame of a stack decodes through the engine's decoder`() async throws {
