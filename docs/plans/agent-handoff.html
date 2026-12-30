@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Redlamp · 调色接管体验</title>
+<style>
+:root{color-scheme:dark;font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;background:#151616;color:#f4f4f4}
+*{box-sizing:border-box}body{margin:0}button,select{font:inherit;color:inherit;border:none;background:transparent;cursor:pointer;padding:6px 11px;border-radius:9px;white-space:nowrap}
+button:hover,select:hover{background:#8883}button:active{transform:scale(.97)}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid #7abfff;outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}button,select{transition:background .12s,transform .12s}
+header,footer,.bar,.line,.between,.options,.name,.body,.tag{display:flex;align-items:center;gap:10px}
+header,footer,.between{justify-content:space-between}header{padding:0 18px;height:58px;background:#202121}
+.name{font-weight:600;letter-spacing:-.2px}.name img{width:28px;border-radius:8px}
+small,footer,.muted{color:#b3b5b6;font-size:12px}header small{font-weight:400}
+select{background:#353636;font-size:13px;padding:7px 12px}
+main{height:calc(100dvh - 98px);min-height:560px;display:grid;grid-template-columns:1fr 305px}
+section{position:relative;display:grid;place-items:center;overflow:hidden;background:#141515}
+#photo{width:min(100% - 50px,calc((100dvh - 210px) * 1.45));aspect-ratio:1.45;overflow:hidden;position:relative;background:#27333b;cursor:zoom-in;margin-bottom:56px}
+#photo img{position:absolute;left:-103%;width:204%;height:100%;object-fit:cover;object-position:center 46%;user-select:none;pointer-events:none}
+#photo.zoomed{width:100%;height:100%;margin:0;cursor:zoom-out}#photo.zoomed img{transform:scale(1.5)}
+#photo span{position:absolute;top:14px;left:14px;background:#101111db;padding:5px 12px;border-radius:14px;font-size:12px}
+aside{padding:21px 16px;background:#242525;overflow:auto}
+h2{font-size:14px;margin:0 0 15px}h3{font-size:15px;margin:0}
+.group{padding:16px;background:#2f3030;border-radius:17px;margin-bottom:18px}
+.row{display:grid;grid-template-columns:69px 1fr 40px 24px;align-items:center;min-height:45px;font-size:13px;font-variant-numeric:tabular-nums}
+output{text-align:right;font-size:12px}
+input{width:100%;height:26px;margin:0;appearance:none;background:linear-gradient(90deg,#646666 49.6%,#ddd 49.6% 50.4%,#646666 50.4%) center/100% 3px no-repeat;cursor:ew-resize}
+input::-webkit-slider-thumb{appearance:none;background:white;width:12px;height:12px;border-radius:50%;box-shadow:0 1px 3px #1119}
+.lock{padding:3px 2px 3px 6px;color:#ffda96;opacity:.98}.lock svg{width:14px;height:16px;display:block}
+#dock{position:absolute;bottom:20px;max-width:calc(100% - 28px);background:rgba(38,39,39,.96);border-radius:16px;padding:5px;box-shadow:inset 0 0 0 1px #ffffff14,0 6px 24px #0003;backdrop-filter:blur(24px);font-size:13px}
+#dock.light{background:#f4f4f2f7;color:#171818}
+#dock .body{padding:12px 14px 10px;width:388px;max-width:100%;align-items:stretch;flex-direction:column;gap:9px}
+.body p{margin:0;color:#d1d3d3;line-height:1.65}
+.body summary{cursor:pointer}.body details{font-size:12px;color:#b5b7b8}
+.bar{padding:0 2px 0 11px;min-height:31px;gap:6px;flex-wrap:wrap}
+.tag{font-weight:600;gap:7px;margin-right:4px}
+.bar .word{margin-right:8px}
+.major{background:#f1f2f2;color:#1b1c1d;font-weight:550;padding:6px 14px}
+.major:hover{background:#fff}.light .major{background:#252626;color:white}.light .major:hover{background:#000}
+.secondary{background:#8585852a}.light .muted{color:#545756}
+.bar .flex,.options .flex{flex:1}.bar button{line-height:18px}
+#dock[hidden],[hidden]{display:none!important}
+.icon{display:inline-flex;width:18px;justify-content:center}.icon svg{height:17px;width:17px}
+#dock .body+.bar{padding:4px 7px 7px 11px}
+#history{display:grid;gap:6px;padding:0 9px 12px;font-size:13px}
+#history button{text-align:left;background:#383939;white-space:normal;display:flex;justify-content:space-between;align-items:center}
+#history button:hover{background:#444646}
+#history ol{padding-left:21px;margin:2px 0;font-size:12px;color:#c8caca}
+#history li{margin:7px 0}
+#history details{margin:8px 0}#history summary{cursor:pointer}
+#compare{touch-action:none;user-select:none}
+footer{height:40px;background:#1e1f1f;padding:0 19px}footer button{font-size:12px}footer .hint{color:#d7d8d8}
+@media(max-width:850px){main{grid-template-columns:1fr 260px}.group{padding:12px}aside{padding:16px 9px}.bar{font-size:12px}.name small{display:none}#photo{width:95%}}
+@media(max-width:690px){main{display:block;height:auto;min-height:0}section{height:62dvh;min-height:405px}aside{overflow:visible}header{padding:0 10px}.name img,.muted.file,footer .muted{display:none}footer{height:auto;padding:12px}#dock{bottom:13px}#dock .body{width:auto}#photo{margin-bottom:80px}.options{gap:2px}header button{padding:5px}select{max-width:120px}#dock .bar{row-gap:6px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media(prefers-contrast:more),(prefers-reduced-transparency:reduce){#dock{background:#1c1c1c;outline:1px solid #888}#dock.light{background:white}}
+</style>
+<header>
+  <div class="name"><img alt="" src="../brand/images/app-icon.png">Redlamp <small>交互原型</small></div>
+  <span class="muted file">山谷古堡 · 样片</span>
+  <div class="options"><select id="case" aria-label="模拟场景"><option value="ask">需要你操作</option><option value="normal">连续调色</option><option value="drop">模拟断连</option></select><button id="restart">重新体验</button></div>
+</header>
+<main>
+ <section aria-label="照片画布">
+  <div id="photo" role="button" aria-label="点击接管并切换放大视图" tabindex="0"><img src="../../web/content/whats-new/skies-in-auto/castle.jpg" alt="云层下的树林与古堡"><span hidden>本次调色前</span></div>
+  <div id="dock" aria-live="polite" aria-atomic="true"></div>
+ </section>
+ <aside>
+  <div class="group">
+   <div class="between"><strong>基本</strong><button id="compare" class="secondary" title="按住查看本轮开始时的照片">按住看调色前</button></div>
+   <div id="sliders"></div>
+   <small id="scope">已选 20 张 · 自动同步已开启</small>
+  </div>
+  <div id="history"></div>
+ </aside>
+</main>
+<footer><span class="hint" id="hint"></span><span class="muted">本地模拟 · 无网络请求 · 不写入照片</span></footer>
+<script>
+const $=x=>document.getElementById(x), dock=$('dock'), labels=['曝光度','对比度','高光','阴影','饱和度'];
+const icons={star:'M9 1Q9 9 1 9Q9 9 9 18Q9 9 17 9Q9 9 9 1 M16 1v5m-2.5-2.5h5',hand:'M5 11V5a1.4 1.4 0 0 1 2.8 0v5-7a1.4 1.4 0 0 1 2.8 0v7-6a1.4 1.4 0 0 1 2.8 0v7-4a1.4 1.4 0 0 1 2.8 0v6q0 6-6 6-3 0-5-3l-3-5q0-3 3 0l2 2',lock:'M5 8V6a5 5 0 0 1 10 0v2M4 8h12v10H4z M10 12v2',check:'M3 10l5 5L17 5'};
+const icon=k=>'<svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="'+icons[k]+'"/></svg>';
+const action=(id,label,kind='major')=>'<button class="'+kind+'" data-act="'+id+'">'+label+'</button>';
+const tag=(k,t)=>'<span class="tag"><span class="icon">'+icon(k)+'</span>'+t+'</span>';
+const initial=[0,0,0,0,0];
+let val,manual,before,prior,mode,round,timer,locks,steps,changed,ended,closed,saved,compare=false,frame,visual;
+const moving=()=>mode==='agent', controlling=()=>['manual','ask','agent'].includes(mode);
+const fmt=(n,k)=>(n>0?'+':'')+(k?n.toString():(n/100).toFixed(2));
+$('sliders').innerHTML=labels.map((l,k)=>'<div class="row"><label for="v'+k+'">'+l+'</label><input id="v'+k+'" type="range" min="-100" max="100" step="1"><output id="o'+k+'"></output><button class="lock" hidden id="l'+k+'" title="允许 Agent 再调'+l+'" aria-label="允许 Agent 再调'+l+'">'+icon('lock')+'</button></div>').join('');
+function paint(){
+ const shown=visual||val;
+ const [e,c,h,s,a]=compare?initial:shown;
+ $('photo').firstElementChild.style.filter='brightness('+Math.pow(2,e/240+s/440+h/300)+') contrast('+(1+c/270+h/950)+') saturate('+(1+a/100)+')';
+ $('photo').lastElementChild.hidden=!compare;
+ labels.forEach((l,k)=>{$('v'+k).value=shown[k];$('o'+k).textContent=fmt(val[k],k);$('l'+k).hidden=!controlling()||!locks.has(k)});
+}
+function reset(){
+ clearTimeout(timer);clearTimeout(frame);visual=null;compare=false;
+ initial.fill(0);val=[...initial];manual=[...val];before=[...val];locks=new Set;changed=new Set;
+ steps=[];prior=null;round=0;mode='invite';closed=false;ended='';saved=null;
+ $('photo').classList.remove('zoomed');view();
+}
+function run(){
+ mode='agent';view();timer=setTimeout(step,2100);
+}
+function step(){
+ if(!moving())return;
+ clearTimeout(frame);visual=null;
+ if(round===1&&$('case').value==='drop')return finish('连接中断');
+ if(round===1&&$('case').value==='ask'&&!locks.has(3)&&!steps.includes('已完成手动操作'))return take('ask');
+ if(round===3)return finish('调色完成');
+ let targets=[{0:28,2:-42,3:32},{1:24,3:23,4:18},{0:17,2:-34,4:10}][round++];
+ let keys=Object.keys(targets).map(Number).filter(k=>!locks.has(k)&&val[k]!==targets[k]);
+ if(!keys.length){
+   if(round===3)return finish('调色完成');
+   steps.push('第 '+round+' 轮 · 保留手调，跳过本轮');view();timer=setTimeout(step,1800);return
+ }
+ keys.forEach(k=>changed.add(k));
+ const start=[...val],time=performance.now();
+ keys.forEach(k=>val[k]=targets[k]);
+ steps.push('第 '+round+' 轮 · '+keys.map(k=>labels[k]+' '+fmt(targets[k],k)).join('，'));
+ function tick(t){
+   if(!moving())return;
+   const u=matchMedia('(prefers-reduced-motion:reduce)').matches?1:Math.min(1,(t-time)/230);
+   visual=u===1?null:start.map((v,k)=>Math.round(v+(val[k]-v)*(1-(1-u)**3)));
+   paint();if(u<1)frame=setTimeout(()=>tick(performance.now()),16);
+ }
+ tick(time);view();timer=setTimeout(step,3050);
+}
+function take(type='manual'){
+ if(!moving())return;
+ clearTimeout(timer);clearTimeout(frame);visual=null;
+ before=[...val];prior=new Set(locks);mode=type;view();
+}
+function remember(){
+ if(!['manual','ask'].includes(mode))return;
+ const diff=val.map((v,i)=>v===before[i]?null:i).filter(i=>i!==null);
+ for(const i of diff){manual[i]=val[i];changed.delete(i)}
+ if(diff.length)steps.push('手调 · '+diff.map(i=>labels[i]+' '+fmt(val[i],i)).join('，'));
+
+}
+function finish(reason){
+ clearTimeout(timer);clearTimeout(frame);visual=null;remember();
+ ended=reason;mode='end';closed=false;view();
+}
+function restore(){
+ if(!changed.size)return;
+ saved={val:[...val],keys:new Set(changed),reason:ended};
+ changed.forEach(k=>val[k]=manual[k]);changed.clear();ended='已撤回本次调色';mode='end';closed=false;view();
+}
+function undo(){
+ if(!saved)return;
+ for(const k of saved.keys){val[k]=saved.val[k];changed.add(k)}
+ ended=saved.reason;saved=null;closed=false;view();
+}
+function view(){
+ paint();const active=controlling(),user=mode==='manual'||mode==='ask';
+ const n=locks.size, keep=n?' · 保留手调 '+n+' 项':'';
+ $('scope').textContent=active?'仅当前这张 · 自动同步已暂停':'已选 20 张 · 自动同步已开启';
+ dock.hidden=closed;dock.className=user?'light':'';
+ let row='',detail='',hint='';
+ const oldFocus=document.activeElement?.dataset?.act;
+ const folded=$('history').querySelector('details')?.open===false;
+ if(mode==='invite'){
+   detail='<div class="body"><h3>Codex 请求调整「山谷古堡」</h3><p>只调整当前这张，期间暂停自动同步。Codex 可读取最长边 768 像素的预览，可能将预览发往云端。</p><details><summary>客户端名称未经验证 · 查看范围</summary>仅读参数可查看选区编号、当前设置和直方图。不会提供原片或路径。切换照片或 15 分钟后结束授权。</details></div>';
+   row=action('decline','拒绝','')+'<span class="flex"></span>'+action('read','仅读参数','secondary')+action('start','允许调色');
+   hint='选「允许调色」后，可随时拖动滑杆接管。';
+ }else if(mode==='agent'){
+   row=tag('star','Codex')+'<span class="word">'+(round?'第 '+round+' 轮 · 查看效果':'读取当前照片')+'</span>'+action('take','接管')+action('stop','停止','');
+   hint='点照片或拖动滑杆就能接管。按住对比不会打断。';
+ }else if(user){
+   if(mode==='ask')detail='<div class="body"><h3>Codex 需要你调整阴影</h3><div>拖动右侧「阴影」，让树林保留你想要的层次。完成后我会继续调整色彩。</div></div>';
+   row=tag('hand',mode==='ask'?'等待你操作':'你已接管')+'<span class="word">'+keep+'</span><span class="flex"></span>'+action('resume',mode==='ask'?'完成':'交还给 Agent')+action('stop','停止','');
+   hint=n?'带锁的参数会保留本次手调。点锁可允许 Agent 继续调整。':'试拉后调回原值，不会自动锁定。';
+ }else if(mode==='read'){
+   row=tag('star','Codex')+'仅读参数'+action('decline','断开');hint='仅读参数无法调色或获取照片预览。';
+ }else{
+   row=tag(ended==='调色完成'?'check':'hand',ended)+(changed.size&&ended!=='调色完成'?' · 已保留调整':'')+'<span class="flex"></span>'+(saved?action('undo','撤销恢复'):changed.size?action('restore','恢复'):'')+action('hide','收起','');
+   hint=changed.size?'再动一根滑杆，然后从编辑历史恢复，看看手调有没有保留。':'点「重新体验」可以再试一次。';
+ }
+ dock.innerHTML=detail+'<div class="bar">'+row+'</div>';
+ $('history').innerHTML='<h2>编辑历史</h2>'+(!steps.length?'<small>打开样片</small>':'<details open><summary>AI 调色 · '+round+' 轮 · '+(user?'等待你操作':active?'进行中':ended)+'</summary><ol>'+steps.map(s=>'<li>'+s+'</li>').join('')+'</ol></details>')+
+ (!active&&mode==='end'?(saved?action('undo','撤销恢复',''):changed.size?action('restore','撤回本次调色',''):'<small>没有可撤回的自动调整</small>'):'');
+ if(folded&&$('history').querySelector('details'))$('history').querySelector('details').open=false;
+ if(oldFocus)dock.querySelector('[data-act="'+oldFocus+'"]')?.focus({preventScroll:true});
+ $('hint').textContent=hint;
+}
+document.addEventListener('click',ev=>{
+ const act=ev.target.closest('[data-act]')?.dataset.act;
+ if(act==='start'){manual=[...val];initial.splice(0,initial.length,...val);run()}
+ if(act==='read'){mode='read';view()}
+ if(act==='decline'){closed=true;mode='end';ended='已断开';view();$('hint').textContent='已断开。点「重新体验」可再次发起。'}
+ if(act==='take')take();
+ if(act==='stop')finish('你已停止');
+ if(act==='resume'){remember();if(mode==='ask')steps.push('已完成手动操作');run()}
+ if(act==='hide'){closed=true;view()}
+ if(act==='restore')restore();if(act==='undo')undo();
+});
+labels.forEach((l,k)=>{
+ const el=$('v'+k);
+ el.addEventListener('pointerdown',()=>take());
+ el.addEventListener('keydown',e=>{if(e.key.startsWith('Arrow'))take()});
+ el.addEventListener('input',()=>{
+   const value=+el.value;take();val[k]=value;
+   if(controlling()){
+     if(val[k]!==before[k]||prior.has(k))locks.add(k);else locks.delete(k);
+   }else{changed.delete(k);manual[k]=value;if(saved){saved.keys.delete(k);if(!saved.keys.size)saved=null}}
+   view();
+ });
+ el.addEventListener('change',()=>{if(mode==='end'){steps.push('后续手调 · '+l+' '+fmt(val[k],k));view()}});
+ $('l'+k).onclick=()=>{take();locks.delete(k);prior.delete(k);view()};
+});
+$('photo').onpointerdown=()=>take();
+$('photo').onclick=()=>$('photo').classList.toggle('zoomed');
+$('photo').onkeydown=e=>{if(e.key==='Enter'){take();$('photo').click()}};
+$('case').onchange=reset;$('restart').onclick=reset;
+function compareWithBase(on){compare=on;paint()}
+$('compare').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);compareWithBase(true)};
+for(const ev of ['pointerup','pointercancel','lostpointercapture'])$('compare').addEventListener(ev,()=>compareWithBase(false));
+$('compare').onkeydown=e=>{if(e.key===' ')compareWithBase(true)};
+$('compare').onkeyup=()=>compareWithBase(false);window.onblur=()=>compareWithBase(false);
+reset();
+</script>
+</html>

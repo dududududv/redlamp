@@ -4,7 +4,7 @@
 
 **当前决策**　继续使用 Redlamp 自研显影引擎，沿用 LibRaw 解包、Metal 渲染与现有处理版本。Apple RAW 仅作历史对照。[自研引擎 P0](docs/roadmap/R009.md) 10 批和 W37–41 的 P1 现行 8 批已验收。Claude Code 暂缓。[P2 试用评审](docs/roadmap/B068.md)已通过，原计划 20 批中完成 19 批。[B064](docs/roadmap/B064.md) 转入硬件待办，Sony USB 暂不开放。[高级工具试用清单](docs/roadmap/P2-review.md)列出开放范围、样片与限制。B049 的真屏高光与亮度过渡留待 EDR 屏幕复验。
 
-[三机配置对照](docs/roadmap/R011.md) 仍有色调偏差。[桌面 MCP](docs/roadmap/R012.md) 支持客户端发起请求、编辑器内逐次确认、实时动态和随时断开。预览与调色建议分别授权。内置修图助手可用 [agy](docs/roadmap/R015.md) 或 [Codex](docs/roadmap/R013.md) 提议参数，逐张[审核和撤销](docs/roadmap/B087.md)。另见[窗口交互](docs/roadmap/R017.md)和[双机离线与 agy 交付](docs/roadmap/R018.md)。
+[三机配置对照](docs/roadmap/R011.md) 仍有色调偏差。[桌面 MCP](docs/roadmap/R012.md) 支持首次授权后连续调色、接管与交还。单张写入范围、手调保护和中断恢复仍需按[调色接管设计评审](docs/plans/agent-handoff.md)复验。内置修图助手可用 [agy](docs/roadmap/R015.md) 或 [Codex](docs/roadmap/R013.md) 提议参数，逐张[审核和撤销](docs/roadmap/B087.md)。另见[窗口交互](docs/roadmap/R017.md)和[双机离线与 agy 交付](docs/roadmap/R018.md)。
 
 **P4 当前优先级**　[画质与主力工作流](#p4)的 P0 已完成 28/28 批。处理版本 38 的[画质取舍与旧作回放](docs/roadmap/B117.md)、[自动影调盲评](docs/roadmap/B121.md)、[千张编辑](docs/roadmap/B124.md)与[功耗测量](docs/roadmap/B125.md)已记录。智能选片已完成[追焦对照](docs/roadmap/B127.md)和[连拍复核](docs/roadmap/B129.md)。[画布](docs/roadmap/B130.md)、[中文界面](docs/roadmap/B131.md)、[参考图调色](docs/roadmap/B132.md)与[同场批量风格](docs/roadmap/B133.md)已完成本地验收。[曝光合并](docs/roadmap/B134.md)、[横向全景](docs/roadmap/B135.md)和[景深合成](docs/roadmap/B136.md)已复验。[高级工具分级](docs/roadmap/B137.md)维持默认开放 1 组、实验 9 组、暂缓 2 组。下一批 B138 核对隐私与数据流。P3 分发决定不变。
 
@@ -234,7 +234,7 @@ W 表示排期顺序。每周最多安排两批，每批以 1–2 个专注开�
 
 复用 [redlamp mcp](apps/RedlampCLI/Sources/MCPServer.swift) 的配方与渲染能力。MCP 提供编辑工具，客户端通过其支持的协议或适配器调用工具。逐个记录实际连接方式，先核对 Debug 与 Release 工具清单和启动状态。保留 B016 本地自动影调，离线仍能手动修图和导出。
 
-**默认只读**　仅访问当前授权选区。外发前显示服务、照片范围与数据类型，默认不传原片、路径、位置和人脸信息。候选与正式编辑隔离，应用前显示逐项差异并确认。切图后丢弃过期请求，取消和断线不得改动未确认的照片。
+**授权范围**　桌面 MCP 连接时可拒绝、仅读参数或允许调色。允许调色后，外部客户端可读取小图预览并连续调整当前照片，切图撤销授权。预览内容可能包含人脸和地点。内置单次建议与批量候选仍须在应用前确认。
 
 | 编号 | 周次 | 状态 | 前置 | 本批交付 | 通过标准 |
 | --- | --- | --- | --- | --- | --- |
