@@ -243,3 +243,35 @@ struct DesktopSessionTests {
         }
     }
 }
+
+extension DesktopSessionTests {
+    @Test func `reference measurements and local adjustments`() throws {
+        func solid(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) throws -> CGImage {
+            let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+            let context = try #require(CGContext(
+                data: nil,
+                width: 8,
+                height: 8,
+                bitsPerComponent: 8,
+                bytesPerRow: 32,
+                space: space,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue,
+            ))
+            context.setFillColor(red: r, green: g, blue: b, alpha: 1)
+            context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+            return try #require(context.makeImage())
+        }
+        let gray = try solid(0.22, 0.22, 0.22)
+        let warm = try solid(0.94, 0.58, 0.37)
+        let match = try ReferenceMatch(gray, warm)
+        #expect(match.target.middle > match.source.middle)
+        #expect(match.target.warmth > 100 && match.source.warmth == 0)
+        #expect(match.target.contrast == 0)
+        #expect(!match.prompt.contains("file:") && !match.prompt.contains("base64"))
+        let values = try AdjustmentReview.parse(match.local(EditRecipe()))
+        #expect(values[.exposure] == 0.65 && values[.vibrance] == 25)
+        let identical = try ReferenceMatch(gray, gray)
+        #expect(throws: AdjustmentReview.Failure.unchanged) { try AdjustmentReview.parse(identical.local(EditRecipe()))
+        }
+    }
+}

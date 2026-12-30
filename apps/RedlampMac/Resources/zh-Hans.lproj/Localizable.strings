@@ -4000,3 +4000,15 @@
 "Capture Time to the Millisecond" = "拍摄时间（精确到毫秒）";
 "Shoot Name - Counter" = "拍摄名称 - 计数器";
 "Date - Folder - Sequence" = "日期 - 文件夹 - 序号";
+
+/* Reference matching */
+"Choose reference…" = "选择参考图…";
+"Reference photo" = "参考图";
+"Remove reference" = "移除参考图";
+"Match locally" = "本地匹配";
+"Use this reference again" = "用同一参考图重新调整";
+"Could not read the reference preview." = "无法读取参考图预览。";
+"No local change found. Try a different reference." = "本地匹配未产生调整，请尝试其他参考图。";
+"Local matching uses only the two previews. Sending also shares numeric tone and color summaries, your instruction and slider values with %@. No image or file information is sent." = "本地匹配只分析两张预览图。点按发送会将影调和颜色统计、文字要求及滑块数值交给 %@。不会发送图像或文件信息。";
+"Optional instructions for the service" = "给服务的补充要求（可选）";
+"No slider changes suggested. Try a different reference or instruction." = "没有需要调整的滑块。可以更换参考图或修改要求。";

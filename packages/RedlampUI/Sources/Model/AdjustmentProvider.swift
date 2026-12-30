@@ -7,9 +7,15 @@ import RedlampEngineAPI
 public enum AdjustmentProvider {
     public enum Failure: Error { case missing, authorization, rejected, interrupted, timeout }
 
-    public static func suggest(_ instruction: String, for base: EditRecipe, service: String) async throws -> Data {
+    public static func suggest(
+        _ instruction: String,
+        for base: EditRecipe,
+        service: String,
+        match: ReferenceMatch? = nil,
+    ) async throws -> Data {
         let text = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, text.utf8.count <= 2048, ["agy", "Codex"].contains(service) else { throw Failure.rejected }
+        guard !text.isEmpty || match != nil, text.utf8.count <= 2048,
+              ["agy", "Codex"].contains(service) else { throw Failure.rejected }
         let values = AdjustmentReview.controls.map { field in
             "\(field.rawValue)=\(base[field]) (\(field.spec.range.lowerBound)...\(field.spec.range.upperBound))"
         }
@@ -19,6 +25,7 @@ public enum AdjustmentProvider {
         Omit unchanged values, never exceed a range. Return an empty array if the instruction cannot be met.
         Current values and ranges:
         \(values.joined(separator: "\n"))
+        \(match?.prompt ?? "")
         Photographer's instruction:
         \(text)
         """

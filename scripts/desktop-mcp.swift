@@ -12,6 +12,10 @@ extension WindowMemoryBench {
             try await batchReview(model, urls: urls, reply: Data(contentsOf: URL(fileURLWithPath: reply)))
             return
         }
+        if ProcessInfo.processInfo.environment["REDLAMP_QA_REFERENCE"] == "1" {
+            try await referenceReview(model, urls: urls)
+            return
+        }
         let session = DesktopSession()
         guard let cli = ProcessInfo.processInfo.environment["REDLAMP_QA_CLI"] else { throw CocoaError(.fileNoSuchFile) }
         let original = model.recipe
@@ -244,5 +248,42 @@ extension WindowMemoryBench {
         }
         check(!NSApp.isActive, "batch activated window")
         print("PASS reviewed batch", included.count, "applied and undone, one excluded")
+    }
+
+    /// For live services run on the synthetic test charts only. Print numeric differences, no prompts or paths.
+    static func referenceReview(_ model: EditorModel, urls: [URL]) async throws {
+        let live = ProcessInfo.processInfo.environment["REDLAMP_LIVE_PROVIDER"]
+        if live != nil {
+            guard urls.allSatisfy({ $0.pathExtension == "png" }), model.info?.pixelSize.width == 1024 else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+        }
+        let session = DesktopSession()
+        try session.authorize(model, service: live ?? "agy", preview: false, suggestions: true)
+        defer { session.stop() }
+        let base = model.recipe, count = model.history.count
+        let reference = try await session.review.loadReference(urls[1])
+        try await session.review.match(reference: reference, instruction: "保留明暗层次，参考目标照片的反差与色彩浓度。", service: live)
+        guard let draft = session.review.draft, let key = draft.fields.first,
+              draft.reference != nil, let before = draft.before.dataProvider?.data,
+              let after = draft.after.dataProvider?.data
+        else { throw CocoaError(.fileReadCorruptFile) }
+        check((before as Data) != (after as Data) && model.recipe == base, "reference previews")
+        for field in draft.fields {
+            print("target", field.rawValue, draft.recipe[field])
+        }
+        let value = (draft.recipe[key] + draft.base[key]) / 2
+        try await session.review.revise(key, to: value)
+        check(session.review.draft?.recipe[key] == value, "reference revision")
+        session.review.reject()
+        check(
+            session.review.draft == nil && model.recipe == base && model.history.count == count,
+            "reference rejection",
+        )
+        try await session.review.match(reference: reference)
+        check(session.review.accept(), "local retry")
+        model.undo()
+        check(model.recipe == base && !NSApp.isActive, "undo")
+        print("PASS reference comparison, revision, rejection, local retry and undo")
     }
 }

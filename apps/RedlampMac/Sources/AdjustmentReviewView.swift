@@ -30,7 +30,14 @@ struct AdjustmentReviewView: View {
         Section {
             HStack(spacing: 10) {
                 image(draft.before, title: "Before")
+                if let reference = draft.reference {
+                    image(reference, title: "Reference photo")
+                }
                 image(draft.after, title: "After")
+            }
+            if draft.reference != nil {
+                Button("Use this reference again") { edit?.cancel(); review.reject() }
+                    .accessibilityIdentifier("assistant.reference.retry")
             }
             ForEach(draft.fields, id: \.self) { field in
                 HStack {

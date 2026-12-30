@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import RedlampDocument
 import RedlampEngineAPI
+import RedlampLibrary
 
 /// One proposed edit, never installed as a hover recipe or written to the document until accepted.
 @MainActor @Observable
@@ -11,11 +12,12 @@ public final class AdjustmentReview {
         .exposure, .contrast, .highlights, .shadows, .whites, .blacks, .texture, .clarity, .dehaze, .vibrance,
         .saturation,
     ]
-    public enum Failure: Error { case unavailable, invalid, stale, busy }
+    public enum Failure: Error { case unavailable, invalid, stale, busy, unchanged }
     public struct Draft {
         public let id: UUID
         public let base: EditRecipe
         public fileprivate(set) var recipe: EditRecipe
+        public let reference: CGImage?
         public let before: CGImage
         public fileprivate(set) var after: CGImage
         public let fields: [ParameterID]
@@ -78,7 +80,8 @@ public final class AdjustmentReview {
         guard data.count <= 16384,
               let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               object.count == 1, let items = object["adjustments"] as? [[String: Any]],
-              !items.isEmpty, items.count <= controls.count else { throw Failure.invalid }
+              items.count <= controls.count else { throw Failure.invalid }
+        guard !items.isEmpty else { throw Failure.unchanged }
         var values: [ParameterID: Double] = [:]
         for item in items {
             guard item.count == 2, let key = item["key"] as? String, let field = ParameterID(rawValue: key),
@@ -92,6 +95,31 @@ public final class AdjustmentReview {
 
     /// Both app-initiated calls and MCP suggestions pass through this transaction.
     public func propose(id: UUID, make: @MainActor (EditRecipe) async throws -> Data) async throws {
+        try await propose(id: id, reference: nil) { base, _ in try await make(base) }
+    }
+
+    public func loadReference(_ url: URL) async throws -> CGImage {
+        guard let model, enabled, let image = await BurstPortrait.preview(url, scheduler: model.library.scheduler),
+              enabled, !Task.isCancelled else { throw Failure.unavailable }
+        return image
+    }
+
+    /// Local matching never starts a provider. Only an explicit send receives the
+    /// aggregate numbers. The provider receives neither image nor a file URL.
+    public func match(reference: CGImage, instruction: String = "", service: String? = nil) async throws {
+        try await propose(id: UUID(), reference: reference) { base, before in
+            guard let before else { throw Failure.invalid }
+            let match = try ReferenceMatch(before, reference)
+            guard let service else { return try match.local(base) }
+            return try await AdjustmentProvider.suggest(instruction, for: base, service: service, match: match)
+        }
+    }
+
+    private func propose(
+        id: UUID,
+        reference: CGImage?,
+        make: @MainActor (EditRecipe, CGImage?) async throws -> Data,
+    ) async throws {
         guard let editor = model else { throw Failure.unavailable }
         let base = editor.recipe
         let model = try requireEditor(base)
@@ -106,7 +134,13 @@ public final class AdjustmentReview {
                 rendering = false; transaction = nil
             }
         }
-        let values = try await Self.parse(make(base))
+        var initial: CGImage?
+        if reference != nil {
+            initial = try await preview(model, base)
+            guard revision == ticket else { throw Failure.stale }
+            _ = try requireEditor(base)
+        }
+        let values = try await Self.parse(make(base, initial))
         guard revision == ticket else { throw Failure.stale }
         _ = try requireEditor(base)
         var candidate = base
@@ -114,14 +148,26 @@ public final class AdjustmentReview {
             candidate[field] = value
         }
         let fields = Self.controls.filter { base[$0] != candidate[$0] }
-        guard !fields.isEmpty else { throw Failure.invalid }
-        let before = try await preview(model, base)
+        guard !fields.isEmpty else { throw Failure.unchanged }
+        let before: CGImage = if let initial {
+            initial
+        } else {
+            try await preview(model, base)
+        }
         guard revision == ticket else { throw Failure.stale }
         _ = try requireEditor(base)
         let after = try await preview(model, candidate)
         guard revision == ticket else { throw Failure.stale }
         _ = try requireEditor(base)
-        draft = Draft(id: id, base: base, recipe: candidate, before: before, after: after, fields: fields)
+        draft = Draft(
+            id: id,
+            base: base,
+            recipe: candidate,
+            reference: reference,
+            before: before,
+            after: after,
+            fields: fields,
+        )
     }
 
     public func revise(_ field: ParameterID, to value: Double) async throws {
@@ -183,5 +229,96 @@ public final class AdjustmentReview {
         let result = try await model.engine.renderStill(request)
         guard max(result.width, result.height) <= 768 else { throw Failure.invalid }
         return result
+    }
+}
+
+/// Bounded display-space measurements. No source coordinates or metadata
+/// survive this step. Ignore transparent padding when measuring a crop.
+struct ToneSample: Sendable, Equatable {
+    let low, middle, high, chroma, warmth, tint: Int
+    var contrast: Int {
+        high - low
+    }
+
+    var summary: String {
+        "p10=\(low) p50=\(middle) p90=\(high) contrast=\(contrast) chroma=\(chroma) redMinusBlue=\(warmth) greenCast=\(tint)"
+    }
+
+    init(_ image: CGImage) throws {
+        let edge = 64
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let ctx = CGContext(
+                  data: nil,
+                  width: edge,
+                  height: edge,
+                  bitsPerComponent: 8,
+                  bytesPerRow: edge * 4,
+                  space: space,
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big
+                      .rawValue,
+              ),
+              let data = ctx.data else { throw AdjustmentReview.Failure.invalid }
+        ctx.interpolationQuality = .high
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: edge, height: edge))
+        defer { withExtendedLifetime(ctx) {} }
+        let bytes = data.assumingMemoryBound(to: UInt8.self)
+        var light = [Int](), color = 0, warm = 0, green = 0
+        for i in stride(from: 0, to: edge * edge * 4, by: 4) where bytes[i + 3] >= 250 {
+            let r = Int(bytes[i]), g = Int(bytes[i + 1]), b = Int(bytes[i + 2])
+            light.append((54 * r + 183 * g + 19 * b) / 256)
+            color += max(r, g, b) - min(r, g, b)
+            warm += r - b
+            green += g - (r + b) / 2
+        }
+        let count = light.count
+        guard count > 0 else { throw AdjustmentReview.Failure.invalid }
+        light.sort()
+        low = light[count / 10]
+        middle = light[count / 2]
+        high = light[count * 9 / 10]
+        chroma = color / count
+        warmth = warm / count
+        tint = green / count
+    }
+}
+
+public struct ReferenceMatch: Sendable {
+    let source, target: ToneSample
+
+    init(_ before: CGImage, _ reference: CGImage) throws {
+        source = try ToneSample(before)
+        target = try ToneSample(reference)
+    }
+
+    var prompt: String {
+        """
+        Match the reference tone, contrast and color intensity conservatively.
+        These are global sRGB summaries (0-255, signed casts). Preserve scene lighting,
+        white balance and highlights. Do not compensate for subject color with exposure.
+        Current: \(source.summary)
+        Reference: \(target.summary)
+        """
+    }
+
+    /// A local, conservative starting point. Casts are descriptive, never white balance edits.
+    func local(_ base: EditRecipe) throws -> Data {
+        var edits = [[String: Any]]()
+        func add(_ field: ParameterID, _ delta: Double, limit: Double) {
+            let range = field.spec.range
+            let step = field.spec.step
+            let amount = min(limit, max(-limit, (delta / step).rounded() * step))
+            let value = min(range.upperBound, max(range.lowerBound, base[field] + amount))
+            if value != base[field] {
+                edits.append(["key": field.rawValue, "value": value])
+            }
+        }
+        let mid = target.middle - source.middle
+        let ev = Double(mid) / 96
+        add(.exposure, ev, limit: mid < 0 ? 0.65 : min(0.65, Double(max(0, 247 - source.high)) / 64))
+        add(.contrast, Double(target.contrast - source.contrast) * 0.35, limit: 22)
+        add(.shadows, Double(target.low - source.low - mid) * 0.4, limit: 20)
+        add(.highlights, Double(target.high - source.high - mid) * 0.4, limit: 20)
+        add(.vibrance, Double(target.chroma - source.chroma) * 0.7, limit: 25)
+        return try JSONSerialization.data(withJSONObject: ["adjustments": edits])
     }
 }
