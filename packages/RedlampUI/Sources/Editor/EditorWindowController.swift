@@ -593,6 +593,7 @@ public struct AssistantInvitation: View {
                     Text("Allow adjustment suggestions")
                     Spacer()
                     Toggle("Allow adjustment suggestions", isOn: $suggestions).labelsHidden()
+                        .automationIdentifier("assistant.suggestions")
                 }.disabled(!item.canSuggest)
             }.toggleStyle(.switch).controlSize(.small)
             Text("Review changes before applying. Access ends after 15 minutes or when you switch photos.")

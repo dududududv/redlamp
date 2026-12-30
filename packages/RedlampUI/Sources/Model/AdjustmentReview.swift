@@ -1,6 +1,8 @@
+import AppKit
 import CoreGraphics
 import Foundation
 import Observation
+import RedlampDesign
 import RedlampDocument
 import RedlampEngineAPI
 import RedlampLibrary
@@ -23,7 +25,16 @@ public final class AdjustmentReview {
         public let fields: [ParameterID]
     }
 
-    public private(set) var draft: Draft?
+    public private(set) var draft: Draft? {
+        didSet {
+            if let draft {
+                model?.assistantSliders.show(draft, preview: true)
+            } else if oldValue != nil {
+                model?.assistantSliders.clear()
+            }
+        }
+    }
+
     public private(set) var rendering = false
     public private(set) var enabled = false
     public let batch = AdjustmentBatch()
@@ -229,6 +240,9 @@ public final class AdjustmentReview {
         discard()
         remember(draft.id)
         model.commit(draft.recipe, .auto, String(localized: "Assistant adjustment"), autoSyncs: false)
+        // Committing invalidates the selection capability. The short visual transition
+        // belongs to the editor and starts after that synchronous teardown.
+        model.assistantSliders.show(draft, preview: false)
         return true
     }
 
@@ -330,5 +344,94 @@ public struct ReferenceMatch: Sendable {
         add(.highlights, Double(target.high - source.high - mid) * 0.4, limit: 20)
         add(.vibrance, Double(target.chroma - source.chroma) * 0.7, limit: 25)
         return try JSONSerialization.data(withJSONObject: ["adjustments": edits])
+    }
+}
+
+/// One presentation clock for all the changed controls. Retain only normalized
+/// positions, never the draft's images. Stationary rows don't observe the clock.
+@MainActor @Observable
+final class AssistantSliderMotion {
+    private struct Move {
+        let origin: Double
+        let start: Double
+        let target: Double
+    }
+
+    private let travel = 0.22
+    private let fade = 0.30
+    private var moves: [ParameterID: Move] = [:]
+    private var preview = false
+    private var elapsed = 0.0
+    @ObservationIgnored private var animation: Task<Void, Never>?
+
+    func indication(for field: ParameterID) -> SliderIndication? {
+        guard let move = moves[field] else { return nil }
+        let t = min(1, elapsed / travel)
+        let progress = 1 - (1 - t) * (1 - t) * (1 - t)
+        return SliderIndication(
+            origin: move.origin,
+            position: move.start + (move.target - move.start) * progress,
+            preview: preview,
+            opacity: preview ? 1 : min(1, max(0, (travel + fade - elapsed) / fade)),
+        )
+    }
+
+    func clear() {
+        animation?.cancel()
+        animation = nil
+        if !moves.isEmpty {
+            moves = [:]
+        }
+    }
+
+    func show(
+        _ draft: AdjustmentReview.Draft,
+        preview: Bool,
+        reduceMotion: Bool = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+    ) {
+        var next: [ParameterID: Move] = [:]
+        for field in draft.fields where draft.base[field] != draft.recipe[field] {
+            let spec = field.spec
+            let origin = spec.position(for: draft.base[field])
+            let target = spec.position(for: draft.recipe[field])
+            let previous = preview && self.preview ? indication(for: field)?.position : nil
+            next[field] = Move(origin: origin, start: previous ?? origin, target: target)
+        }
+        clear()
+        guard !next.isEmpty else { return }
+        self.preview = preview
+        moves = next
+        elapsed = reduceMotion ? travel : 0
+        if reduceMotion, preview {
+            return
+        }
+        let delay: Duration = reduceMotion ? .seconds(fade) : .milliseconds(16)
+        let start = ContinuousClock.now
+        animation = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: delay) } catch { return }
+                guard let self, !Task.isCancelled else { return }
+                let seconds = start.duration(to: .now) / .seconds(1)
+                if advance(to: reduceMotion ? travel + fade : seconds) {
+                    animation = nil
+                    return
+                }
+            }
+        }
+    }
+
+    /// Advance the whole batch once. A finished preview remains until the decision.
+    @discardableResult
+    func advance(to seconds: Double) -> Bool {
+        guard seconds < (preview ? travel : travel + fade) else {
+            if preview {
+                elapsed = travel
+            } else {
+                moves = [:]
+            }
+            return true
+        }
+        elapsed = seconds
+        return false
     }
 }

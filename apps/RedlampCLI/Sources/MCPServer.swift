@@ -214,7 +214,7 @@ final class MCPServer {
             ),
             tool(
                 "propose_adjustment",
-                "When suggestionsAllowed, propose absolute basic slider targets for review in the app. Use a new request UUID for each intent. Never applies an edit.",
+                "When suggestionsAllowed, submit all changes for one edit together in adjustments (1-11 unique sliders). Use a new request UUID per edit. Wait for review before another proposal. Never applies an edit.",
                 [
                     "photo": photo, "request": ["type": "string", "format": "uuid"],
                     "adjustments": [

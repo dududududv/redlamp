@@ -1,6 +1,28 @@
 import AppKit
 import RedlampEngineAPI
 
+/// Normalized track positions for one frame of an assistant adjustment.
+/// Never used for hit testing, accessibility values, or writes to the document.
+public struct SliderIndication: Equatable, Sendable {
+    public let origin: Double
+    public let position: Double
+    public let preview: Bool
+    public let opacity: Double
+
+    public init(origin: Double, position: Double, preview: Bool, opacity: Double) {
+        self.origin = origin
+        self.position = position
+        self.preview = preview
+        self.opacity = opacity
+    }
+
+    /// Keep the suggestion visible behind the real thumb even for a one-step change.
+    public func outerRadius(thumbRadius: CGFloat, usable: CGFloat) -> CGFloat {
+        let distance = abs(position - origin) * usable
+        return thumbRadius + (preview ? max(0, 2 - distance / 2) : 2)
+    }
+}
+
 /// A Lightroom-style slider track: a thin track (plain, or a color gradient), the fill
 /// from the origin to the thumb, a tick at zero for bipolar sliders, and the thumb.
 ///
@@ -14,6 +36,14 @@ public final class SliderTrackView: LayerDrawnView {
     public var value: Double {
         didSet {
             if value != oldValue {
+                setNeedsContentDisplay()
+            }
+        }
+    }
+
+    public var indication: SliderIndication? {
+        didSet {
+            if oldValue != indication {
                 setNeedsContentDisplay()
             }
         }
@@ -85,6 +115,12 @@ public final class SliderTrackView: LayerDrawnView {
 
     override public func drawContent(in _: CGRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
+        let cue = dragStart == nil ? indication : nil
+        let thumbX = if let cue, !cue.preview {
+            inset + cue.position * usable
+        } else {
+            self.thumbX
+        }
         let scale = backingScale
         let midY = bounds.height / 2
         let space = window?.colorSpace?.cgColorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!
@@ -141,6 +177,32 @@ public final class SliderTrackView: LayerDrawnView {
                 at: CGPoint(x: originX, y: midY),
                 scale: scale,
             ))
+        }
+
+        if let cue {
+            let x = inset + cue.position * usable
+            let start = inset + cue.origin * usable
+            let accent = Palette.accent.cgColor
+            context.saveGState()
+            context.setAlpha(cue.opacity * opacity)
+            context.setStrokeColor(accent)
+            context.setLineWidth(2)
+            context.setLineCap(.round)
+            context.move(to: CGPoint(x: start, y: midY))
+            context.addLine(to: CGPoint(x: x, y: midY))
+            context.strokePath()
+            let radius = cue.outerRadius(thumbRadius: inset, usable: usable) - (cue.preview ? 1 : 0)
+            let ring = CGRect(x: x - radius, y: midY - radius, width: 2 * radius, height: 2 * radius)
+            if cue.preview {
+                context.setFillColor(Palette.panelBackground.cgColor)
+                context.fillEllipse(in: ring)
+                context.strokeEllipse(in: ring)
+            } else {
+                context.setAlpha(0.35 * cue.opacity * opacity)
+                context.setFillColor(accent)
+                context.fillEllipse(in: ring)
+            }
+            context.restoreGState()
         }
 
         let size = Metrics.thumbSize - (dragStart == nil ? 1 : 0)

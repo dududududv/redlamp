@@ -1,6 +1,8 @@
 #if DEBUG || REDLAMP_PROFILING
     import AppKit
+    import RedlampDesign
     import RedlampDocument
+    import RedlampEngineAPI
     @_spi(Harness) import RedlampUI
 
     /// The menu bar's keys against what its items show (LIB-14). SwiftUI sets a top-level menu's items' targets, which
@@ -50,6 +52,38 @@
             try capture("mcp-activity.png")
             try app.click(.identifier("assistant.stop"))
             try app.wait("access revoked") { $0.assistant.code == nil && $0.assistant.pending == nil }
+
+            // The second connection opts in. Only the proposed tracks get markers.
+            DispatchQueue.global().async { _ = try? DesktopLink.request(message, code: inbox, timeout: 15) }
+            try app.wait("new request") { $0.assistant.pending != nil }
+            try app.click(.identifier("assistant.suggestions"))
+            try app.click(.identifier("assistant.allow"))
+            try app.wait("proposal access") { $0.assistant.external && $0.assistant.review.enabled }
+            let original = try app.main { $0.recipe }
+            let targets: [ParameterID: Double] = [.contrast: 38, .saturation: -26, .exposure: 0.75]
+            guard let grant = try app.main({ $0.assistant.code }),
+                  let current = try JSONSerialization.jsonObject(with: DesktopLink.request(
+                      read,
+                      code: grant,
+                  )) as? [String: Any],
+                  let active = current["photo"] as? String else { throw ScenarioFailure("No photo") }
+            let items: [[String: Any]] = targets.map { ["key": $0.key.rawValue, "value": $0.value] }
+            let args: [String: Any] = ["photo": active, "request": UUID().uuidString, "adjustments": items]
+            let packet = try JSONSerialization.data(withJSONObject: ["name": "propose_adjustment", "arguments": args])
+            let proposal = try DesktopLink.request(packet, code: grant)
+            try app.expect(String(decoding: proposal, as: UTF8.self).contains("pending"), "Missing proposal")
+            try app.wait("three preview markers") { model in
+                guard let root = Views.editorWindow?.contentView, model.recipe == original else { return false }
+                let tracks = Views.all(SliderTrackView.self, in: root).filter { $0.indication?.preview == true }
+                return Set(tracks.compactMap { $0.accessibilityIdentifier() }) ==
+                    Set(targets.keys.map { "slider." + $0.rawValue + ".track" })
+            }
+            try capture("mcp-sliders.png")
+            try app.expect(try app.main { $0.assistant.review.accept() }, "Could not apply slider targets")
+            try app.wait("one applied edit") { model in targets.allSatisfy { model.recipe[$0.key] == $0.value } }
+            try capture("mcp-applied.png")
+            try app.press(.undo)
+            try app.wait("undo all targets") { $0.recipe == original }
         }
 
         /// ⌘R (Show in Finder, in the Photo menu) and ⌘1 (Basic Panel, in a submenu of View), each after its menu was

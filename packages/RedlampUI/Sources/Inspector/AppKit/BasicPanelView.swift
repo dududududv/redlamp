@@ -13,7 +13,11 @@ import SwiftUI
     public static func make(model: EditorModel) -> PanelSectionView {
         let whiteBalanceSupported: @MainActor () -> Bool = { model.info?.supportsWhiteBalance ?? false }
         func slider(_ parameter: ParameterID, enabled: @escaping @MainActor () -> Bool = { true }) -> SliderRowView {
-            SliderRowView(parameter: parameter, editor: model, enabled: enabled)
+            let row = SliderRowView(parameter: parameter, editor: model, enabled: enabled)
+            if AdjustmentReview.controls.contains(parameter) {
+                row.indication = { [weak model] in model?.assistantSliders.indication(for: parameter) }
+            }
+            return row
         }
         func controls(_ label: String, _ view: some View) -> ControlRowView {
             ControlRowView(label: label, controls: [HostedControl(model: model, view)])

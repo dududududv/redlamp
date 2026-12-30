@@ -142,6 +142,7 @@ public final class EditorModel {
         }
         set {
             guard opening == nil else { return }
+            assistantSliders.clear()
             let old = storedRecipe
             withMutation(keyPath: \.recipe) { storedRecipe = newValue }
             for parameter in newValue.parametersChanged(from: old) {
@@ -841,6 +842,7 @@ public final class EditorModel {
     @ObservationIgnored public var onTestCamera: (() -> Void)?
     /// Opens the Film Looks window, which the app owns.
     public let assistant = DesktopSession()
+    let assistantSliders = AssistantSliderMotion()
     @ObservationIgnored public var onShowAssistant: (() -> Void)?
     @ObservationIgnored public var onShowFilmLooks: (() -> Void)?
     /// Opens Report a Bug or Send Feedback; the app presents it (`FeedbackActions`).
@@ -2044,6 +2046,7 @@ public final class EditorModel {
     /// engine and the canvas let go of every photo, the library's renders their engine and the
     /// thumbnails off screen, and its query engine what it keeps to answer again quickly.
     public func windowClosed() {
+        assistantSliders.clear()
         windowIsOpen = false
         libraryIdleTask?.cancel()
         let previous = windowChange
@@ -2120,6 +2123,7 @@ public final class EditorModel {
 
     /// Starts a continuous edit (a slider drag); history records one step when it ends.
     public func beginEdit(_ parameter: ParameterID? = nil) {
+        assistantSliders.clear()
         editStart = recipe
         editParameter = parameter
         editsBegun += 1

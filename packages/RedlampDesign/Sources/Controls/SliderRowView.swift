@@ -58,6 +58,8 @@ public final class SliderRowView: NSView {
 
     private let labelView: RowLabelView
     private let trackView: SliderTrackView
+    /// Installed before attachment by rows supporting assistant proposals.
+    public var indication: (@MainActor () -> SliderIndication?)?
     private let valueView: ValueFieldView
     private let focusMarker = FocusMarkerView()
     private var trackers: [Tracker] = []
@@ -212,6 +214,7 @@ public final class SliderRowView: NSView {
             Tracker { [weak self] in
                 guard let self else { return }
                 let value = editor.sliderValue(parameter)
+                trackView.indication = indication?()
                 trackView.value = value
                 valueView.value = value
             },

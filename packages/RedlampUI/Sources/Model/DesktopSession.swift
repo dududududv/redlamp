@@ -327,6 +327,10 @@ public final class DesktopSession {
         case "propose_adjustment": action = String(localized: "Propose adjustment")
         default: return Self.failure("Unknown operation")
         }
+        if name == "propose_adjustment", operation != nil || review.rendering || review.draft != nil {
+            return Self
+                .failure("Another operation is pending. Wait for review and send all slider targets in one proposal.")
+        }
         guard operation == nil else { return Self.failure("Editor busy") }
         operation = action
         let result = await execute(request)

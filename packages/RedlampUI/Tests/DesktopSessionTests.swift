@@ -479,3 +479,98 @@ extension DesktopSessionTests {
         #expect(session.code == nil && session.history.count == 5)
     }
 }
+
+extension DesktopSessionTests {
+    @Test func `all proposed sliders share one animation and undo`() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let model = try await readyEditor(in: folder)
+        let session = model.assistant
+        defer { session.disableRequests(); session.stop() }
+        try session.authorize(model, service: "Codex", preview: false, suggestions: true)
+        let base = model.recipe, history = model.history.count
+        let grant = try #require(session.code)
+        let info = try await request(grant, "current_photo")
+        let photo = try #require(info["photo"] as? String)
+        let fields = AdjustmentReview.controls
+        let items: [[String: Any]] = fields.map {
+            ["key": $0.rawValue, "value": $0 == .exposure ? 0.65 : ($0 == .saturation ? -24 : 32)]
+        }
+        let response = try await request(grant, "propose_adjustment", [
+            "photo": photo, "request": UUID().uuidString, "adjustments": items,
+        ])
+        #expect(response["pending"] as? Bool == true)
+        let draft = try #require(session.review.draft)
+        #expect(draft.fields.count == 11)
+        let motion = model.assistantSliders
+        #expect(motion.indication(for: .temperature) == nil)
+        #expect(fields.allSatisfy { motion.indication(for: $0)?.preview == true })
+        #expect(model.recipe == base && model.history.count == history)
+        motion.show(draft, preview: true, reduceMotion: true)
+        for field in fields {
+            let cue = try #require(motion.indication(for: field))
+            #expect(abs(cue.position - field.spec.position(for: draft.recipe[field])) < 0.00001)
+        }
+        try await session.review.revise(.contrast, to: base[.contrast])
+        #expect(motion.indication(for: .contrast) == nil)
+        #expect(session.review.accept())
+        #expect(model.history.count == history + 1)
+        #expect(model.recipe[.saturation] == -24 && model.recipe[.contrast] == base[.contrast])
+        #expect(motion.indication(for: .saturation)?.preview == false)
+        model.undo()
+        #expect(model.recipe == base && motion.indication(for: .saturation) == nil)
+
+        motion.show(draft, preview: false, reduceMotion: false)
+        let before = try #require(motion.indication(for: .contrast))
+        #expect(before.origin == before.position)
+        motion.advance(to: 0.11)
+        let x = try #require(motion.indication(for: .contrast))
+        let y = try #require(motion.indication(for: .saturation))
+        let a = (x.position - x.origin) / (ParameterID.contrast.spec.position(for: 32) - x.origin)
+        let b = (y.position - y.origin) / (ParameterID.saturation.spec.position(for: -24) - y.origin)
+        #expect(abs(a - 0.875) < 0.00001 && abs(a - b) < 0.00001)
+        motion.advance(to: 0.37)
+        let fading = try #require(motion.indication(for: .contrast))
+        #expect(abs(fading.opacity - 0.5) < 0.00001)
+        motion.advance(to: 0.53)
+        #expect(motion.indication(for: .contrast) == nil)
+        motion.show(draft, preview: false, reduceMotion: false)
+        model.beginEdit(.contrast)
+        #expect(motion.indication(for: .contrast) == nil && motion.indication(for: .saturation) == nil)
+        model.endEdit()
+    }
+
+    @Test func `concurrent proposals cannot replace the pending batch`() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let model = try await readyEditor(in: folder)
+        let session = model.assistant
+        defer { session.disableRequests(); session.stop() }
+        try session.authorize(model, service: "Codex", preview: false, suggestions: true)
+        let grant = try #require(session.code)
+        let info = try await request(grant, "current_photo")
+        let photo = try #require(info["photo"] as? String)
+        let initial = model.recipe
+        let packets = try [30, -40].map { value in
+            let changes: [[String: Any]] = [
+                ["key": "basic.contrast", "value": value],
+                ["key": "basic.saturation", "value": -value],
+            ]
+            let args: [String: Any] = ["photo": photo, "request": UUID().uuidString, "adjustments": changes]
+            return try JSONSerialization.data(withJSONObject: ["name": "propose_adjustment", "arguments": args])
+        }
+        let first = Task.detached { try DesktopLink.request(packets[0], code: grant) }
+        let second = Task.detached { try DesktopLink.request(packets[1], code: grant) }
+        let replies = try await [first.value, second.value].map { String(decoding: $0, as: UTF8.self) }
+        #expect(replies.filter { $0.contains("error") }.count == 1)
+        let draft = try #require(session.review.draft)
+        #expect(draft.fields.count == 2 && draft.recipe[.contrast] == -draft.recipe[.saturation])
+        #expect(replies.filter { $0.contains(draft.id.uuidString) }.count == 1)
+        session.review.reject()
+        #expect(model.assistantSliders.indication(for: .contrast) == nil)
+        #expect(model.assistantSliders.indication(for: .saturation) == nil)
+        #expect(model.recipe == initial)
+    }
+}

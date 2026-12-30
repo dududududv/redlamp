@@ -47,6 +47,7 @@ import SwiftUI
             SliderTrack(
                 spec: spec,
                 value: model.sliderValue(parameter),
+                indication: model.assistantSliders.indication(for: parameter),
                 onBegin: {
                     model.focusedParameter = parameter
                     model.beginEdit(parameter)
@@ -93,6 +94,7 @@ import SwiftUI
 struct SliderTrack: View {
     let spec: any SliderSpec
     let value: Double
+    var indication: SliderIndication?
     var onBegin: () -> Void = {}
     var onChange: (Double) -> Void
     var onEnd: () -> Void = {}
@@ -107,7 +109,13 @@ struct SliderTrack: View {
             let inset = Theme.thumbSize / 2
             let usable = max(geometry.size.width - Theme.thumbSize, 1)
             let position = spec.position(for: value)
+            let cue = dragStartPosition == nil ? indication : nil
             let thumbX = inset + position * usable
+            let drawnX = if let cue, !cue.preview {
+                inset + cue.position * usable
+            } else {
+                thumbX
+            }
             let midY = geometry.size.height / 2
             let originPosition = spec.isBipolar ? spec.position(for: 0) : 0
             let originX = inset + originPosition * usable
@@ -120,8 +128,8 @@ struct SliderTrack: View {
                 if spec.track.gradient == nil {
                     Capsule()
                         .fill(colors.trackFill)
-                        .frame(width: abs(thumbX - originX), height: 2)
-                        .position(x: (thumbX + originX) / 2, y: midY)
+                        .frame(width: abs(drawnX - originX), height: 2)
+                        .position(x: (drawnX + originX) / 2, y: midY)
                 }
 
                 if spec.isBipolar {
@@ -131,12 +139,27 @@ struct SliderTrack: View {
                         .position(x: originX, y: midY)
                 }
 
+                if let cue {
+                    let x = inset + cue.position * usable
+                    let start = inset + cue.origin * usable
+                    Capsule().fill(colors.accent)
+                        .frame(width: abs(x - start), height: 2)
+                        .opacity(cue.opacity)
+                        .position(x: (x + start) / 2, y: midY)
+                    let size = 2 * cue.outerRadius(thumbRadius: inset, usable: usable)
+                    Circle().fill(cue.preview ? colors.panelBackground : colors.accent)
+                        .overlay(Circle().strokeBorder(colors.accent, lineWidth: cue.preview ? 2 : 0))
+                        .frame(width: size, height: size)
+                        .opacity(cue.opacity * (cue.preview ? 1 : 0.35))
+                        .position(x: x, y: midY)
+                }
+
                 Circle()
                     .fill(colors.thumb)
                     .overlay(Circle().strokeBorder(colors.thumbStroke, lineWidth: 0.5))
                     .shadow(color: colors.thumbShadow, radius: 1.5, y: 0.5)
                     .frame(width: Theme.thumbSize, height: Theme.thumbSize)
-                    .position(x: thumbX, y: midY)
+                    .position(x: drawnX, y: midY)
             }
             .contentShape(Rectangle())
             .gesture(
