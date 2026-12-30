@@ -48,7 +48,14 @@ enum SharpnessMeasure {
         if longEdge >= 3600 {
             /// Combine fine detail at the AF point with corroborating structure
             /// around it. A narrow moving edge alone should not win a burst.
-            func detail(_ fraction: CGFloat, scale: CGFloat, tile: Int, keep: Double) -> Float? {
+            func detail(
+                _ fraction: CGFloat,
+                scale: CGFloat,
+                tile: Int,
+                keep: Double,
+                directional: Bool = false,
+                fine: Bool = false,
+            ) -> Float? {
                 let side = min(CGFloat(min(image.width, image.height)), max(rect.width, longEdge * fraction))
                 let box = CGRect(
                     x: min(max(0, rect.midX - side / 2), CGFloat(image.width) - side),
@@ -59,12 +66,26 @@ enum SharpnessMeasure {
                 let edge = Int((side * scale / longEdge).rounded())
                 guard edge >= tile + 2, let part = image.cropping(to: box),
                       let plane = GreyPlane(part, width: edge, height: edge) else { return nil }
-                return texture(plane, tile: tile, keep: keep)
+                return texture(plane, tile: tile, keep: keep, directional: directional, fine: fine)
             }
             if let broad = detail(0.20, scale: 2400, tile: 48, keep: 0.05),
                let context = detail(0.20, scale: 3600, tile: 96, keep: 0.25),
                let core = detail(0.12, scale: 3600, tile: 48, keep: 0.60) {
-                return cbrtf(broad * context * core)
+                // The structure tensor discounts parallel railings, even if diagonal.
+                // Temper the combined score so a change in orientation alone
+                // does not turn a close second into a reject.
+                let subject = detail(0.20, scale: 2400, tile: 96, keep: 0.25, directional: true) ?? broad
+                // At 0.09 per term the 75% flag needs roughly a twofold
+                // loss in geometric mean detail. Ranking remains unchanged.
+                let fine = detail(
+                    0.12,
+                    scale: min(longEdge, 7000),
+                    tile: 48,
+                    keep: 0.05,
+                    directional: true,
+                    fine: true,
+                ) ?? core
+                return powf(broad * context * core * max(subject, broad * 0.05) * max(fine, core * 0.05), 0.09)
             }
         }
         let side = min(
@@ -86,7 +107,13 @@ enum SharpnessMeasure {
         return texture(plane, tile: 47, keep: nil)
     }
 
-    private static func texture(_ plane: GreyPlane, tile: Int, keep: Double?) -> Float {
+    private static func texture(
+        _ plane: GreyPlane,
+        tile: Int,
+        keep: Double?,
+        directional: Bool = false,
+        fine: Bool = false,
+    ) -> Float {
         let inset = keep == nil ? 2 : 1
         let width = plane.width
         let pixels = plane.pixels
@@ -94,6 +121,7 @@ enum SharpnessMeasure {
         for y in stride(from: inset, through: plane.height - tile - 1, by: tile) {
             for x in stride(from: inset, through: width - tile - 1, by: tile) {
                 var sum: Float = 0, squares: Float = 0, energy: Float = 0
+                var xx: Float = 0, xy: Float = 0, lap: Float = 0
                 for row in y ..< (y + tile) {
                     let start = row * width + x
                     for i in start ..< (start + tile) {
@@ -102,10 +130,23 @@ enum SharpnessMeasure {
                         sum += v
                         squares += v * v
                         energy += dx * dx + dy * dy
+                        if fine {
+                            let diff = pixels[i + 1] + pixels[i - 1] + pixels[i + width] + pixels[i - width] - 4 * v
+                            lap += diff * diff
+                        }
+                        if directional {
+                            xx += dx * dx
+                            xy += dx * dy
+                        }
                     }
                 }
                 // Ten grey levels of regularisation suppress flat or noisy patches.
                 let count = Float(tile * tile)
+                if directional, energy > 0 {
+                    let determinant = xx * (energy - xx) - xy * xy
+                    let balance = min(1, max(0, 4 * determinant / (energy * energy)))
+                    energy = fine ? lap * (0.25 + 0.75 * sqrt(balance)) : energy * balance
+                }
                 scores.append(energy / (max(0, squares - sum * sum / count) + 100 * count))
             }
         }

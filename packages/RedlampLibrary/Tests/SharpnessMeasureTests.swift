@@ -33,6 +33,40 @@ struct SharpnessMeasureTests {
         #expect(texture.isFinite && texture > flat)
     }
 
+    @Test func `tracked detail beats parallel rails and directional motion at full resolution`() throws {
+        let box = CGRect(x: 1680, y: 780, width: 240, height: 240)
+        func measure(rails: Bool = false, motion: Bool = false) throws -> Float {
+            let ctx = try #require(CGContext(
+                data: nil,
+                width: 3600,
+                height: 1800,
+                bitsPerComponent: 8,
+                bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceGray(),
+                bitmapInfo: CGImageAlphaInfo.none.rawValue,
+            ))
+            ctx.setFillColor(gray: 0.2, alpha: 1)
+            ctx.fill(CGRect(x: 0, y: 0, width: 3600, height: 1800))
+            ctx.setFillColor(gray: 0.9, alpha: 1)
+            for y in stride(from: 480, to: 1320, by: 12) {
+                if rails {
+                    ctx.fill(CGRect(x: 1320, y: y, width: 960, height: 6))
+                } else {
+                    for x in stride(from: 1320, to: 2280, by: 12) {
+                        ctx.fill(CGRect(x: x, y: y, width: motion ? 11 : 6, height: 6))
+                    }
+                }
+            }
+            let image = try #require(ctx.makeImage())
+            return try #require(SharpnessMeasure.focusScore(image, rect: box))
+        }
+        let subject = try measure()
+        let railing = try measure(rails: true)
+        let moved = try measure(motion: true)
+        #expect(railing > 0 && railing < subject)
+        #expect(moved < subject)
+    }
+
     private static let fixtures = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appending(path: "tests/fixtures")

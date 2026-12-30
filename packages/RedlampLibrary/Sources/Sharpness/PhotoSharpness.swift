@@ -7,7 +7,7 @@ import RedlampDocument
 /// derived from the photo alone, never written to a sidecar, and an index rebuilt measures it again.
 public struct PhotoSharpness: Sendable, Hashable {
     /// The measure's version: a result another version measured is measured again.
-    public static let version = 3
+    public static let version = 4
 
     /// Where the frame was measured.
     public enum Focus: Int, Sendable, Hashable {
