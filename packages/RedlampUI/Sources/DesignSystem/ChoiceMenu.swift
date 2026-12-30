@@ -52,7 +52,7 @@ struct InspectorMenuLabel: View {
             if let symbol {
                 Image(systemName: symbol).foregroundStyle(Theme.label)
             }
-            Text(value).lineLimit(1).truncationMode(.middle)
+            Text(value).foregroundStyle(Theme.value).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 0)
             Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(Theme.label)

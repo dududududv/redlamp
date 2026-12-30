@@ -2,6 +2,7 @@
     import AppKit
     import Darwin
     import RedlampCanvas
+    import RedlampDesign
     @_spi(Harness) import RedlampUI
     import Synchronization
 
@@ -151,26 +152,42 @@
             }
             // The sidebar pass below also needs the Navigator's Metal frame.
             defer { stands.forEach { $0.removeFromSuperview() } }
+            // Offscreen drawing composites each translucent panel against opaque white
+            // before returning its bitmap. Supply the theme backing during both passes.
+            let panels = Views.splitItems(in: window).filter { $0.behavior != .default }
+            let backgrounds = panels.compactMap(\.viewController.view.layer).map { ($0, $0.backgroundColor) }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            defer {
+                for (layer, original) in backgrounds {
+                    layer.backgroundColor = original
+                }
+                CATransaction.commit()
+            }
+            for (layer, _) in backgrounds {
+                layer.backgroundColor = Palette.panelBackground.nsColor.withAlphaComponent(1).cgColor
+            }
             root.cacheDisplay(in: root.bounds, to: rep)
             // A view's drawing fills the panels' glass in solid, over them: each panel is drawn again on it.
             if let context = NSGraphicsContext(bitmapImageRep: rep) {
                 NSGraphicsContext.saveGraphicsState()
                 NSGraphicsContext.current = context
-                for item in Views.splitItems(in: window) where item.behavior != .default {
+                for item in panels {
                     let panel = item.viewController.view
                     guard panel.isDrawn, let image = panel.bitmapImageRepForCachingDisplay(in: panel.bounds) else {
                         continue
                     }
                     panel.cacheDisplay(in: panel.bounds, to: image)
                     let frame = panel.convert(panel.bounds, to: root)
-                    image.draw(in: root.isFlipped
+                    let destination = root.isFlipped
                         ? NSRect(
                             x: frame.minX,
                             y: root.bounds.height - frame.maxY,
                             width: frame.width,
                             height: frame.height,
                         )
-                        : frame)
+                        : frame
+                    image.draw(in: destination)
                 }
                 NSGraphicsContext.restoreGraphicsState()
             }

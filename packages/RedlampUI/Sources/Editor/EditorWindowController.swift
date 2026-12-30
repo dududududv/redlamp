@@ -407,6 +407,13 @@ private struct AssistantOverlay: View {
         model.assistant
     }
 
+    private var headline: String {
+        if expanded, session.operation == nil, !session.review.rendering, session.review.draft == nil {
+            return String(localized: "Connected")
+        }
+        return session.status
+    }
+
     var body: some View {
         if let item = session.pending {
             AssistantInvitation(session: session, item: item)
@@ -433,7 +440,7 @@ private struct AssistantOverlay: View {
                                     .foregroundStyle(Color.accentColor)
                             }
                             Text(verbatim: session.service).fontWeight(.semibold)
-                            Text(session.status).foregroundStyle(.secondary)
+                            Text(headline).foregroundStyle(.white.opacity(0.78))
                             Image(systemName: session.review.draft == nil ? "chevron.down" : "arrow.up.right")
                                 .font(.caption)
                                 .rotationEffect(.degrees(expanded && session.review.draft == nil ? 180 : 0))
@@ -443,6 +450,9 @@ private struct AssistantOverlay: View {
                     .buttonStyle(.plain)
                     .help(String(localized: "View AI activity"))
                     .automationIdentifier("assistant.activity")
+                    if expanded {
+                        Spacer(minLength: 4)
+                    }
                     Button { session.stop() } label: {
                         Image(systemName: "stop.fill").font(.caption)
                             .foregroundStyle(.white).frame(width: 26, height: 26)
@@ -453,22 +463,44 @@ private struct AssistantOverlay: View {
                     .accessibilityLabel(String(localized: "Disconnect"))
                     .automationIdentifier("assistant.stop")
                 }
+                .frame(width: expanded ? 258 : nil, alignment: .leading)
                 .padding(.leading, 15).padding(.trailing, 6).padding(.vertical, 5)
                 if expanded {
                     VStack(alignment: .leading, spacing: 10) {
-                        ForEach(session.history.prefix(5)) { event in AssistantEventRow(event: event) }
+                        let actions = session.recentActions
+                        ForEach(actions.enumerated(), id: \.element.id) { index, event in
+                            HStack(spacing: 8) {
+                                Image(systemName: event.failed ? "exclamationmark.circle" : "checkmark")
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(event.failed ? Color.orange : Color.white.opacity(0.65))
+                                    .frame(width: 14)
+                                    .accessibilityLabel(event
+                                        .failed ? String(localized: "Blocked") : String(localized: "Done"))
+                                Text(event.action).foregroundStyle(.white.opacity(0.9))
+                                Spacer()
+                                if index == 0 || !Calendar.current.isDate(
+                                    event.time, equalTo: actions[actions.startIndex + index - 1].time,
+                                    toGranularity: .second,
+                                ) {
+                                    Text(event.time, format: .dateTime.hour().minute().second())
+                                        .monospacedDigit().font(.callout).foregroundStyle(.white.opacity(0.68))
+                                }
+                            }
+                        }
                         HStack {
                             if let expiry = session.expires {
-                                Text("Expires")
-                                Text(expiry, style: .time)
+                                Text("Time left")
+                                Text(timerInterval: min(Date(), expiry) ... expiry, countsDown: true)
+                                    .monospacedDigit().fixedSize()
                             }
                             Spacer()
-                            Button("View AI activity") { model.onShowAssistant?() }.buttonStyle(.link)
+                            Button("View AI activity") { model.onShowAssistant?() }.buttonStyle(.plain)
+                                .foregroundStyle(.white.opacity(0.9))
                                 .automationIdentifier("assistant.details")
                         }
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(.callout).foregroundStyle(.white.opacity(0.72))
                     }
-                    .frame(width: 310).padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 14)
+                    .frame(width: 248).padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 14)
                 }
             }
             .modifier(AssistantSurface())

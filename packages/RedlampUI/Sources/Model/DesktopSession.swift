@@ -39,10 +39,19 @@ public final class DesktopSession {
         public let client: String
         public let action: String
         public let failed: Bool
+        fileprivate let session: UUID?
     }
 
     public private(set) var pending: Invitation?
     public private(set) var history: [Event] = []
+    // A display-only identifier, independent of the IPC credential. Connection
+    // events stay in the full log, outside the current session’s action list.
+    private var activityID: UUID?
+    var recentActions: ArraySlice<Event> {
+        guard let activityID else { return [] }
+        return history.prefix { $0.session == activityID }.prefix(5)
+    }
+
     public private(set) var operation: String?
     public private(set) var external = false
     public private(set) var listening = false
@@ -88,7 +97,7 @@ public final class DesktopSession {
             return String(localized: "Preparing comparison…")
         }
         if code != nil {
-            if let last = history.first, last.action != String(localized: "Access granted"), external {
+            if let last = recentActions.first, external {
                 return last.action + " · " + (last.failed ? String(localized: "Blocked") : String(localized: "Done"))
             }
             return String(localized: "Connected")
@@ -101,7 +110,10 @@ public final class DesktopSession {
     }
 
     private func record(_ action: String, failed: Bool = false) {
-        history.insert(Event(client: pending?.service ?? service, action: action, failed: failed), at: 0)
+        history.insert(
+            Event(client: pending?.service ?? service, action: action, failed: failed, session: activityID),
+            at: 0,
+        )
         history = Array(history.prefix(40))
     }
 
@@ -240,6 +252,7 @@ public final class DesktopSession {
         self.service = service
         external = pid != nil
         record(external ? String(localized: "Access granted") : String(localized: "Assistant started"))
+        activityID = UUID()
         allowsPreview = preview
         link = connection
         code = connection.code
@@ -271,6 +284,7 @@ public final class DesktopSession {
         if let pending {
             decline(pending.id)
         }
+        activityID = nil
         if code != nil {
             record(String(localized: "Disconnected"))
         }

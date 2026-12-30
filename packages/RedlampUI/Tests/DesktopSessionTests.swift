@@ -397,16 +397,23 @@ extension DesktopSessionTests {
         let response = try await second.value
         let grant = try #require(JSONDecoder().decode([String: String].self, from: response)["grant"])
         #expect(grant != locator && session.external && !session.review.enabled)
+        #expect(session.recentActions.isEmpty && !session.history.isEmpty)
         #expect(try String(contentsOf: url, encoding: .utf8) == locator)
         let info = try await request(grant, "current_photo")
         let id = try #require(info["photo"] as? String)
         let attempt = try await request(grant, "preview", ["photo": id, "size": 256])
         #expect(attempt["error"] != nil && session.history.first?.failed == true)
+        #expect(session.recentActions.map(\.failed) == [true, false])
+        for _ in 0 ..< 6 {
+            _ = try await request(grant, "selection")
+        }
+        #expect(session.recentActions.count == 5 && session.recentActions.allSatisfy { !$0.failed })
         let recipe = model.recipe
         let other = folder.appending(path: "other.CR3")
         model.library.insert(LibraryItem(url: other))
         model.select(other)
         #expect(session.code == nil && !session.external)
+        #expect(session.recentActions.isEmpty && !session.history.isEmpty)
         #expect(model.recipe == recipe)
         session.disableRequests()
         #expect(!FileManager.default.fileExists(atPath: url.path))
