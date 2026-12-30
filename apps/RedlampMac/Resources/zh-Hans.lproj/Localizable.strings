@@ -3986,3 +3986,17 @@
 "Relative detail only. Unselected frames stay unchanged." = "百分比表示组内相对清晰度。未选照片保持原样。";
 "Keep Selected (%lld)" = "留用所选（%lld）";
 "Selection changed. Reopen the burst to review it." = "照片状态已变化，请重新打开本组复核。";
+
+/* Built-in naming presets */
+"Custom Name - Sequence" = "自定义名称 - 序号";
+"Custom Name" = "自定义名称";
+"Custom Name (x of y)" = "自定义名称（序号和总数）";
+"Custom Name - Original File Number" = "自定义名称 - 原文件编号";
+"Date - Filename" = "日期 - 文件名";
+"Filename" = "文件名";
+"Filename - Sequence" = "文件名 - 序号";
+"Shoot Name - Original File Number" = "拍摄名称 - 原文件编号";
+"Shoot Name - Sequence" = "拍摄名称 - 序号";
+"Capture Time to the Millisecond" = "拍摄时间（精确到毫秒）";
+"Shoot Name - Counter" = "拍摄名称 - 计数器";
+"Date - Folder - Sequence" = "日期 - 文件夹 - 序号";

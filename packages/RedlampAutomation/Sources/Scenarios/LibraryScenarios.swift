@@ -1028,6 +1028,7 @@
             }
             try app.expect(fits, "The Export dialog hangs past the bottom of the editor window")
 
+            try app.checkCompactWindow("export") { Views.editorWindow?.attachedSheet }
             /// Resolution, the lowest field: Tab ends on it whichever controls the Mac's Keyboard
             /// Navigation setting lets it stop on, and the settings scroll to show it.
             @MainActor func lowestField() -> (NSTextField, NSScrollView, NSWindow)? {

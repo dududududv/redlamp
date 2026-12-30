@@ -200,7 +200,7 @@ final class ImportDestinationViewController: NSViewController, NSTextFieldDelega
         String(localized: "Camera's Names"),
         ImportSettings.standardNames,
     )]
-        + NamingPreset.builtIn.map { ($0.name, $0.template) }
+        + NamingPreset.builtIn.map { (NSLocalizedString($0.name, comment: "Built-in filename template"), $0.template) }
 
     // MARK: - The model
 

@@ -32,18 +32,19 @@
             try app.run("the photos grouped again") { _ in await ImportWindowController.current?.regrouped() }
             let raws = Set(card.originals.values).count
             try app.wait("a moment for each raw's copies", timeout: 30) { _ in
-                guard let window = ImportWindowController.current, window.grouping == "Moment" else { return false }
+                guard let window = ImportWindowController.current,
+                      window.grouping == String(localized: "Moment") else { return false }
                 let groups = window.groups
                 return groups.count == raws && groups.allSatisfy { group in
                     !group.name.isEmpty && Set(group.photos.compactMap { card.originals[$0] }).count == 1
                 }
             }
             let order = try app.inImportWindow { window in window.groups.flatMap(\.photos) }
-            try app.chooseInImportWindow("None", inPopUp: "import.group-by")
+            try app.chooseInImportWindow(String(localized: "None"), inPopUp: "import.group-by")
             try app.wait("the photos ungrouped") { _ in
                 ImportWindowController.current.map { $0.groups.count == 1 && $0.groups[0].name.isEmpty } == true
             }
-            try app.chooseInImportWindow("Moment", inPopUp: "import.group-by")
+            try app.chooseInImportWindow(String(localized: "Moment"), inPopUp: "import.group-by")
             try app.wait("in moments again") { _ in
                 ImportWindowController.current.map { $0.groups.count == raws } == true
             }
@@ -75,7 +76,8 @@
             let raws = Set(card.originals.values).count
             guard raws >= 3 else { throw ScenarioFailure("The card needs three moments, and the run has \(raws) raws") }
             try app.wait("a moment for each raw's copies", timeout: 30) { _ in
-                ImportWindowController.current.map { $0.grouping == "Moment" && $0.groups.count == raws } == true
+                ImportWindowController.current
+                    .map { $0.grouping == String(localized: "Moment") && $0.groups.count == raws } == true
             }
             // Each moment holds a raw's three copies: moment m is places 3m to 3m + 2.
             let moment = { (index: Int) in Array(3 * index ... 3 * index + 2) }
@@ -103,7 +105,7 @@
 
             // Ungrouped, the photos are in another order: the selection and the photo clicked are followed by name.
             let inMoments = try app.inImportWindow { window in window.groups.flatMap(\.photos) }
-            try app.chooseInImportWindow("None", inPopUp: "import.group-by")
+            try app.chooseInImportWindow(String(localized: "None"), inPopUp: "import.group-by")
             try app.wait("the photos ungrouped") { _ in
                 ImportWindowController.current.map { $0.groups.count == 1 && $0.groups[0].name.isEmpty } == true
             }
@@ -118,7 +120,7 @@
                 Array(min(clicked, target) ... max(clicked, target)),
                 "Shift-click from the photo clicked before the reload",
             )
-            try app.chooseInImportWindow("Moment", inPopUp: "import.group-by")
+            try app.chooseInImportWindow(String(localized: "Moment"), inPopUp: "import.group-by")
             app.covered(.feature("library.import"), via: .mouse)
         }
 
@@ -162,6 +164,12 @@
                 ImportWindowController.current.map { $0.isBrowsed && $0.photoCount == 3 } == true
             }
 
+            try app.inImportWindow { controller in
+                if let window = controller.window {
+                    window.setFrame(NSRect(origin: window.frame.origin, size: window.minSize), display: true)
+                }
+            }
+            try app.checkCompactWindow("import") { ImportWindowController.current?.window }
             // The newest two photos selected, then Library's keys typed in the grid.
             try app.inImportWindow { $0.select([0, 1]) }
             for key in ["3", "p", "6"] {
@@ -169,7 +177,8 @@
             }
             try app.wait("the keys' choices on the photos") { _ in
                 guard let window = ImportWindowController.current else { return false }
-                return window.badges(at: 0) == "★★★  Pick  Red" && window.badges(at: 1) == "★★★  Pick  Red"
+                let badge = ["★★★", String(localized: "Pick"), String(localized: "Red")].joined(separator: "  ")
+                return window.badges(at: 0) == badge && window.badges(at: 1) == badge
                     && window.badges(at: 2) == ""
             }
             try app.clickInImportWindow("import.import")
@@ -199,7 +208,7 @@
                     "\(name)'s sidecar holds the preset's fields: \(String(describing: metadata))",
                 )
             }
-            try app.chooseInImportWindow("None", inPopUp: "import.preset")
+            try app.chooseInImportWindow(String(localized: "None"), inPopUp: "import.preset")
             try app.wait("Library showing the photos imported, selected", timeout: 30) { model in
                 model.folder?.standardizedFileURL.path == folder.standardizedFileURL.path
                     && model.selectedPhotos.count == 3 && model.module == .library

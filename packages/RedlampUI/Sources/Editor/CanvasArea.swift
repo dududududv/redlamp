@@ -344,6 +344,7 @@ private struct StatusPill: View {
 struct CanvasControls: View {
     private let controlHeight: CGFloat = 22
     private let inset: CGFloat = 4
+    @Environment(\.accessibilityReduceTransparency) private var opaque
     @Environment(EditorModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -376,6 +377,7 @@ struct CanvasControls: View {
         }
         .fixedSize()
         .padding(inset)
+        .background(Color(nsColor: .windowBackgroundColor).opacity(opaque ? 1 : 0.60), in: .capsule)
         .glassEffect(.regular, in: .capsule)
 
         HStack(spacing: 4) {
@@ -398,6 +400,7 @@ struct CanvasControls: View {
                 .menuIndicator(.hidden)
                 .fixedSize()
                 .modifier(CanvasControlFeedback(pressed: false))
+                .accessibilityLabel(String(localized: "Before / After Layout (Y)"))
                 .help(String(localized: "Before / After Layout (Y)"))
             }
             if model.canvas.supportsHDR, model.info?.isRaw == true {
@@ -425,6 +428,7 @@ struct CanvasControls: View {
                     .frame(width: 26, height: controlHeight).contentShape(Rectangle()).foregroundStyle(Theme.label)
             }
             .buttonStyle(CanvasControlStyle())
+            .accessibilityLabel(String(localized: "Soft Proof…"))
             .help(String(localized: "Soft Proof…"))
             .automationIdentifier("canvas.softProof")
             iconToggle(
@@ -435,6 +439,7 @@ struct CanvasControls: View {
         }
         .fixedSize()
         .padding(inset)
+        .background(Color(nsColor: .windowBackgroundColor).opacity(opaque ? 1 : 0.60), in: .capsule)
         .glassEffect(.regular, in: .capsule)
     }
 
@@ -462,6 +467,7 @@ struct CanvasControls: View {
         }
         .buttonStyle(CanvasControlStyle())
         .accessibilityAddTraits(isOn.wrappedValue ? .isSelected : [])
+        .accessibilityLabel(help)
         .help(help)
     }
 }

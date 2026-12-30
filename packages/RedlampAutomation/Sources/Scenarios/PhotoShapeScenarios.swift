@@ -603,7 +603,7 @@
                         throw ScenarioFailure("Moving a zoomed window changed the photo or did not move the window")
                     }
                 }
-                if index == 0 {
+                if index == 0 || name.lowercased().hasSuffix(".arw") {
                     try inspectReadout(app)
                 }
             }
@@ -622,6 +622,31 @@
             try app.wait("fit after canvas pan") { $0.canvas.zoom == .fit && $0.hasFrame }
             try app.press(.loupeView)
             try waitForPhoto(app, name)
+        }
+    }
+
+    extension RunningApp {
+        func checkCompactWindow(_ name: String, _ window: @escaping @MainActor () -> NSWindow?) throws {
+            guard let host else { throw ScenarioFailure("Theme unavailable") }
+            let original = try main { _ in host.theme.selection }
+            defer { try? main { _ in host.theme.selection = original } }
+            for theme in [ThemeAppearance.light, .dark] {
+                try main { _ in host.theme.selection.appearance = theme }
+                pause(0.35)
+                let url = runDirectory.appending(path: "\(name)-\(theme.rawValue).png")
+                try main { _ in
+                    guard let target = window(), let root = target.contentView,
+                          Snapshot.capture(target, to: url) else { throw ScenarioFailure("Cannot inspect " + name) }
+                    for button in Views.all(NSButton.self, in: root)
+                        where button.isDrawn && !button.title.isEmpty && button.isEnabled && button
+                        .enclosingScrollView == nil {
+                        let frame = button.convert(button.bounds, to: root)
+                        guard root.bounds.insetBy(dx: -2, dy: -2).contains(frame) else {
+                            throw ScenarioFailure("Button outside " + name + ": " + button.title)
+                        }
+                    }
+                }
+            }
         }
     }
 #endif

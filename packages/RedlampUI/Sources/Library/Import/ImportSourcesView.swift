@@ -37,7 +37,7 @@ final class ImportSourcesViewController: NSViewController, NSTableViewDataSource
         table.addTableColumn(column)
         table.headerView = nil
         table.rowHeight = 54
-        table.style = .sourceList
+        table.style = .fullWidth
         table.backgroundColor = .clear
         table.dataSource = self
         table.delegate = self
@@ -103,6 +103,21 @@ final class ImportSourcesViewController: NSViewController, NSTableViewDataSource
         reloading = false
         addButton.isEnabled = !busy
         removeButton.isEnabled = !busy && model.shown != nil
+    }
+
+    private final class SourceHighlight: NSTableRowView {
+        override var interiorBackgroundStyle: NSView.BackgroundStyle {
+            .normal
+        }
+
+        override func drawSelection(in _: NSRect) {
+            NSColor.controlAccentColor.withAlphaComponent(isEmphasized ? 0.18 : 0.12).setFill()
+            NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), xRadius: 8, yRadius: 8).fill()
+        }
+    }
+
+    func tableView(_: NSTableView, rowViewForRow _: Int) -> NSTableRowView? {
+        SourceHighlight()
     }
 
     func numberOfRows(in _: NSTableView) -> Int {

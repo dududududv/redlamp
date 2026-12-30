@@ -16,7 +16,10 @@ final class RenameSheetController: NSViewController, NSTableViewDataSource, NSTe
     private let heading = NSTextField(labelWithString: "")
     private lazy var template = NamingTemplateField(
         identifier: "rename.template", placeholder: "{text}-{sequence:3}",
-        presets: NamingPreset.builtIn.map { ($0.name, $0.template) }, store: model.presets,
+        presets: NamingPreset.builtIn.map { (
+            NSLocalizedString($0.name, comment: "Built-in filename template"),
+            $0.template,
+        ) }, store: model.presets,
     )
     private let texts = NSStackView()
     /// The label of the texts' row: the first text the template uses.

@@ -14,7 +14,8 @@ struct ExportNamingField: NSViewRepresentable {
     static let presets: [(String, NamingTemplate)] =
         [(String(localized: "Filename with Suffix"), ExportNaming.standard)].compactMap {
             name, text in (try? NamingTemplate(parsing: text)).map { (name, $0) }
-        } + NamingPreset.builtIn.map { ($0.name, $0.template) }
+        } + NamingPreset.builtIn
+        .map { (NSLocalizedString($0.name, comment: "Built-in filename template"), $0.template) }
 
     final class Coordinator {
         var naming: Binding<ExportNaming>

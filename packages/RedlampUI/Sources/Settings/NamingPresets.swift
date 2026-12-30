@@ -73,7 +73,12 @@ public final class NamingPresetStore {
     public func save(_ name: String, template: NamingTemplate, options: NamingOptions) -> NamingPreset? {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let same = { (preset: NamingPreset) in preset.name.caseInsensitiveCompare(name) == .orderedSame }
-        guard !name.isEmpty, !NamingPreset.builtIn.contains(where: same) else { return nil }
+        guard !name.isEmpty,
+              !NamingPreset.builtIn
+              .contains(where: {
+                  same($0) || NSLocalizedString($0.name, comment: "").caseInsensitiveCompare(name) == .orderedSame
+              })
+        else { return nil }
         let preset: NamingPreset
         if let index = saved.firstIndex(where: same) {
             saved[index].name = name
