@@ -14,6 +14,9 @@ final class MCPServer {
     static let protocolVersion = "2025-06-18"
 
     private let desktop: Bool
+    private var clientName = "MCP"
+    private var grant: String?
+    private var requested = false
     private lazy var library = RecipeLibrary()
 
     init(desktop: Bool = false) {
@@ -56,12 +59,15 @@ final class MCPServer {
     private func handle(_ method: String, _ params: [String: Any]) async throws -> Any {
         switch method {
         case "initialize":
+            if let info = params["clientInfo"] as? [String: Any], let name = info["name"] as? String {
+                clientName = String(name.prefix(64))
+            }
             return [
                 "protocolVersion": Self.protocolVersion,
                 "capabilities": ["tools": [String: Any]()],
                 "serverInfo": ["name": "redlamp", "version": "1"],
                 "instructions": desktop ?
-                    "Read only the selection explicitly shared by the photographer. Never request files, paths or credentials." :
+                    "Start with current_photo. Wait for the photographer to approve in Redlamp. Never request files, paths or credentials." :
                     """
                     Redlamp's rendering engine and recipe library. Recipes are JSON (see the schema tool); \
                     render, compare and contact_sheet return images. Pass `run` to keep outputs in \
@@ -256,13 +262,35 @@ final class MCPServer {
         guard Self.desktopTools.contains(where: { $0["name"] as? String == name }) else {
             throw RPCError(code: -32602, message: "Tool unavailable in desktop mode")
         }
-        guard let code = ProcessInfo.processInfo.environment["REDLAMP_DESKTOP_SESSION"] else {
+        // Explicit (including empty) legacy credentials never fall back to a new prompt.
+        if let legacy = ProcessInfo.processInfo.environment["REDLAMP_DESKTOP_SESSION"] {
+            grant = legacy
+        }
+        if grant == nil, !requested {
+            guard ["current_photo", "selection"].contains(name), arguments.isEmpty else {
+                throw RPCError(code: -32602, message: "Start with current_photo or selection.")
+            }
+            var locator = DesktopLink.inbox
+            if let namespace = ProcessInfo.processInfo.environment["REDLAMP_QA_INBOX"] {
+                guard let suffix = UUID(uuidString: namespace) else { throw DesktopLink.Failure.invalid }
+                locator = locator.appendingPathExtension(suffix.uuidString)
+            }
+            guard let inbox = try? String(contentsOf: locator, encoding: .utf8) else {
+                throw RPCError(code: -32000, message: "Open Redlamp and enable requests in Settings > AI.")
+            }
+            requested = true
+            let invitation = try JSONEncoder().encode(["client": clientName, "tool": name])
+            let response = try DesktopLink.request(invitation, code: inbox, timeout: 65)
+            let decision = try JSONDecoder().decode([String: String].self, from: response)
+            grant = decision["grant"]
+            if let error = decision["error"] {
+                return ["isError": true, "content": [["type": "text", "text": error]]]
+            }
+        }
+        guard let code = grant else {
             return [
                 "isError": true,
-                "content": [[
-                    "type": "text",
-                    "text": "Authorize the selection in Redlamp and set REDLAMP_DESKTOP_SESSION.",
-                ]],
+                "content": [["type": "text", "text": "Access denied. Reconnect to request again."]],
             ]
         }
         let data = try JSONSerialization.data(withJSONObject: ["name": name, "arguments": arguments])

@@ -1,8 +1,8 @@
 import Darwin
 import Foundation
 
-/// One local, user-authorized conversation. No discovery service or persistent token.
-/// The directory is owner-only. The second UUID stays off disk and is checked for every request.
+/// Same-user IPC. Only the invitation listener publishes its address. A separate
+/// socket and an in-memory capability are issued after explicit consent.
 public final class DesktopLink: Sendable {
     public enum Failure: Error { case unavailable, invalid, oversized }
     public let code: String
@@ -83,7 +83,25 @@ public final class DesktopLink: Sendable {
         shutdown(fd, SHUT_WR)
     }
 
-    public init(respond: @escaping @MainActor @Sendable (Data) async -> Data) throws {
+    public static var inbox: URL {
+        // GUI and stdio processes can inherit different TMPDIRs. Both use the
+        // Darwin per-user directory, even when launched from a client sandbox.
+        var path = [CChar](repeating: 0, count: Int(PATH_MAX))
+        let length = confstr(_CS_DARWIN_USER_TEMP_DIR, &path, path.count)
+        let directory = length > 1 && length <= path.count
+            ? URL(fileURLWithPath: String(
+                decoding: path.prefix(length - 1).map { UInt8(bitPattern: $0) },
+                as: UTF8.self,
+            ))
+            : FileManager.default.temporaryDirectory
+        return directory.appendingPathComponent("redlamp-mcp-inbox-v1")
+    }
+
+    public convenience init(respond: @escaping @MainActor @Sendable (Data) async -> Data) throws {
+        try self.init(peerRequest: { data, _ in await respond(data) })
+    }
+
+    public init(peerRequest respond: @escaping @MainActor @Sendable (Data, pid_t) async -> Data) throws {
         let id = UUID(), secret = UUID().uuidString
         code = id.uuidString + "." + secret
         let dir = Self.directory(id)
@@ -115,9 +133,14 @@ public final class DesktopLink: Sendable {
                     let packet = try Self.receive(client, limit: Self.maxRequest)
                     guard packet.starts(with: secret.utf8) else { throw Failure.invalid }
                     let request = Data(packet.dropFirst(secret.utf8.count))
+                    var peer: pid_t = 0
+                    var size = socklen_t(MemoryLayout<pid_t>.size)
+                    guard getsockopt(client, SOL_LOCAL, LOCAL_PEERPID, &peer, &size) == 0, peer > 0
+                    else { throw Failure.invalid }
+                    let pid = peer
                     Task.detached {
                         defer { close(client); slots.signal() }
-                        let reply = await respond(request)
+                        let reply = await respond(request, pid)
                         if reply.count <= Self.maxReply {
                             try? Self.send(reply, to: client)
                         }
@@ -139,7 +162,7 @@ public final class DesktopLink: Sendable {
     deinit { source.cancel() }
 
     /// Blocking stdio client. Connecting never launches Redlamp.
-    public static func request(_ data: Data, code: String) throws -> Data {
+    public static func request(_ data: Data, code: String, timeout: Int = 30) throws -> Data {
         let parts = code.components(separatedBy: ".")
         guard parts.count == 2, let id = UUID(uuidString: parts[0]),
               UUID(uuidString: parts[1]) != nil, data.count <= maxRequest - 36 else { throw Failure.invalid }
@@ -149,7 +172,7 @@ public final class DesktopLink: Sendable {
         let client = try stream()
         defer { close(client) }
         try endpoint(id) { connect(client, $0, $1) }
-        try configure(client, timeout: 30)
+        try configure(client, timeout: timeout)
         try send(Data(parts[1].utf8) + data, to: client)
         let reply = try receive(client, limit: maxReply)
         guard !reply.isEmpty else { throw Failure.unavailable }

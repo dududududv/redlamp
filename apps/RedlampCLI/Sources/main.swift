@@ -21,7 +21,7 @@ usage: redlamp info <image>
        redlamp camera-bench <raws…> test raws against their camera's own JPEG (redlamp camera-bench --help)
        redlamp library <command> …  index, search and organise photo libraries (redlamp library --help)
        redlamp mcp                  local recipe studio on stdin/stdout
-       redlamp mcp --desktop        only the authorized editor selection (REDLAMP_DESKTOP_SESSION)
+       redlamp mcp --desktop        request access to the current selection in Redlamp
 
 options:
   --size <pixels>          long edge of the output (default: full resolution)

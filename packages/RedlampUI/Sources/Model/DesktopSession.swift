@@ -1,4 +1,5 @@
 import CoreGraphics
+import Darwin
 import Foundation
 import ImageIO
 import Observation
@@ -9,6 +10,7 @@ import UniformTypeIdentifiers
 /// A capability for one editor selection. No URLs, metadata, masks or custom names cross the link.
 @MainActor @Observable
 public final class DesktopSession {
+    public static let preference = "assistant.acceptRequests"
     public let review = AdjustmentReview()
     public private(set) var code: String?
     public private(set) var service = ""
@@ -20,8 +22,188 @@ public final class DesktopSession {
     private var photos: [PhotoAddress] = []
     private var ids: [String] = []
     private var current = 0
-    private var busy = false
-    public init() {}
+    public struct Invitation: Identifiable, Sendable {
+        public let id = UUID()
+        public let service: String
+        public let tool: String
+        public let count: Int
+        public let fileName: String
+        public let canSuggest: Bool
+        public let deadline = Date().addingTimeInterval(55)
+        public let pid: pid_t
+    }
+
+    public struct Event: Identifiable {
+        public let id = UUID()
+        public let time = Date()
+        public let client: String
+        public let action: String
+        public let failed: Bool
+    }
+
+    public private(set) var pending: Invitation?
+    public private(set) var history: [Event] = []
+    public private(set) var operation: String?
+    public private(set) var external = false
+    public private(set) var listening = false
+    @ObservationIgnored private var inbox: DesktopLink?
+    @ObservationIgnored private var inboxURL: URL?
+    @ObservationIgnored private weak var host: EditorModel?
+    @ObservationIgnored private var decision: CheckedContinuation<Data, Never>?
+    @ObservationIgnored private var monitor: Task<Void, Never>?
+    private static let clients = ["agy", "Codex", "Claude", "Cursor", "MCP"]
+
+    public init() {
+        review.onDecision = { [weak self] applied in
+            self?.record(applied ? String(localized: "Adjustment applied") : String(localized: "Adjustment rejected"))
+        }
+    }
+
+    public func runAssistant(local: Bool, perform: () async throws -> Void) async throws {
+        guard let ticket = code, !external, operation == nil else { throw DesktopLink.Failure.unavailable }
+        let action = local ? String(localized: "Local match") : String(localized: "Request adjustment suggestions")
+        operation = action
+        var completed = false
+        defer {
+            if code == ticket {
+                operation = nil
+                record(action, failed: !completed)
+            }
+        }
+        try await perform()
+        completed = true
+    }
+
+    public var status: String {
+        if pending != nil {
+            return String(localized: "Awaiting permission")
+        }
+        if review.draft != nil {
+            return String(localized: "Review adjustment")
+        }
+        if let operation {
+            return operation
+        }
+        if review.rendering {
+            return String(localized: "Preparing comparison…")
+        }
+        if code != nil {
+            if let last = history.first, last.action != String(localized: "Access granted"), external {
+                return last.action + " · " + (last.failed ? String(localized: "Blocked") : String(localized: "Done"))
+            }
+            return String(localized: "Connected")
+        }
+        return listening ? String(localized: "Ask on connection") : String(localized: "Requests off")
+    }
+
+    public func clearHistory() {
+        history.removeAll()
+    }
+
+    private func record(_ action: String, failed: Bool = false) {
+        history.insert(Event(client: pending?.service ?? service, action: action, failed: failed), at: 0)
+        history = Array(history.prefix(40))
+    }
+
+    public func listen(_ model: EditorModel, at url: URL = DesktopLink.inbox) throws {
+        guard inbox == nil else { return }
+        let listener = try DesktopLink(peerRequest: { [weak self] data, pid in
+            guard let self else { return Self.failure("Editor closed") }
+            return await invitation(data, pid: pid)
+        })
+        try Data(listener.code.utf8).write(to: url, options: .atomic)
+        host = model
+        inboxURL = url
+        inbox = listener
+        listening = true
+    }
+
+    public func disableRequests() {
+        listening = false
+        if external || pending != nil {
+            stop()
+        }
+        if let inboxURL, let inbox, (try? String(contentsOf: inboxURL, encoding: .utf8)) == inbox.code {
+            try? FileManager.default.removeItem(at: inboxURL)
+        }
+        inbox = nil
+        inboxURL = nil
+        host = nil
+    }
+
+    private func invitation(_ data: Data, pid: pid_t) async -> Data {
+        guard listening, let model = host, code == nil, pending == nil,
+              Self.available(model), !model.isModalDialogOpen else {
+            return Self.failure("Open a photo in Redlamp and finish any active session first.")
+        }
+        guard let fields = try? JSONDecoder().decode([String: String].self, from: data),
+              let client = fields["client"], let tool = fields["tool"], ["current_photo", "selection"].contains(tool)
+        else { return Self.failure("Invalid access request") }
+        let name = switch client.lowercased() {
+        case "codex", "codex-mcp-client", "codex_cli_rs", "codex-app-server": "Codex"
+        case "agy", "antigravity": "agy"
+        case "claude", "claude-code", "claude-ai": "Claude"
+        case "cursor": "Cursor"
+        default: "MCP"
+        }
+        let item = Invitation(
+            service: name,
+            tool: tool,
+            count: model.selectedCount,
+            fileName: model.info?.fileName ?? "",
+            canSuggest: !model.isReadOnly,
+            pid: pid,
+        )
+        pending = item
+        record(String(localized: "Access requested"))
+        withObservationTracking {
+            _ = model.selection
+            _ = model.photoSelection
+            _ = model.openVersion
+            _ = model.opening
+            _ = model.info
+        } onChange: { [weak self] in
+            MainActor.assumeIsolated { self?.decline(item.id) }
+        }
+        monitor = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                guard let self else { return }
+                if Darwin.kill(pid, 0) != 0 {
+                    stop()
+                    return
+                }
+                if pending?.id == item.id, item.deadline <= Date() {
+                    decline(item.id)
+                    return
+                }
+            }
+        }
+        return await withCheckedContinuation { decision = $0 }
+    }
+
+    public func decline(_ id: UUID) {
+        guard pending?.id == id else { return }
+        record(String(localized: "Request declined or expired"), failed: true)
+        monitor?.cancel()
+        pending = nil
+        decision?.resume(returning: Self.failure("Request declined or expired"))
+        decision = nil
+    }
+
+    public func allow(_ id: UUID, preview: Bool, suggestions: Bool) {
+        guard let item = pending, item.id == id else { return }
+        guard let host, listening, item.deadline > Date(), Darwin.kill(item.pid, 0) == 0,
+              !host.isModalDialogOpen, !suggestions || (item.canSuggest && !host.isReadOnly)
+        else { decline(id); return }
+        do {
+            try start(host, service: item.service, preview: preview, suggestions: suggestions, pid: item.pid)
+            let reply = try JSONEncoder().encode(["grant": code])
+            pending = nil
+            decision?.resume(returning: reply)
+            decision = nil
+        } catch { decline(id) }
+    }
 
     public static func available(_ model: EditorModel) -> Bool {
         !model.isLoading && model.opening == nil && model.errorMessage == nil &&
@@ -30,18 +212,24 @@ public final class DesktopSession {
     }
 
     public func authorize(_ model: EditorModel, service: String, preview: Bool, suggestions: Bool = false) throws {
+        guard pending == nil, !external else { throw DesktopLink.Failure.unavailable }
         stop()
+        try start(model, service: service, preview: preview, suggestions: suggestions, pid: nil)
+    }
+
+    private func start(_ model: EditorModel, service: String, preview: Bool, suggestions: Bool, pid: pid_t?) throws {
         guard Self.available(model), let active = model.activeAddress,
-              ["agy", "Codex"].contains(service) else { throw DesktopLink.Failure.unavailable }
+              Self.clients.contains(service) else { throw DesktopLink.Failure.unavailable }
         let addresses = model.selectedAddresses
         guard let index = addresses.firstIndex(of: active), addresses.count == model.selectedCount else {
             throw DesktopLink.Failure.unavailable
         }
         let ticket = UUID()
-        let connection = try DesktopLink { [weak self] request in
-            guard let self, ids.first == ticket.uuidString else { return Self.failure("Session expired") }
+        let connection = try DesktopLink(peerRequest: { [weak self] request, peer in
+            guard let self, pid == nil || peer == pid,
+                  ids.first == ticket.uuidString else { return Self.failure("Session expired") }
             return await respond(request)
-        }
+        })
         if suggestions {
             review.begin(model)
         }
@@ -50,6 +238,8 @@ public final class DesktopSession {
         current = index
         ids = addresses.indices.map { $0 == 0 ? ticket.uuidString : UUID().uuidString }
         self.service = service
+        external = pid != nil
+        record(external ? String(localized: "Access granted") : String(localized: "Assistant started"))
         allowsPreview = preview
         link = connection
         code = connection.code
@@ -78,6 +268,16 @@ public final class DesktopSession {
     }
 
     public func stop() {
+        if let pending {
+            decline(pending.id)
+        }
+        if code != nil {
+            record(String(localized: "Disconnected"))
+        }
+        operation = nil
+        external = false
+        monitor?.cancel()
+        monitor = nil
         review.reset()
         expiry?.cancel()
         expiry = nil
@@ -101,6 +301,29 @@ public final class DesktopSession {
     }
 
     private func respond(_ request: Data) async -> Data {
+        guard let ticket = code, let object = try? JSONSerialization.jsonObject(with: request) as? [String: Any],
+              let name = object["name"] as? String else { return Self.failure("Invalid request") }
+        let action: String
+        switch name {
+        case "current_photo": action = String(localized: "Read current photo ID")
+        case "selection": action = String(localized: "Read selection IDs")
+        case "current_recipe": action = String(localized: "Read adjustment values")
+        case "histogram": action = String(localized: "Analyze histogram")
+        case "preview": action = String(localized: "Request JPEG preview")
+        case "propose_adjustment": action = String(localized: "Propose adjustment")
+        default: return Self.failure("Unknown operation")
+        }
+        guard operation == nil else { return Self.failure("Editor busy") }
+        operation = action
+        let result = await execute(request)
+        guard code == ticket else { return Self.failure("Session expired") }
+        operation = nil
+        let reply = try? JSONSerialization.jsonObject(with: result) as? [String: Any]
+        record(action, failed: reply == nil || reply?["error"] != nil)
+        return result
+    }
+
+    private func execute(_ request: Data) async -> Data {
         guard let model = editor, valid(model),
               let object = try? JSONSerialization.jsonObject(with: request) as? [String: Any],
               let tool = object["name"] as? String,
@@ -139,7 +362,7 @@ public final class DesktopSession {
                 result = ["photo": id, "pending": true, "request": raw]
             case "histogram", "preview":
                 let preview = tool == "preview"
-                guard !busy, args["photo"] as? String == id, args.count == (preview ? 2 : 1) else {
+                guard args["photo"] as? String == id, args.count == (preview ? 2 : 1) else {
                     return Self.failure("Invalid scope or busy")
                 }
                 var size = 512
@@ -149,8 +372,6 @@ public final class DesktopSession {
                           (64 ... 768).contains(pixels) else { return Self.failure("Preview denied or out of range") }
                     size = pixels
                 }
-                busy = true
-                defer { busy = false }
                 let image = try await render(model, recipe: recipe, size: size)
                 guard valid(model), ids[current] == id, model.recipe == recipe else {
                     return Self.failure("Selection or edit changed")

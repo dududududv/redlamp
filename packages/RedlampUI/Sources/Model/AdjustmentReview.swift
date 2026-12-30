@@ -27,6 +27,7 @@ public final class AdjustmentReview {
     public private(set) var rendering = false
     public private(set) var enabled = false
     public let batch = AdjustmentBatch()
+    @ObservationIgnored var onDecision: ((Bool) -> Void)?
     private weak var model: EditorModel?
     private var target: PhotoAddress?
     private var issued = Set<UUID>()
@@ -53,7 +54,7 @@ public final class AdjustmentReview {
     }
 
     func reset() {
-        reject()
+        discard()
         enabled = false
         model = nil
         target = nil
@@ -61,6 +62,13 @@ public final class AdjustmentReview {
     }
 
     public func reject() {
+        if draft != nil {
+            onDecision?(false)
+        }
+        discard()
+    }
+
+    private func discard() {
         batch.reset()
         transaction = nil
         revision = UUID()
@@ -205,7 +213,8 @@ public final class AdjustmentReview {
         guard let draft else { throw Failure.stale }
         try batch.apply(requireEditor(draft.base))
         remember(draft.id)
-        reject()
+        onDecision?(true)
+        discard()
     }
 
     public var canAccept: Bool {
@@ -216,7 +225,8 @@ public final class AdjustmentReview {
 
     @discardableResult public func accept() -> Bool {
         guard canAccept, let draft, let model else { return false }
-        reject()
+        onDecision?(true)
+        discard()
         remember(draft.id)
         model.commit(draft.recipe, .auto, String(localized: "Assistant adjustment"), autoSyncs: false)
         return true

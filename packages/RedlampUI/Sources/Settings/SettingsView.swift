@@ -14,6 +14,7 @@ public struct SettingsView: View {
     let library: LibraryService?
     let recipes: RecipeCatalog?
     let checksForUpdates: Binding<Bool>?
+    let assistantModel: EditorModel?
     let showsWhatsNew: Binding<Bool>?
 
     /// `library` is the library, when it's on. `recipes` is the editor's, whose firmware model the
@@ -23,12 +24,14 @@ public struct SettingsView: View {
     public init(
         theme: ThemeSettings, engine: (any EditingEngine)? = nil, library: LibraryService? = nil,
         recipes: RecipeCatalog? = nil, checksForUpdates: Binding<Bool>? = nil, showsWhatsNew: Binding<Bool>? = nil,
+        assistantModel: EditorModel? = nil,
     ) {
         self.theme = theme
         self.engine = engine
         self.library = library
         self.recipes = recipes
         self.checksForUpdates = checksForUpdates
+        self.assistantModel = assistantModel
         self.showsWhatsNew = showsWhatsNew
     }
 
@@ -51,6 +54,11 @@ public struct SettingsView: View {
             if let engine {
                 Tab(String(localized: "Models"), systemImage: "cpu") {
                     ModelsSettings(engine: engine)
+                }
+            }
+            if let assistantModel {
+                Tab("AI", systemImage: "sparkles") {
+                    AssistantSettings(model: assistantModel)
                 }
             }
             Tab(String(localized: "Experimental"), systemImage: "flask") {
@@ -257,5 +265,47 @@ extension Text {
         font(.callout)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct AssistantSettings: View {
+    let model: EditorModel
+    @State private var failed = false
+    private var session: DesktopSession {
+        model.assistant
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Allow local MCP access requests", isOn: Binding(get: { session.listening }, set: { enabled in
+                    failed = false
+                    if enabled {
+                        do { try session.listen(model) } catch { failed = true; return }
+                    } else {
+                        session.disableRequests()
+                    }
+                    UserDefaults.standard.set(enabled, forKey: DesktopSession.preference)
+                }))
+                if failed {
+                    Text("Could not start a local session. Reopen the photo and try again.").foregroundStyle(.red)
+                }
+                LabeledContent("Status", value: session.status)
+                if session.external || session.pending != nil {
+                    Button("Disconnect", role: .destructive) { session.stop() }
+                }
+            } header: {
+                Text("MCP")
+            } footer: {
+                Text("Each connection needs your approval. Turning this off immediately disconnects external clients.")
+            }
+            Section {
+                Button("View AI activity") { model.onShowAssistant?() }
+                Button("Clear activity") { session.clearHistory() }.disabled(session.history.isEmpty)
+            } footer: {
+                Text("Only the last 40 events are kept in memory. No photos, paths or instructions are logged.")
+            }
+        }
+        .formStyle(.grouped)
     }
 }

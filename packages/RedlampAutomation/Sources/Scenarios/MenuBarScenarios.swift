@@ -1,11 +1,56 @@
 #if DEBUG || REDLAMP_PROFILING
     import AppKit
+    import RedlampDocument
     @_spi(Harness) import RedlampUI
 
     /// The menu bar's keys against what its items show (LIB-14). SwiftUI sets a top-level menu's items' targets, which
     /// AppKit enables them by, only as the menu opens, and AppKit's search for a key equivalent doesn't open it.
     enum MenuBarScenarios {
-        static let all: [Scenario] = [keysAfterMenu]
+        static let all: [Scenario] = [keysAfterMenu, assistantConsent]
+
+        static let assistantConsent = Scenario(
+            "menus.assistant-consent",
+            "A local MCP request waits for consent and the photographer can stop it on the canvas",
+            tiers: [.smoke, .full], claims: [],
+        ) { app in
+            try app.open(app.workingPhoto())
+            let address = DesktopLink.inbox.appendingPathExtension(UUID().uuidString)
+            try app.main { try $0.assistant.listen($0, at: address) }
+            defer { try? app.main { $0.assistant.disableRequests() } }
+            let inbox = try String(contentsOf: address, encoding: .utf8)
+            let message = Data(#"{"client":"Codex","tool":"current_photo"}"#.utf8)
+            DispatchQueue.global().async { _ = try? DesktopLink.request(message, code: inbox, timeout: 15) }
+            try app.wait("access request") { $0.assistant.pending != nil && $0.assistant.code == nil }
+            /// Keep synchronous window captures out of the normal stall measurements.
+            func capture(_ name: String) throws {
+                guard ProcessInfo.processInfo.environment["REDLAMP_QA_MCP_SNAPSHOTS"] == "1" else { return }
+                let url = app.runDirectory.appending(path: name)
+                app.pause(0.35)
+                try app.main { _ in Snapshot.capture(to: url) }
+            }
+            try capture("mcp-invitation.png")
+            try app.click(.identifier("assistant.allow"))
+            try app.wait("limited access") {
+                $0.assistant.external && !$0.assistant.allowsPreview && !$0.assistant.review.enabled
+            }
+            guard let token = try app.main({ $0.assistant.code }) else { throw ScenarioFailure("No local session") }
+            let read = Data(#"{"name":"current_photo","arguments":{}}"#.utf8)
+            let reply = try DesktopLink.request(read, code: token)
+            try app.expect(String(decoding: reply, as: UTF8.self).contains("selectionCount"), "Read denied")
+            guard let info = try JSONSerialization.jsonObject(with: reply) as? [String: Any],
+                  let photo = info["photo"] as? String else { throw ScenarioFailure("Missing photo ID") }
+            for name in ["current_recipe", "histogram"] {
+                let packet = try JSONSerialization.data(withJSONObject: ["name": name, "arguments": ["photo": photo]])
+                let data = try DesktopLink.request(packet, code: token)
+                let result = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+                try app.expect(result?[name == "histogram" ? "bins" : "parameters"] != nil, "Missing analysis")
+            }
+            try app.click(.identifier("assistant.activity"))
+            _ = try app.place(of: .identifier("assistant.details"))
+            try capture("mcp-activity.png")
+            try app.click(.identifier("assistant.stop"))
+            try app.wait("access revoked") { $0.assistant.code == nil && $0.assistant.pending == nil }
+        }
 
         /// ⌘R (Show in Finder, in the Photo menu) and ⌘1 (Basic Panel, in a submenu of View), each after its menu was
         /// opened while a dialog held the items, as during an export: once the dialog is over, a moment before the

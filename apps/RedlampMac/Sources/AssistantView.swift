@@ -3,22 +3,21 @@ import RedlampUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Closing this window ends the opt-in session, even if the MCP client stays open.
+/// The editor owns incoming connections. This window owns only user-initiated tasks.
 struct AssistantView: View {
     static let windowID = "editing-assistant"
     let model: EditorModel
-    @State private var session = DesktopSession()
+    private var session: DesktopSession {
+        model.assistant
+    }
+
     @State private var service = "agy"
-    @State private var preview = false
-    @State private var suggestions = false
     @State private var instruction = ""
     @State private var request: Task<Void, Never>?
     @State private var issue: String?
     @State private var reference: CGImage?
     @State private var picking = false
     @State private var loading = false
-    @State private var failed = false
-    @State private var copied = false
 
     var body: some View {
         Form {
@@ -26,60 +25,58 @@ struct AssistantView: View {
                 Button("Undo assistant batch") { model.undoSync() }
                     .accessibilityIdentifier("assistant.batch.undo")
             }
-            Section {
-                Picker("Service", selection: $service) {
-                    ForEach(["agy", "Codex"], id: \.self) { name in
-                        Text(verbatim: name).tag(name)
-                    }
-                }
-                .disabled(session.code != nil)
-                LabeledContent("Selection", value: model.selectedCount.formatted())
-                Toggle("Allow adjustment suggestions", isOn: $suggestions)
-                    .disabled(session.code != nil || model.isReadOnly)
-                Toggle("Allow a preview up to 768 pixels", isOn: $preview)
-                    .disabled(session.code != nil)
-            } footer: {
-                Text(
-                    "Shares temporary selection IDs, current slider values and a histogram. No originals, paths, location or face tags. A preview may show people and places.",
-                )
-            }
-            if session.review.enabled {
-                suggestionsPanel
-            }
-            Section {
-                if let code = session.code, let expiry = session.expires {
-                    LabeledContent("Expires") { Text(expiry, style: .time) }
-                    HStack {
-                        Button(copied ? "Copied" : "Copy session code") {
-                            let board = NSPasteboard.general
-                            board.prepareForNewContents(with: .currentHostOnly)
-                            copied = board.setString(code, forType: .string)
-                        }
-                        .accessibilityIdentifier("assistant.copy")
-                        Spacer()
-                        Button("Disconnect", role: .destructive) { session.stop() }
-                            .accessibilityIdentifier("assistant.disconnect")
-                    }
-                    Text(
-                        "Only give the code to your chosen MCP client via REDLAMP_DESKTOP_SESSION. Anyone with the code on this Mac can use this session.",
+            if let item = session.pending {
+                Section { AssistantInvitation(session: session, item: item).id(item.id) }
+            } else if session.external {
+                Section {
+                    LabeledContent(session.service, value: session.status)
+                    LabeledContent(
+                        "Allow a preview up to 768 pixels",
+                        value: session.allowsPreview ? String(localized: "On") : String(localized: "Off"),
                     )
-                    .font(.callout).foregroundStyle(.secondary)
-                } else {
-                    Button(suggestions ? "Allow suggestions for 15 minutes" : "Allow read access for 15 minutes") {
-                        failed = false
-                        copied = false
-                        do { try session.authorize(model, service: service, preview: preview, suggestions: suggestions)
-                        } catch { failed = true }
+                    LabeledContent(
+                        "Allow adjustment suggestions",
+                        value: session.review.enabled ? String(localized: "On") : String(localized: "Off"),
+                    )
+                    if let expiry = session.expires {
+                        LabeledContent("Expires") { Text(expiry, style: .time) }
                     }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!DesktopSession.available(model))
-                    .accessibilityIdentifier("assistant.authorize")
-                    if failed {
-                        Text("Could not start a local session. Reopen the photo and try again.").foregroundStyle(.red)
+                    Button("Disconnect", role: .destructive) { session.stop() }
+                        .accessibilityIdentifier("assistant.disconnect")
+                }
+                if session.review.draft != nil || session.review.rendering {
+                    suggestionsPanel
+                }
+            } else {
+                Section {
+                    Picker("Service", selection: $service) {
+                        ForEach(["agy", "Codex"], id: \.self) { name in
+                            Text(verbatim: name).tag(name)
+                        }
+                    }
+                    .disabled(session.code != nil)
+                    LabeledContent("Selection", value: model.selectedCount.formatted())
+                    if session.code != nil {
+                        Button("Disconnect", role: .destructive) { session.stop() }
+                    }
+                } footer: {
+                    Text("MCP clients can request access directly. Manage requests in Settings → AI.")
+                }
+                suggestionsPanel.disabled(!DesktopSession.available(model) || model.isReadOnly)
+            }
+            Section {
+                if session.history.isEmpty {
+                    Text("No AI activity yet").foregroundStyle(.secondary)
+                }
+                ForEach(session.history) { event in AssistantEventRow(event: event) }
+            } header: {
+                HStack {
+                    Text("AI activity")
+                    Spacer()
+                    if !session.history.isEmpty {
+                        Button("Clear activity") { session.clearHistory() }.buttonStyle(.link)
                     }
                 }
-            } footer: {
-                Text("Open a photo and select up to 64 items. Changing selection or closing this window ends access.")
             }
         }
         .formStyle(.grouped)
@@ -111,7 +108,12 @@ struct AssistantView: View {
                 reference = nil; loading = false; picking = false
             }
         }
-        .onDisappear { request?.cancel(); session.stop() }
+        .onDisappear {
+            request?.cancel()
+            if session.code != nil, !session.external {
+                session.stop()
+            }
+        }
     }
 
     @ViewBuilder private var suggestionsPanel: some View {
@@ -138,8 +140,12 @@ struct AssistantView: View {
                         Spacer()
                         Button("Remove reference") { self.reference = nil; issue = nil }
                     } else {
-                        Button("Choose reference…") { picking = true }
-                            .accessibilityIdentifier("assistant.reference.choose")
+                        Button("Choose reference…") {
+                            if beginTask() {
+                                picking = true
+                            }
+                        }
+                        .accessibilityIdentifier("assistant.reference.choose")
                     }
                 }
                 TextField(
@@ -178,18 +184,34 @@ struct AssistantView: View {
         }
     }
 
+    private func beginTask() -> Bool {
+        guard !session.external, session.pending == nil else { return false }
+        if session.code == nil {
+            do { try session.authorize(model, service: service, preview: false, suggestions: true) }
+            catch { issue = String(localized: "Could not start a local session. Reopen the photo and try again.") }
+        }
+        return session.review.enabled
+    }
+
     private func generate(local: Bool = false) {
+        guard beginTask() else { return }
         issue = nil
         let text = instruction, photo = reference, provider = service
         request = Task {
             do {
-                if let photo {
-                    try await session.review.match(reference: photo, instruction: text, service: local ? nil : provider)
-                    return
-                }
-                guard !local else { return }
-                try await session.review.propose(id: UUID()) { base in
-                    try await AdjustmentProvider.suggest(text, for: base, service: provider)
+                try await session.runAssistant(local: local) {
+                    if let photo {
+                        try await session.review.match(
+                            reference: photo,
+                            instruction: text,
+                            service: local ? nil : provider,
+                        )
+                        return
+                    }
+                    guard !local else { return }
+                    try await session.review.propose(id: UUID()) { base in
+                        try await AdjustmentProvider.suggest(text, for: base, service: provider)
+                    }
                 }
             } catch AdjustmentReview.Failure.unchanged {
                 guard !Task.isCancelled, session.code != nil else { return }

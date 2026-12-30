@@ -840,6 +840,8 @@ public final class EditorModel {
     /// Opens the Camera Bench window (CAM-15), which the app owns.
     @ObservationIgnored public var onTestCamera: (() -> Void)?
     /// Opens the Film Looks window, which the app owns.
+    public let assistant = DesktopSession()
+    @ObservationIgnored public var onShowAssistant: (() -> Void)?
     @ObservationIgnored public var onShowFilmLooks: (() -> Void)?
     /// Opens Report a Bug or Send Feedback; the app presents it (`FeedbackActions`).
     @ObservationIgnored public var onSendFeedback: ((FeedbackPrefill?) -> Void)?

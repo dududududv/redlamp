@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -281,5 +282,193 @@ extension DesktopSessionTests {
         let identical = try ReferenceMatch(gray, gray)
         #expect(throws: AdjustmentReview.Failure.unchanged) { try AdjustmentReview.parse(identical.local(EditRecipe()))
         }
+    }
+}
+
+extension DesktopSessionTests {
+    private func readyEditor(in folder: URL, inbox: URL? = nil) async throws -> EditorModel {
+        let model = EditorModel(engine: StubEngine())
+        let url = folder.appending(path: "private-frame.CR3")
+        model.library.insert(LibraryItem(url: url))
+        model.select(url)
+        for _ in 0 ..< 400 where !DesktopSession.available(model) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        try #require(DesktopSession.available(model))
+        try model.assistant.listen(model, at: inbox ?? folder.appending(path: DesktopLink.inbox.lastPathComponent))
+        return model
+    }
+
+    private func waitForPrompt(_ session: DesktopSession) async throws -> DesktopSession.Invitation {
+        for _ in 0 ..< 500 where session.pending == nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let pending = session.pending
+        return try #require(pending)
+    }
+
+    @Test func `pending request cannot follow the user to another photo`() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let model = try await readyEditor(in: folder)
+        let session = model.assistant
+        defer { session.disableRequests() }
+        let locator = try String(
+            contentsOf: folder.appending(path: DesktopLink.inbox.lastPathComponent),
+            encoding: .utf8,
+        )
+        let invitation = Data(#"{"client":"Untrusted name","tool":"selection"}"#.utf8)
+        let pending = Task.detached { try DesktopLink.request(invitation, code: locator) }
+        let item = try await waitForPrompt(session)
+        #expect(item.service == "MCP")
+        let second = folder.appending(path: "other.CR3")
+        model.library.insert(LibraryItem(url: second))
+        model.select(second)
+        session.allow(item.id, preview: true, suggestions: true)
+        let response = try await pending.value
+        #expect(String(decoding: response, as: UTF8.self).contains("error"))
+        #expect(session.code == nil && session.pending == nil)
+    }
+
+    @Test func `request and status fit in the editor without activating it`() async throws {
+        _ = NSApplication.shared
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let model = try await readyEditor(in: folder)
+        let session = model.assistant
+        defer { session.disableRequests() }
+        model.onShowAssistant = {}
+        let controller = EditorWindowController(
+            model: model, theme: ThemeSettings(), onOpen: {}, onExport: {}, onExportWithPrevious: {},
+        )
+        let window = try #require(controller.window)
+        let root = try #require(window.contentView)
+        let overlay = try #require(root.subviews.last)
+        let locator = try String(
+            contentsOf: folder.appending(path: DesktopLink.inbox.lastPathComponent),
+            encoding: .utf8,
+        )
+        let invitation = Data(#"{"client":"Codex","tool":"selection"}"#.utf8)
+        let answer = Task.detached { try DesktopLink.request(invitation, code: locator) }
+        let item = try await waitForPrompt(session)
+        try await Task.sleep(for: .milliseconds(150))
+        root.layoutSubtreeIfNeeded()
+        #expect(!window.isKeyWindow && !window.isVisible)
+        #expect(!overlay.isHidden && root.bounds.contains(overlay.frame))
+        #expect((340 ... 360).contains(overlay.frame.width))
+        #expect((200 ... 550).contains(overlay.frame.height))
+        session.allow(item.id, preview: false, suggestions: false)
+        _ = try await answer.value
+        try await Task.sleep(for: .milliseconds(150))
+        root.layoutSubtreeIfNeeded()
+        #expect(!overlay.isHidden && (24 ... 70).contains(overlay.frame.height))
+        #expect(!window.isKeyWindow && !window.isVisible)
+        session.disableRequests()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(session.code == nil && overlay.isHidden)
+        #expect(!window.isKeyWindow && !window.isVisible)
+    }
+
+    @Test func `incoming access`() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let model = try await readyEditor(in: folder)
+        let session = model.assistant
+        defer { session.disableRequests() }
+        let url = folder.appending(path: DesktopLink.inbox.lastPathComponent)
+        let locator = try String(contentsOf: url, encoding: .utf8)
+        let invitation = Data(#"{"client":"Codex","tool":"current_photo"}"#.utf8)
+        let first = Task.detached { try DesktopLink.request(invitation, code: locator) }
+        let original = try await waitForPrompt(session)
+        #expect(session.code == nil && !session.external)
+        let parallel = try await Task.detached { try DesktopLink.request(invitation, code: locator) }.value
+        #expect(String(decoding: parallel, as: UTF8.self).contains("error"))
+        session.decline(original.id)
+        let denied = try await first.value
+        #expect(String(decoding: denied, as: UTF8.self).contains("error"))
+        let second = Task.detached { try DesktopLink.request(invitation, code: locator) }
+        let next = try await waitForPrompt(session)
+        session.allow(original.id, preview: true, suggestions: true)
+        #expect(session.code == nil && session.pending?.id == next.id)
+        session.allow(next.id, preview: false, suggestions: false)
+        let response = try await second.value
+        let grant = try #require(JSONDecoder().decode([String: String].self, from: response)["grant"])
+        #expect(grant != locator && session.external && !session.review.enabled)
+        #expect(try String(contentsOf: url, encoding: .utf8) == locator)
+        let info = try await request(grant, "current_photo")
+        let id = try #require(info["photo"] as? String)
+        let attempt = try await request(grant, "preview", ["photo": id, "size": 256])
+        #expect(attempt["error"] != nil && session.history.first?.failed == true)
+        let recipe = model.recipe
+        let other = folder.appending(path: "other.CR3")
+        model.library.insert(LibraryItem(url: other))
+        model.select(other)
+        #expect(session.code == nil && !session.external)
+        #expect(model.recipe == recipe)
+        session.disableRequests()
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+        session.clearHistory()
+        #expect(session.history.isEmpty)
+    }
+
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["REDLAMP_QA_CLI"] != nil))
+    func `stdio consent`() async throws {
+        let binary = try #require(ProcessInfo.processInfo.environment["REDLAMP_QA_CLI"])
+        let namespace = UUID().uuidString
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let model = try await readyEditor(in: folder, inbox: DesktopLink.inbox.appendingPathExtension(namespace))
+        let session = model.assistant
+        defer { session.disableRequests() }
+        let process = Process(), input = Pipe(), output = Pipe()
+        process.executableURL = URL(fileURLWithPath: binary)
+        process.arguments = ["mcp", "--desktop"]
+        process.environment = ["TMPDIR": folder.path, "REDLAMP_QA_INBOX": namespace]
+        process.standardInput = input
+        process.standardOutput = output
+        try process.run()
+        defer {
+            if process.isRunning {
+                process.terminate()
+            }
+        }
+        let writer = input.fileHandleForWriting
+        try writer.write(contentsOf: Data("""
+        {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"codex","version":"1"}}}
+        {"jsonrpc":"2.0","id":2,"method":"tools/list"}
+
+        """.utf8))
+        try await Task.sleep(for: .milliseconds(250))
+        #expect(session.history.isEmpty && session.pending == nil)
+        try writer.write(contentsOf: Data("""
+        {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"current_photo","arguments":{}}}
+        {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"selection","arguments":{}}}
+
+        """.utf8))
+        let item = try await waitForPrompt(session)
+        #expect(item.service == "Codex" && item.count == 1)
+        session.allow(item.id, preview: true, suggestions: true)
+        let token = try #require(session.code)
+        #expect(session.allowsPreview && session.review.enabled)
+        // Even a copied token is unusable by a different local process.
+        let refused = try await request(token, "current_photo")
+        #expect(refused["error"] != nil && refused["photo"] == nil)
+        try writer.close()
+        for _ in 0 ..< 500 where process.isRunning {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(!process.isRunning)
+        let reply = try String(decoding: output.fileHandleForReading.readToEnd() ?? Data(), as: UTF8.self)
+        #expect(reply.split(separator: "\n").count == 4)
+        #expect(reply.contains("selectionCount") && reply.contains("photos"))
+        #expect(!reply.contains(token) && !reply.contains("private-frame") && !reply.contains("isError"))
+        for _ in 0 ..< 200 where session.code != nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(session.code == nil && session.history.count == 5)
     }
 }

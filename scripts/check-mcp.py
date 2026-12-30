@@ -16,6 +16,8 @@ def run(executable, desktop):
     with tempfile.TemporaryDirectory() as tmp:
         env = dict(os.environ, REDLAMP_ROOT=tmp)
         env.pop("REDLAMP_DESKTOP_SESSION", None)
+        if desktop:
+            env["REDLAMP_DESKTOP_SESSION"] = ""  # Never invite a running editor during the closed-session smoke test.
         recipe = "redlamp/essentials/punchy"
         chart = {"image": "chart", "run": "test"}
         images = {"images": ["chart"]}

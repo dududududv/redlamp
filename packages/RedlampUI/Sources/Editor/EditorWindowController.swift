@@ -21,6 +21,7 @@ public final class EditorWindowController: NSWindowController, NSToolbarDelegate
     private let model: EditorModel
     private let theme: ThemeSettings
     private let onExport: () -> Void
+    private weak var assistantItem: NSToolbarItem?
     private var trackers: [Tracker] = []
     private weak var exportItem: NSToolbarItem?
     private weak var feedbackItem: NSToolbarItem?
@@ -92,6 +93,7 @@ public final class EditorWindowController: NSWindowController, NSToolbarDelegate
 
     /// The window is kept for reopening, without the photo's memory.
     public func windowWillClose(_: Notification) {
+        model.assistant.stop()
         model.windowClosed()
     }
 
@@ -103,7 +105,24 @@ public final class EditorWindowController: NSWindowController, NSToolbarDelegate
     }
 
     private func startTracking(root: EditorRootViewController) {
+        let host = NSHostingView(rootView: AssistantOverlay(model: model).focusEffectDisabled())
+        if model.onShowAssistant != nil {
+            host.translatesAutoresizingMaskIntoConstraints = false
+            host.sizingOptions = [.intrinsicContentSize]
+            root.view.addSubview(host)
+            NSLayoutConstraint.activate([
+                host.centerXAnchor.constraint(equalTo: root.view.centerXAnchor),
+                host.topAnchor.constraint(equalTo: root.view.safeAreaLayoutGuide.topAnchor, constant: 12),
+            ])
+        }
         trackers = [
+            Tracker { [weak self, weak host] in
+                guard let self, let host else { return }
+                let assistant = model.assistant
+                host.isHidden = assistant.pending == nil && assistant.code == nil
+                assistantItem?.badge = assistant.pending != nil || assistant.review.draft != nil ? .count(1) : nil
+                assistantItem?.toolTip = String(localized: "Editing Assistant") + " · " + assistant.status
+            },
             Tracker { [weak self] in
                 guard let self, let window else { return }
                 window.title = model.info?.fileName ?? "Redlamp"
@@ -140,7 +159,9 @@ public final class EditorWindowController: NSWindowController, NSToolbarDelegate
         [
             .flexibleSpace, .leftPanel, .sidebarTrackingSeparator,
             .modules, .export, .space, .view,
-            .inspectorTrackingSeparator, .rightPanel, .flexibleSpace, .theme, .feedback,
+            .inspectorTrackingSeparator, .rightPanel, .flexibleSpace,
+        ] + (model.onShowAssistant == nil ? [] : [.assistant]) + [
+            .theme, .feedback,
         ]
     }
 
@@ -193,6 +214,11 @@ public final class EditorWindowController: NSWindowController, NSToolbarDelegate
             ])
             item.view = glass
             item.isBordered = false
+            return item
+        case .assistant:
+            let title = String(localized: "Editing Assistant")
+            let item = button(identifier, title, "sparkles", help: title, action: #selector(showAssistant))
+            assistantItem = item
             return item
         case .theme:
             return button(
@@ -255,6 +281,10 @@ public final class EditorWindowController: NSWindowController, NSToolbarDelegate
         model.sendFeedback()
     }
 
+    @objc private func showAssistant() {
+        model.onShowAssistant?()
+    }
+
     @objc private func showTheme(_ item: NSToolbarItem) {
         if themePopover.isShown {
             themePopover.close()
@@ -270,6 +300,7 @@ private extension NSToolbarItem.Identifier {
     static let modules = Self("modules")
     static let export = Self("export")
     static let view = Self("view")
+    static let assistant = Self("assistant")
     static let theme = Self("theme")
     static let feedback = Self("feedback")
 }
@@ -352,5 +383,196 @@ private struct ThemePopover: View {
         ThemeControls(theme: $theme.selection, transparency: $theme.panelTransparency)
             .padding(14)
             .frame(width: 260)
+    }
+}
+
+/// A non-modal, content-sized overlay. Connecting never brings the editor to the front.
+private struct AssistantSurface: ViewModifier {
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        content
+            .foregroundStyle(.white)
+            .background(Color(white: 0.16).opacity(0.91), in: shape)
+            .glassEffect(.regular, in: shape)
+            .shadow(color: .black.opacity(0.18), radius: 14, y: 5)
+            .environment(\.colorScheme, .dark)
+    }
+}
+
+private struct AssistantOverlay: View {
+    @State private var expanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let model: EditorModel
+    private var session: DesktopSession {
+        model.assistant
+    }
+
+    var body: some View {
+        if let item = session.pending {
+            AssistantInvitation(session: session, item: item)
+                .id(item.id)
+                .padding(18)
+                .frame(width: 348)
+                .modifier(AssistantSurface())
+                .fixedSize()
+        } else if session.code != nil {
+            VStack(spacing: 0) {
+                HStack(spacing: 10) {
+                    Button {
+                        if session.review.draft != nil {
+                            model.onShowAssistant?()
+                        } else {
+                            withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { expanded.toggle() }
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            if session.operation != nil || session.review.rendering {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Image(systemName: session.review.draft == nil ? "sparkles" : "checklist")
+                                    .foregroundStyle(Color.accentColor)
+                            }
+                            Text(verbatim: session.service).fontWeight(.semibold)
+                            Text(session.status).foregroundStyle(.secondary)
+                            Image(systemName: session.review.draft == nil ? "chevron.down" : "arrow.up.right")
+                                .font(.caption)
+                                .rotationEffect(.degrees(expanded && session.review.draft == nil ? 180 : 0))
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(String(localized: "View AI activity"))
+                    .automationIdentifier("assistant.activity")
+                    Button { session.stop() } label: {
+                        Image(systemName: "stop.fill").font(.caption)
+                            .foregroundStyle(.white).frame(width: 26, height: 26)
+                            .background(.white.opacity(0.14), in: .circle)
+                    }
+                    .buttonStyle(.plain)
+                    .help(String(localized: "Disconnect"))
+                    .accessibilityLabel(String(localized: "Disconnect"))
+                    .automationIdentifier("assistant.stop")
+                }
+                .padding(.leading, 15).padding(.trailing, 6).padding(.vertical, 5)
+                if expanded {
+                    VStack(alignment: .leading, spacing: 10) {
+                        ForEach(session.history.prefix(5)) { event in AssistantEventRow(event: event) }
+                        HStack {
+                            if let expiry = session.expires {
+                                Text("Expires")
+                                Text(expiry, style: .time)
+                            }
+                            Spacer()
+                            Button("View AI activity") { model.onShowAssistant?() }.buttonStyle(.link)
+                                .automationIdentifier("assistant.details")
+                        }
+                        .font(.callout).foregroundStyle(.secondary)
+                    }
+                    .frame(width: 310).padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 14)
+                }
+            }
+            .modifier(AssistantSurface())
+            .fixedSize()
+            .onDisappear { expanded = false }
+        }
+    }
+}
+
+public struct AssistantEventRow: View {
+    let event: DesktopSession.Event
+    public init(event: DesktopSession.Event) {
+        self.event = event
+    }
+
+    public var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: event.failed ? "xmark.circle" : "checkmark.circle")
+                .foregroundStyle(event.failed ? Color.orange : Color.secondary)
+                .accessibilityLabel(event.failed ? String(localized: "Blocked") : String(localized: "Done"))
+            Text(verbatim: event.client).fontWeight(.medium)
+            Text(event.action)
+            Spacer()
+            Text(event.time, format: .dateTime.hour().minute().second())
+                .monospacedDigit().foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct ConsentButtonStyle: ButtonStyle {
+    let primary: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.fontWeight(.medium)
+            .foregroundStyle(primary ? Color(white: 0.10) : Color(white: 0.98))
+            .padding(.horizontal, 16).frame(height: 30)
+            .background(Color(white: primary ? 0.94 : 0.29), in: .capsule)
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .contentShape(.capsule)
+    }
+}
+
+public struct AssistantInvitation: View {
+    let session: DesktopSession
+    let item: DesktopSession.Invitation
+    @State private var preview = false
+    @State private var suggestions = false
+
+    public init(session: DesktopSession, item: DesktopSession.Invitation) {
+        self.session = session
+        self.item = item
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Image(systemName: "hand.raised.fill").foregroundStyle(Color.accentColor)
+                Text(verbatim: item.service).font(.headline)
+                Text("Access request").font(.headline)
+                Spacer()
+                Text(item.deadline, style: .timer).monospacedDigit().foregroundStyle(.secondary)
+            }
+            HStack(alignment: .firstTextBaseline) {
+                Text("Local MCP client. Name supplied by the client, not verified.")
+                Spacer()
+                Text(verbatim: "PID " + String(item.pid)).monospacedDigit().fixedSize()
+            }.font(.callout).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(verbatim: item.fileName).lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                    Text("Selection").foregroundStyle(.secondary)
+                    Text(item.count, format: .number)
+                }
+                Text(item.tool == "selection" ? String(localized: "Read selection IDs") :
+                    String(localized: "Read current photo ID")).fontWeight(.medium)
+                Text("Includes temporary IDs, current sliders and histogram. No original files or paths.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }.padding(12).background(.primary.opacity(0.075), in: .rect(cornerRadius: 12))
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("Allow a preview up to 768 pixels")
+                    Spacer()
+                    Toggle("Allow a preview up to 768 pixels", isOn: $preview).labelsHidden()
+                }
+                if preview {
+                    Text("Preview may show faces and locations.").foregroundStyle(.secondary).font(.callout)
+                }
+                HStack {
+                    Text("Allow adjustment suggestions")
+                    Spacer()
+                    Toggle("Allow adjustment suggestions", isOn: $suggestions).labelsHidden()
+                }.disabled(!item.canSuggest)
+            }.toggleStyle(.switch).controlSize(.small)
+            Text("Review changes before applying. Access ends after 15 minutes or when you switch photos.")
+                .font(.callout).foregroundStyle(.secondary)
+            HStack {
+                Button("Decline") { session.decline(item.id) }.buttonStyle(ConsentButtonStyle(primary: false))
+                    .automationIdentifier("assistant.decline")
+                Spacer()
+                Button("Allow this session") { session.allow(item.id, preview: preview, suggestions: suggestions) }
+                    .buttonStyle(ConsentButtonStyle(primary: true)).automationIdentifier("assistant.allow")
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }

@@ -114,6 +114,22 @@ struct RedlampApp: App {
                 DebugDrawCounter.startIfRequested()
             #endif
             theme.applyAppearance(to: NSApp)
+            #if !REDLAMP_APP_STORE
+                if !LaunchArguments.all.contains("--script"), !Self.isMeasuringFolders {
+                    model
+                        .onShowAssistant = {
+                            AppDelegate.performMenuItem(titled: String(localized: "Editing Assistant…"))
+                        }
+                    if !LaunchArguments.all.contains("--e2e"),
+                       UserDefaults.standard.object(forKey: DesktopSession.preference) as? Bool != false {
+                        try? model.assistant.listen(model)
+                    }
+                    AppDelegate.stopAssistant = {
+                        model.assistant.disableRequests()
+                        model.assistant.stop()
+                    }
+                }
+            #endif
             let editor = EditorWindowController(
                 model: model, theme: theme,
                 onOpen: { Self.openPanel(model: model) },
@@ -197,6 +213,7 @@ struct RedlampApp: App {
                     Binding(get: { updates.checksAutomatically }, set: { updates.setChecksAutomatically($0) })
                 },
                 showsWhatsNew: appDelegate.isUpdated ? $showsWhatsNew : nil,
+                assistantModel: model.onShowAssistant == nil ? nil : model,
             )
             .focusEffectDisabled()
         }
@@ -259,6 +276,7 @@ struct RedlampApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     static var launch: (@MainActor () -> EditorWindowController)?
+    static var stopAssistant: (() -> Void)?
     static var saveBeforeQuitting: (@MainActor () -> QuitSaving)?
     /// Writes the library's store index files as the app quits.
     static var closeLibrary: (@MainActor () -> Void)?
@@ -403,6 +421,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// predictions running finish first, and no other starts. The session's journal is marked as
     /// quit last, so the next launch still hears of a crash on the way out.
     func applicationWillTerminate(_: Notification) {
+        Self.stopAssistant?()
         Self.session?.stop()
         if !RedlampEngine.stopModels(waitingAtMost: 10) {
             Logger(subsystem: "app.redlamp.mac", category: "models").error("Quit with an AI model still running")
