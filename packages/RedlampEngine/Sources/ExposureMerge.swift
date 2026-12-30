@@ -133,10 +133,20 @@ enum ExposureMerge {
 
     /// Gate each warped observation against the selected exposure in scene light.
     /// Compare RGB, not just brightness: similarly bright moving colours also ghost.
-    /// Clipped and buried reference samples cannot distinguish motion from clipping.
-    static func agreement(_ candidate: SIMD4<Float>, _ anchor: SIMD4<Float>, scale: Float) -> Float {
-        if anchor.w >= 0.97 || anchor.w <= 0.01 {
-            return 1
+    /// At either sensor limit we only know a bound. Project the candidate's
+    /// peak into reference sensor units before testing that bound, so genuine
+    /// window highlights and deep shadows can still use a better exposure.
+    static func agreement(
+        _ candidate: SIMD4<Float>,
+        _ anchor: SIMD4<Float>,
+        scale: Float,
+        referenceScale: Float,
+    ) -> Float {
+        if anchor.w >= 0.97 {
+            return candidate.w >= 0.85 * referenceScale ? 1 : 0
+        }
+        if anchor.w <= 0.01 {
+            return candidate.w <= 0.02 * referenceScale ? 1 : 0
         }
         let d = abs(candidate - anchor)
         let deviation = max(d.x, max(d.y, d.z))
@@ -166,12 +176,16 @@ enum ExposureMerge {
                 for i in frames.indices {
                     guard let p = frames[i].sample(solution.transforms[i], x: x, y: y) else { continue }
                     let value = p * scales[i]
+                    let support = i == solution.reference ? 1 : agreement(
+                        value, reference, scale: scales[i], referenceScale: scales[solution.reference],
+                    )
+                    // A rejected background must not win the zero-weight fallback.
+                    guard support > 0 else { continue }
                     if p.w < peak {
                         best = value
                         peak = p.w
                     }
                     let weight = max(0, min(1, (0.98 - p.w) * 6)) * min(1, max(0, p.w * 12)) / scales[i]
-                    let support = i == solution.reference ? 1 : agreement(value, reference, scale: scales[i])
                     sum += value * (weight * support)
                     total += weight * support
                 }

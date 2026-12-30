@@ -104,6 +104,30 @@ struct ExposureMergeTests {
         }
     }
 
+    @Test func `a clipped moving car and its dark tyres stay on the chosen frame`() throws {
+        let exposures: [Float] = [0.5, 1, 2]
+        let frames = exposures.indices.map { i -> ExposureFrame in
+            var pixels = frame(exposures[i]).pixels
+            let start = 20 + i * 52
+            for y in 50 ..< 70 {
+                for x in start ..< start + 44 {
+                    let tyre = y >= 64 && (x - start) % 32 < 8
+                    let paint = tyre ? SIMD4<Float>(repeating: 0.003) : SIMD4(0.8, 0.14, 0.02, 0.8)
+                    pixels[y * width + x] = simd_min(paint * exposures[i], SIMD4(repeating: 1))
+                }
+            }
+            return ExposureFrame(width: width, height: height, pixels: pixels)
+        }
+        let solution = try ExposureMerge.align(frames, reference: 2)
+        let output = try ExposureMerge.fuse(frames, solution: solution)
+        // No other exposure sees the car here. Keep the clipped reference
+        // rather than borrowing the wall behind it.
+        #expect(output[55 * width + 128].x >= 0.48)
+        #expect(output[66 * width + 128].x < 0.01)
+        #expect(abs(output[55 * width + 24].x - scene(24, 55)) < 0.01)
+        #expect(abs(output[60 * width + 250].x - scene(250, 60)) < 0.1)
+    }
+
     @Test func `a repeated exposure is rejected`() {
         let frames = [frame(1), frame(1), frame(1)]
         #expect(throws: EngineError.self) { try ExposureMerge.align(frames, reference: nil) }
@@ -206,6 +230,12 @@ struct ExposureMergeTests {
         let output = try await engine.mergeExposures(urls, reference: nil)
         #expect(output.reference == 1)
         #expect(output.image.width == width)
+        #expect(try urls.map { try Data(contentsOf: $0) } == inputs)
+        await #expect(throws: EngineError.self) {
+            try await engine.mergeExposures([urls[1], urls[1], urls[1]], reference: nil)
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: root.path).sorted() == urls
+            .map(\.lastPathComponent))
         #expect(try urls.map { try Data(contentsOf: $0) } == inputs)
     }
 }
