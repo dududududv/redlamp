@@ -186,8 +186,37 @@ extension WindowMemoryBench {
         try await wait("selection") { model.selectedCount == urls.count && DesktopSession.available(model) }
         let session = DesktopSession()
         try session.authorize(model, service: service, preview: false, suggestions: true)
-        let request = UUID()
-        try await session.review.propose(id: request) { _ in reply }
+        let verifyGroups = ProcessInfo.processInfo.environment["REDLAMP_QA_GROUPS"] == "1"
+        if verifyGroups {
+            let reference = try await session.review.loadReference(urls[1])
+            try await session.review.match(reference: reference)
+            try await session.review.prepareBatch()
+            let preview = session.review.batch
+            check(preview.groups.count == 2 && preview.items.count == 5, "expected two lighting groups")
+            check(preview.items.filter(\.outlier).count == 1, "expected one exposure outlier")
+            for item in preview.items where item.outlier || item.group != 1 {
+                check(!preview.included.contains(item.id), "automatic selection outside reviewed light")
+            }
+            preview.selectSuggested(in: 2, include: true)
+            check(
+                preview.items.filter { $0.group == 2 }.allSatisfy { preview.included.contains($0.id) },
+                "second group",
+            )
+            preview.selectSuggested(in: 2, include: false)
+            session.stop()
+            check(model.recipe == baseline && preview.items.isEmpty, "disconnect")
+            try session.authorize(model, service: service, preview: false, suggestions: true)
+        }
+        let request: UUID
+        if verifyGroups || ProcessInfo.processInfo.environment["REDLAMP_QA_STYLE"] == "1" {
+            let image = try await session.review.loadReference(urls[1])
+            try await session.review.match(reference: image)
+            guard let draft = session.review.draft else { throw CocoaError(.fileReadCorruptFile) }
+            request = draft.id
+        } else {
+            request = UUID()
+            try await session.review.propose(id: request) { _ in reply }
+        }
         try await session.review.prepareBatch()
         let batch = session.review.batch
         let rows = batch.items
@@ -203,10 +232,17 @@ extension WindowMemoryBench {
                 row.clipAfter,
                 batch.included.contains(row.id),
             )
+            print("group", row.group, row.difference, row.outlier)
+            check(
+                row.base[.temperature] == row.candidate[.temperature] && row.base[.tint] == row.candidate[.tint],
+                "WB changed",
+            )
             check(!row.clipping || !batch.included.contains(row.id), "clipped preselection")
         }
         let store = SidecarStore(locator: model.library.sidecars.locator)
-        let exception = rows.last { $0.id.url != model.selection }!
+        guard let exception = rows.last(where: { verifyGroups ? $0.outlier : $0.id.url != model.selection }) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
         for item in rows {
             batch.include(item, item.id != exception.id)
         }

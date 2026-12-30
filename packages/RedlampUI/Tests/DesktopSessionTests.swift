@@ -270,6 +270,14 @@ extension DesktopSessionTests {
         #expect(!match.prompt.contains("file:") && !match.prompt.contains("base64"))
         let values = try AdjustmentReview.parse(match.local(EditRecipe()))
         #expect(values[.exposure] == 0.65 && values[.vibrance] == 25)
+        let camera = try [3100.0, 3200.0, 5500.0, 5700.0].map {
+            try SceneLight(image: gray, balance: WhiteBalanceValue(temperature: $0, tint: 0))
+        }
+        #expect(SceneLight.groups(camera, active: 2) == [[2, 3], [0, 1]])
+        let cool = try solid(0.37, 0.58, 0.94)
+        let images = try [warm, cool, warm, cool].map { try SceneLight(image: $0, balance: nil) }
+        #expect(SceneLight.groups(images, active: 0) == [[0, 2], [1, 3]])
+        #expect(!camera[0].similar(to: images[0]))
         let identical = try ReferenceMatch(gray, gray)
         #expect(throws: AdjustmentReview.Failure.unchanged) { try AdjustmentReview.parse(identical.local(EditRecipe()))
         }

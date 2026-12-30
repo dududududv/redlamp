@@ -4012,3 +4012,12 @@
 "Local matching uses only the two previews. Sending also shares numeric tone and color summaries, your instruction and slider values with %@. No image or file information is sent." = "本地匹配只分析两张预览图。点按发送会将影调和颜色统计、文字要求及滑块数值交给 %@。不会发送图像或文件信息。";
 "Optional instructions for the service" = "给服务的补充要求（可选）";
 "No slider changes suggested. Try a different reference or instruction." = "没有需要调整的滑块。可以更换参考图或修改要求。";
+
+/* Lighting groups */
+"Lighting group %lld" = "光照组 %lld";
+"Select safe frames" = "勾选建议帧";
+"Clear group" = "取消整组选中";
+"Different lighting · excluded by default" = "光照与当前照片不同，默认不选";
+"Group brightness difference" = "组内亮度差（估算档数）";
+"Exposure outlier · excluded by default" = "曝光偏差较大，默认不选";
+"Groups are estimates. Each photo keeps its white balance. Only suggested frames from the first group start checked." = "根据光照估算分组，保留每张照片的白平衡。只有第一组的建议帧默认选中。";

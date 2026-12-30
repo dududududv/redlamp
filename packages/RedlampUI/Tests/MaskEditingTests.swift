@@ -202,6 +202,16 @@ final class StubEngine: EditingEngine, @unchecked Sendable {
     }
 
     /// Every still asked for, most recent last.
+    private(set) var discardedPhotos = 0
+    private(set) var trimmedNeighbors = 0
+    func leaveDevelop(keepingActivePhoto: Bool) {
+        if keepingActivePhoto {
+            trimmedNeighbors += 1
+        } else {
+            discardedPhotos += 1
+        }
+    }
+
     var stills: [StillRequest] = []
 
     /// A grey still at the requested size, or the photo's.

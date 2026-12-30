@@ -109,67 +109,92 @@ struct AdjustmentReviewView: View {
             if failed {
                 Text("Preview failed. The original edit is unchanged.").foregroundStyle(.red)
             }
-            ForEach(batch.items) { item in
-                VStack(alignment: .leading, spacing: 7) {
-                    HStack {
-                        Toggle(isOn: Binding(
-                            get: { batch.included.contains(item.id) },
-                            set: { batch.include(item, $0) },
-                        )) {
-                            Text(verbatim: item.id.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
-                        }.toggleStyle(.checkbox).disabled(item.fields.isEmpty)
-                        Spacer()
-                        if let score = item.sharpness {
-                            Text("Sharpness \(Int((score * 100).rounded()))").monospacedDigit()
-                        } else {
-                            Text("Sharpness unavailable").foregroundStyle(.secondary)
-                        }
-                    }
-                    if item.pick {
-                        Label(
-                            item
-                                .focus == .afPoint ? "Pick · sharpest at focus point" :
-                                "Pick · sharpest in shared region",
-                            systemImage: "star.fill",
-                        )
-                        .foregroundStyle(.tint)
-                    }
-                    HStack(spacing: 8) {
-                        image(item.before, title: "Before")
-                        image(item.after, title: "After")
-                    }
-                    ForEach(item.fields, id: \.self) { field in
-                        HStack {
-                            Text(field.spec.label)
-                            Spacer()
-                            Text(item.base[field], format: .number.precision(.fractionLength(0 ... 2)))
-                            Image(systemName: "arrow.right").foregroundStyle(.secondary)
-                            Text(item.candidate[field], format: .number.precision(.fractionLength(0 ... 2)))
-                        }.monospacedDigit().font(.callout)
-                    }
-                    HStack {
-                        Text("Near clipping")
-                        Spacer()
-                        Text(item.clipBefore, format: .percent.precision(.fractionLength(2)))
-                        Image(systemName: "arrow.right")
-                        Text(item.clipAfter, format: .percent.precision(.fractionLength(2)))
-                    }.font(.caption).monospacedDigit().foregroundStyle(item.clipping ? Color.orange : Color.secondary)
-                    if item.reduced {
-                        Text("Half strength to protect highlights").font(.caption)
-                    }
-                    if item.edited {
-                        Text("Existing edit · excluded by default").font(.caption)
-                    }
-                }.padding(.vertical, 6)
+            ForEach(batch.groups, id: \.self) { group in
+                HStack {
+                    Text("Lighting group \(group)").font(.headline)
+                    Spacer()
+                    Button("Select safe frames") { batch.selectSuggested(in: group, include: true) }
+                    Button("Clear group") { batch.selectSuggested(in: group, include: false) }
+                }.buttonStyle(.borderless)
+                if group != 1 {
+                    Text("Different lighting · excluded by default").font(.caption).foregroundStyle(.secondary)
+                }
+                ForEach(batch.items.filter { $0.group == group }) { item in
+                    batchRow(item, batch: batch)
+                }
             }
             Button("Reject") { review.reject() }
         } header: {
             Text("Review selection")
         } footer: {
             Text(
-                "Scores compare this selection only. Existing edits and increased clipping start unchecked. Ratings and originals stay unchanged.",
+                "Groups are estimates. Each photo keeps its white balance. Only suggested frames from the first group start checked.",
             )
         }
+    }
+
+    private func batchRow(_ item: AdjustmentBatch.Item, batch: AdjustmentBatch) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                Toggle(isOn: Binding(
+                    get: { batch.included.contains(item.id) },
+                    set: { batch.include(item, $0) },
+                )) {
+                    Text(verbatim: item.id.url.lastPathComponent).lineLimit(1).truncationMode(.middle)
+                }.toggleStyle(.checkbox).disabled(item.fields.isEmpty)
+                Spacer()
+                if let score = item.sharpness {
+                    Text("Sharpness \(Int((score * 100).rounded()))").monospacedDigit()
+                } else {
+                    Text("Sharpness unavailable").foregroundStyle(.secondary)
+                }
+            }
+            HStack {
+                Text("Group brightness difference")
+                Spacer()
+                Text(item.difference, format: .number.precision(.fractionLength(1)).sign(strategy: .always()))
+                    .monospacedDigit()
+            }.font(.caption).foregroundStyle(.secondary)
+            if item.outlier {
+                Label("Exposure outlier · excluded by default", systemImage: "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(.orange)
+            }
+            if item.pick {
+                Label(
+                    item
+                        .focus == .afPoint ? "Pick · sharpest at focus point" :
+                        "Pick · sharpest in shared region",
+                    systemImage: "star.fill",
+                )
+                .foregroundStyle(.tint)
+            }
+            HStack(spacing: 8) {
+                image(item.before, title: "Before")
+                image(item.after, title: "After")
+            }
+            ForEach(item.fields, id: \.self) { field in
+                HStack {
+                    Text(field.spec.label)
+                    Spacer()
+                    Text(item.base[field], format: .number.precision(.fractionLength(0 ... 2)))
+                    Image(systemName: "arrow.right").foregroundStyle(.secondary)
+                    Text(item.candidate[field], format: .number.precision(.fractionLength(0 ... 2)))
+                }.monospacedDigit().font(.callout)
+            }
+            HStack {
+                Text("Near clipping")
+                Spacer()
+                Text(item.clipBefore, format: .percent.precision(.fractionLength(2)))
+                Image(systemName: "arrow.right")
+                Text(item.clipAfter, format: .percent.precision(.fractionLength(2)))
+            }.font(.caption).monospacedDigit().foregroundStyle(item.clipping ? Color.orange : Color.secondary)
+            if item.reduced {
+                Text("Half strength to protect highlights").font(.caption)
+            }
+            if item.edited {
+                Text("Existing edit · excluded by default").font(.caption)
+            }
+        }.padding(.vertical, 6)
     }
 
     private func image(_ image: CGImage, title: LocalizedStringKey) -> some View {

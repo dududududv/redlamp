@@ -59,6 +59,9 @@ struct SettingsSyncEditorTests {
         }
         try await session.review.prepareBatch()
         try #require(session.review.batch.items.count == 3)
+        #expect(worker.discardedPhotos == 2)
+        #expect(engine.discardedPhotos == 0)
+        #expect(engine.trimmedNeighbors >= 2)
         return session
     }
 
@@ -130,6 +133,60 @@ struct SettingsSyncEditorTests {
         #expect(session.review.batch.items.isEmpty)
         #expect(model.recipe[.exposure] == 1)
         #expect(store.load(for: b) == nil && store.load(for: c) == nil)
+    }
+
+    @Test func `reviewed selection can retry after cancellation and disconnect`() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let session = try await prepared(pristine: true)
+        let baseline = model.recipe
+        let review = session.review
+        review.batch.reset()
+        let pending = Task { try await review.prepareBatch() }
+        pending.cancel()
+        do {
+            try await pending.value
+            Issue.record("A cancelled preview finished")
+        } catch {}
+        #expect(review.batch.items.isEmpty && !review.batch.preparing)
+        try await review.prepareBatch()
+        review.batch.selectSuggested(in: 1, include: false)
+        #expect(review.batch.included.isEmpty)
+        session.stop()
+        #expect(throws: AdjustmentReview.Failure.self) { try review.applyBatch() }
+        #expect(model.recipe == baseline)
+        for photo in [a, b, c] {
+            #expect(store.load(for: photo) == nil)
+        }
+        try session.authorize(model, service: "agy", preview: false, suggestions: true)
+        try await review.propose(id: UUID()) { _ in
+            Data(#"{"adjustments":[{"key":"basic.contrast","value":12}]}"#.utf8)
+        }
+        try await review.prepareBatch()
+        let batch = review.batch
+        batch.selectSuggested(in: 1, include: true)
+        try batch.include(#require(batch.items.first { $0.id.url == c }), false)
+        try review.applyBatch()
+        await model.settingsSync.idle()
+        #expect(model.settingsSync.changedCount == 2)
+        session.stop()
+        await model.saves.wait(for: a)
+        let disk = SidecarStore()
+        #expect(disk.load(for: b)?.recipe[.contrast] == 12)
+        #expect(disk.load(for: c) == nil)
+        model.undoSync()
+        await model.settingsSync.idle()
+        await model.saves.wait(for: a)
+        #expect(model.recipe == baseline)
+        let restarted = EditorModel(engine: StubEngine())
+        for url in [a, b, c] {
+            restarted.library.insert(LibraryItem(url: url))
+            restarted.select(url)
+            for _ in 0 ..< 400 where restarted.info?.url != url || restarted.isLoading {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            try #require(restarted.info?.url == url)
+            #expect(restarted.recipe == baseline)
+        }
     }
 
     private func subject(_ hash: String) -> AIMask {
