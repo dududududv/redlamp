@@ -144,6 +144,7 @@ public final class EditorModel {
             guard opening == nil else { return }
             assistantSliders.clear()
             let old = storedRecipe
+            assistant.userEdited(from: old, to: newValue)
             withMutation(keyPath: \.recipe) { storedRecipe = newValue }
             for parameter in newValue.parametersChanged(from: old) {
                 withMutation(keyPath: \.[observing: parameter]) {}
@@ -955,6 +956,7 @@ public final class EditorModel {
         editRenders = EditRenders(library: self.library, scheduler: self.library.scheduler)
         self.thumbnailLoader.renders = editRenders
         previews.renders = editRenders
+        canvas.onPointerDown = { [weak self] in self?.assistant.takeOver() }
         canvas.onRenderSizeChange = { [weak self] _ in self?.requestRender() }
         canvas.onDisplayChange = { [weak self] in self?.requestRender() }
         settingsSync.makeEngine = { [weak self] in self?.makeWorkerEngine?() }
@@ -2046,6 +2048,7 @@ public final class EditorModel {
     /// engine and the canvas let go of every photo, the library's renders their engine and the
     /// thumbnails off screen, and its query engine what it keeps to answer again quickly.
     public func windowClosed() {
+        assistant.dismissDelivery()
         assistantSliders.clear()
         windowIsOpen = false
         libraryIdleTask?.cancel()
@@ -2123,6 +2126,7 @@ public final class EditorModel {
 
     /// Starts a continuous edit (a slider drag); history records one step when it ends.
     public func beginEdit(_ parameter: ParameterID? = nil) {
+        assistant.takeOver()
         assistantSliders.clear()
         editStart = recipe
         editParameter = parameter
@@ -2486,12 +2490,12 @@ public final class EditorModel {
     /// Applies a change as one step. `value` reads the value it changed, to show it before and after.
     func commit(
         _ next: EditRecipe, _ action: HistoryAction, _ title: String, value: ((EditRecipe) -> String)? = nil,
-        autoSyncs: Bool = true,
+        autoSyncs: Bool = true, anchors: Bool = true,
     ) {
         guard next != recipe else { return }
         let previous = recipe
         recipe = next
-        recordHistory(action, title, from: previous, value: value, autoSyncs: autoSyncs)
+        recordHistory(action, title, from: previous, value: value, autoSyncs: autoSyncs, anchors: anchors)
         requestRender()
         scheduleSave()
     }

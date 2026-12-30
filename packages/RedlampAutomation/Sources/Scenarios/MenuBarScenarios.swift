@@ -1,6 +1,5 @@
 #if DEBUG || REDLAMP_PROFILING
     import AppKit
-    import RedlampDesign
     import RedlampDocument
     import RedlampEngineAPI
     @_spi(Harness) import RedlampUI
@@ -53,37 +52,64 @@
             try app.click(.identifier("assistant.stop"))
             try app.wait("access revoked") { $0.assistant.code == nil && $0.assistant.pending == nil }
 
-            // The second connection opts in. Only the proposed tracks get markers.
+            // Direct editing needs one explicit grant. Exercise the real socket and window.
             DispatchQueue.global().async { _ = try? DesktopLink.request(message, code: inbox, timeout: 15) }
             try app.wait("new request") { $0.assistant.pending != nil }
-            try app.click(.identifier("assistant.suggestions"))
-            try app.click(.identifier("assistant.allow"))
-            try app.wait("proposal access") { $0.assistant.external && $0.assistant.review.enabled }
+            try app.click(.identifier("assistant.edit"))
+            try app.wait("control granted") { $0.assistant.driver == .agent }
             let original = try app.main { $0.recipe }
-            let targets: [ParameterID: Double] = [.contrast: 38, .saturation: -26, .exposure: 0.75]
-            guard let grant = try app.main({ $0.assistant.code }),
-                  let current = try JSONSerialization.jsonObject(with: DesktopLink.request(
-                      read,
-                      code: grant,
-                  )) as? [String: Any],
-                  let active = current["photo"] as? String else { throw ScenarioFailure("No photo") }
-            let items: [[String: Any]] = targets.map { ["key": $0.key.rawValue, "value": $0.value] }
-            let args: [String: Any] = ["photo": active, "request": UUID().uuidString, "adjustments": items]
-            let packet = try JSONSerialization.data(withJSONObject: ["name": "propose_adjustment", "arguments": args])
-            let proposal = try DesktopLink.request(packet, code: grant)
-            try app.expect(String(decoding: proposal, as: UTF8.self).contains("pending"), "Missing proposal")
-            try app.wait("three preview markers") { model in
-                guard let root = Views.editorWindow?.contentView, model.recipe == original else { return false }
-                let tracks = Views.all(SliderTrackView.self, in: root).filter { $0.indication?.preview == true }
-                return Set(tracks.compactMap { $0.accessibilityIdentifier() }) ==
-                    Set(targets.keys.map { "slider." + $0.rawValue + ".track" })
+            guard let grant = try app.main({ $0.assistant.code }) else { throw ScenarioFailure("No grant") }
+            func call(_ name: String, _ args: [String: Any] = [:]) throws -> [String: Any] {
+                let packet = try JSONSerialization.data(withJSONObject: ["name": name, "arguments": args])
+                let data = try DesktopLink.request(packet, code: grant)
+                guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                    throw ScenarioFailure("Malformed response")
+                }
+                return object
             }
-            try capture("mcp-sliders.png")
-            try app.expect(try app.main { $0.assistant.review.accept() }, "Could not apply slider targets")
-            try app.wait("one applied edit") { model in targets.allSatisfy { model.recipe[$0.key] == $0.value } }
-            try capture("mcp-applied.png")
-            try app.press(.undo)
-            try app.wait("undo all targets") { $0.recipe == original }
+            guard let photo = try call("current_photo")["photo"] as? String else { throw ScenarioFailure("No photo") }
+            func turn() throws -> [String: Any] {
+                guard let revision = try call("agent_status")["revision"] as? String else {
+                    throw ScenarioFailure("Missing revision")
+                }
+                return ["photo": photo, "revision": revision]
+            }
+            func edit(_ values: [ParameterID: Double]) throws {
+                var args = try turn()
+                args["request"] = UUID().uuidString
+                args["adjustments"] = values.map { ["key": $0.key.rawValue, "value": $0.value] as [String: Any] }
+                let result = try call("apply_adjustments", args)
+                try app.expect(result["applied"] as? Bool == true, "Direct edit failed")
+                try app.wait("values applied") { model in values.allSatisfy { model.recipe[$0.key] == $0.value } }
+            }
+            try edit([.contrast: 32, .saturation: 19, .exposure: -0.65, .shadows: 24, .highlights: -44])
+            try capture("agent-edit.png")
+            let before = try call("preview", ["photo": photo, "size": 256])
+            try app.click(.canvas)
+            try app.wait("click takes control") { $0.assistant.driver == .user }
+            try capture("agent-user.png")
+            try app.click(.identifier("assistant.handback"))
+            try app.wait("back with agent") { $0.assistant.driver == .agent }
+            try edit([.exposure: -0.25, .contrast: 18])
+            let after = try call("preview", ["photo": photo, "size": 256])
+            try app.expect(
+                before["jpeg"] != nil && after["jpeg"] != nil && before["jpeg"] as? String != after["jpeg"] as? String,
+                "Render did not change",
+            )
+            var prompt = try turn()
+            prompt["message"] = "请把阴影调到你喜欢的亮度，完成后我会继续调整色彩。"
+            let handoff = try call("request_user_action", prompt)
+            try app.expect(handoff["paused"] as? Bool == true, "No handoff")
+            try capture("agent-input.png")
+            try app.click(.identifier("assistant.handback"))
+            try app.wait("user finished") { $0.assistant.driver == .agent }
+            try edit([.saturation: 12])
+            let finish = try call("finish_edit", turn())
+            try app.expect(finish["finished"] as? Bool == true, "No delivery")
+            try app.wait("released") { $0.assistant.code == nil }
+            try capture("agent-finished.png")
+            try app.click(.identifier("assistant.restore"))
+            try app.wait("restored all rounds") { $0.recipe == original }
         }
 
         /// ⌘R (Show in Finder, in the Photo menu) and ⌘1 (Basic Panel, in a submenu of View), each after its menu was

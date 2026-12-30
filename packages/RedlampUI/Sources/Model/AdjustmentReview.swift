@@ -389,12 +389,19 @@ final class AssistantSliderMotion {
         preview: Bool,
         reduceMotion: Bool = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
     ) {
+        show(from: draft.base, to: draft.recipe, fields: draft.fields, preview: preview, reduceMotion: reduceMotion)
+    }
+
+    func show(
+        from base: EditRecipe, to recipe: EditRecipe, fields: [ParameterID],
+        preview: Bool = false, reduceMotion: Bool = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+    ) {
         var next: [ParameterID: Move] = [:]
-        for field in draft.fields where draft.base[field] != draft.recipe[field] {
+        for field in fields where base[field] != recipe[field] {
             let spec = field.spec
-            let origin = spec.position(for: draft.base[field])
-            let target = spec.position(for: draft.recipe[field])
-            let previous = preview && self.preview ? indication(for: field)?.position : nil
+            let origin = spec.position(for: base[field])
+            let target = spec.position(for: recipe[field])
+            let previous = preview == self.preview ? indication(for: field)?.position : nil
             next[field] = Move(origin: origin, start: previous ?? origin, target: target)
         }
         clear()

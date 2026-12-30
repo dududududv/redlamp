@@ -514,6 +514,7 @@ public final class CanvasMetalView: NSView {
 
     override public func mouseDown(with event: NSEvent) {
         guard interactive else { return }
+        controller.onPointerDown?()
         stopWheelZoom()
         dragOrigin = convert(event.locationInWindow, from: nil)
         didDrag = false

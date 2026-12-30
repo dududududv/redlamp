@@ -325,7 +325,7 @@ extension DesktopSessionTests {
         let second = folder.appending(path: "other.CR3")
         model.library.insert(LibraryItem(url: second))
         model.select(second)
-        session.allow(item.id, preview: true, suggestions: true)
+        session.allow(item.id, preview: true, control: true)
         let response = try await pending.value
         #expect(String(decoding: response, as: UTF8.self).contains("error"))
         #expect(session.code == nil && session.pending == nil)
@@ -359,7 +359,7 @@ extension DesktopSessionTests {
         #expect(!overlay.isHidden && root.bounds.contains(overlay.frame))
         #expect((340 ... 360).contains(overlay.frame.width))
         #expect((200 ... 550).contains(overlay.frame.height))
-        session.allow(item.id, preview: false, suggestions: false)
+        session.allow(item.id, preview: false, control: false)
         _ = try await answer.value
         try await Task.sleep(for: .milliseconds(150))
         root.layoutSubtreeIfNeeded()
@@ -391,9 +391,9 @@ extension DesktopSessionTests {
         #expect(String(decoding: denied, as: UTF8.self).contains("error"))
         let second = Task.detached { try DesktopLink.request(invitation, code: locator) }
         let next = try await waitForPrompt(session)
-        session.allow(original.id, preview: true, suggestions: true)
+        session.allow(original.id, preview: true, control: true)
         #expect(session.code == nil && session.pending?.id == next.id)
-        session.allow(next.id, preview: false, suggestions: false)
+        session.allow(next.id, preview: false, control: false)
         let response = try await second.value
         let grant = try #require(JSONDecoder().decode([String: String].self, from: response)["grant"])
         #expect(grant != locator && session.external && !session.review.enabled)
@@ -458,9 +458,9 @@ extension DesktopSessionTests {
         """.utf8))
         let item = try await waitForPrompt(session)
         #expect(item.service == "Codex" && item.count == 1)
-        session.allow(item.id, preview: true, suggestions: true)
+        session.allow(item.id, preview: true, control: true)
         let token = try #require(session.code)
-        #expect(session.allowsPreview && session.review.enabled)
+        #expect(session.allowsPreview && session.driver == .agent && !session.review.enabled)
         // Even a copied token is unusable by a different local process.
         let refused = try await request(token, "current_photo")
         #expect(refused["error"] != nil && refused["photo"] == nil)
@@ -572,5 +572,81 @@ extension DesktopSessionTests {
         #expect(model.assistantSliders.indication(for: .contrast) == nil)
         #expect(model.assistantSliders.indication(for: .saturation) == nil)
         #expect(model.recipe == initial)
+    }
+}
+
+extension DesktopSessionTests {
+    @Test func `agent rounds respect interruptions, manual changes and one restore`() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let model = try await readyEditor(in: folder)
+        let session = model.assistant
+        defer { session.disableRequests(); session.stop() }
+        let locator = try String(
+            contentsOf: folder.appending(path: DesktopLink.inbox.lastPathComponent),
+            encoding: .utf8,
+        )
+        let message = Data(#"{"client":"Codex","tool":"current_photo"}"#.utf8)
+        let invite = Task.detached { try DesktopLink.request(message, code: locator) }
+        let pending = try await waitForPrompt(session)
+        session.allow(pending.id, preview: true, control: true)
+        let decision = try await invite.value
+        let grant = try #require(JSONDecoder().decode([String: String].self, from: decision)["grant"])
+        let info = try await request(grant, "current_photo")
+        let photo = try #require(info["photo"] as? String)
+        let revision = try #require(info["revision"] as? String)
+        let base = model.recipe
+        func packet(_ turn: String, contrast: Int) -> [String: Any] {
+            let changes: [[String: Any]] = [
+                ["key": "basic.contrast", "value": contrast],
+                ["key": "basic.saturation", "value": 18],
+            ]
+            return ["photo": photo, "revision": turn, "request": UUID().uuidString, "adjustments": changes]
+        }
+        let bad = try await request(grant, "apply_adjustments", packet(revision, contrast: 101))
+        #expect(bad["error"] != nil && model.recipe == base)
+        let first = try await request(grant, "apply_adjustments", packet(revision, contrast: 30))
+        let next = try #require(first["revision"] as? String)
+        #expect(session.review.draft == nil && session.driver == .agent)
+        #expect(model.recipe[.contrast] == 30 && model.recipe[.saturation] == 18)
+        #expect(model.assistantSliders.indication(for: .contrast)?.preview == false)
+        let stale = try await request(grant, "apply_adjustments", packet(revision, contrast: 44))
+        #expect(stale["error"] != nil && model.recipe[.contrast] == 30)
+        model.beginEdit(.contrast)
+        #expect(session.driver == .user)
+        model.endEdit()
+        var manual = model.recipe
+        manual[.contrast] = 7
+        model.commit(manual, .auto, "Manual")
+        let blocked = try await request(grant, "apply_adjustments", packet(next, contrast: 44))
+        #expect(blocked["error"] != nil && model.recipe[.contrast] == 7)
+        session.handBack()
+        let late = try await request(grant, "apply_adjustments", packet(next, contrast: 44))
+        #expect(late["error"] != nil && model.recipe[.contrast] == 7)
+        let read = try await request(grant, "current_recipe", ["photo": photo])
+        let live = try #require(read["revision"] as? String)
+        let prompt = try await request(
+            grant,
+            "request_user_action",
+            ["photo": photo, "revision": live, "message": "Select a crop"],
+        )
+        #expect(prompt["paused"] as? Bool == true && session.instruction == "Select a crop")
+        let status = try await request(grant, "agent_status")
+        #expect(status["driver"] as? String == "input")
+        let denied = try await request(grant, "preview", ["photo": photo, "size": 128])
+        #expect(denied["error"] != nil)
+        session.handBack()
+        let resumed = try await request(grant, "agent_status")
+        let fresh = try #require(resumed["revision"] as? String)
+        let last = try await request(grant, "apply_adjustments", packet(fresh, contrast: 49))
+        let end = try #require(last["revision"] as? String)
+        let delivered = try await request(grant, "finish_edit", ["photo": photo, "revision": end])
+        #expect(delivered["finished"] as? Bool == true && session.code == nil && session.canRestore)
+        session.restore(model)
+        #expect(model.recipe[.contrast] == 7 && model.recipe[.saturation] == base[.saturation])
+        #expect(!session.canRestore)
+        model.undo()
+        #expect(model.recipe[.contrast] == 49)
     }
 }

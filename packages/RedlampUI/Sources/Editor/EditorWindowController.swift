@@ -23,6 +23,13 @@ public final class EditorWindowController: NSWindowController, NSToolbarDelegate
     private let onExport: () -> Void
     private weak var assistantItem: NSToolbarItem?
     private var trackers: [Tracker] = []
+    private var inputMonitor: Any?
+    isolated deinit {
+        if let inputMonitor {
+            NSEvent.removeMonitor(inputMonitor)
+        }
+    }
+
     private weak var exportItem: NSToolbarItem?
     private weak var feedbackItem: NSToolbarItem?
     private lazy var themePopover = makeThemePopover()
@@ -106,20 +113,51 @@ public final class EditorWindowController: NSWindowController, NSToolbarDelegate
 
     private func startTracking(root: EditorRootViewController) {
         let host = NSHostingView(rootView: AssistantOverlay(model: model).focusEffectDisabled())
+        let bottom = host.bottomAnchor.constraint(equalTo: root.view.bottomAnchor, constant: -64)
+        let center = host.centerXAnchor.constraint(equalTo: root.view.centerXAnchor)
         if model.onShowAssistant != nil {
             host.translatesAutoresizingMaskIntoConstraints = false
             host.sizingOptions = [.intrinsicContentSize]
             root.view.addSubview(host)
-            NSLayoutConstraint.activate([
-                host.centerXAnchor.constraint(equalTo: root.view.centerXAnchor),
-                host.topAnchor.constraint(equalTo: root.view.safeAreaLayoutGuide.topAnchor, constant: 12),
-            ])
+            NSLayoutConstraint.activate([center, bottom])
+            inputMonitor = NSEvent.addLocalMonitorForEvents(matching: [
+                .leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown, .magnify, .smartMagnify, .scrollWheel,
+            ]) { [weak self, weak host] event in
+                guard let self, let host, let window, event.window === window,
+                      model.assistant.driver != nil else { return event }
+                if event.type == .keyDown {
+                    if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command {
+                        if event.keyCode == 47, model.assistant.driver == .agent {
+                            model.assistant.takeOver()
+                            return nil
+                        }
+                        if event.keyCode == 36, model.assistant.driver != .agent {
+                            model.assistant.handBack()
+                            return nil
+                        }
+                    }
+                } else {
+                    if host.bounds.contains(host.convert(event.locationInWindow, from: nil)) {
+                        return event
+                    }
+                    if event.type == .scrollWheel, !event.momentumPhase.isEmpty {
+                        return event
+                    }
+                }
+                // Pause before the editor handles this very same event. Don't swallow the first click.
+                model.assistant.takeOver()
+                return event
+            }
         }
         trackers = [
             Tracker { [weak self, weak host] in
                 guard let self, let host else { return }
                 let assistant = model.assistant
-                host.isHidden = assistant.pending == nil && assistant.code == nil
+                host.isHidden = assistant.pending == nil && assistant.code == nil && !assistant.canRestore
+                let strip = model.makesRoomForFilmstrip || (model.filmstripVisible && model.keepsFilmstripShown)
+                bottom.constant = -64 - (strip ? model.filmstripHeight + PanelMetrics.inset : 0)
+                center.constant = ((model.leftPanelVisible ? PanelMetrics.sidebarNominal : 0)
+                    - (model.rightPanelVisible ? PanelMetrics.inspectorNominal : 0)) / 2
                 assistantItem?.badge = assistant.pending != nil || assistant.review.draft != nil ? .count(1) : nil
                 assistantItem?.toolTip = String(localized: "Editing Assistant") + " · " + assistant.status
             },
@@ -407,106 +445,116 @@ private struct AssistantOverlay: View {
         model.assistant
     }
 
-    private var headline: String {
-        if expanded, session.operation == nil, !session.review.rendering, session.review.draft == nil {
-            return String(localized: "Connected")
-        }
-        return session.status
+    private var manual: Bool {
+        session.driver == .user || session.driver == .input
     }
 
     var body: some View {
         if let item = session.pending {
             AssistantInvitation(session: session, item: item)
-                .id(item.id)
-                .padding(18)
-                .frame(width: 348)
-                .modifier(AssistantSurface())
-                .fixedSize()
-        } else if session.code != nil {
-            VStack(spacing: 0) {
-                HStack(spacing: 10) {
+                .id(item.id).padding(16).frame(width: 348)
+                .modifier(AssistantSurface()).fixedSize()
+        } else if session.code != nil || session.canRestore {
+            VStack(alignment: .leading, spacing: 0) {
+                if let message = session.instruction {
+                    Text(verbatim: message)
+                        .font(.body).lineSpacing(3).textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(width: 316, alignment: .leading)
+                        .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 6)
+                } else if expanded, !manual, !session.canRestore {
+                    VStack(spacing: 8) {
+                        ForEach(session.recentActions) { event in
+                            HStack {
+                                Image(systemName: event.failed ? "exclamationmark.circle" : "checkmark")
+                                Text(event.action)
+                                Spacer()
+                                Text(event.time, style: .time).monospacedDigit().foregroundStyle(.secondary)
+                            }
+                        }
+                        Button("View AI activity") { model.onShowAssistant?() }
+                            .buttonStyle(.plain).automationIdentifier("assistant.details")
+                    }.font(.callout).padding(12).frame(width: 308)
+                }
+                HStack(spacing: 8) {
                     Button {
-                        if session.review.draft != nil {
-                            model.onShowAssistant?()
-                        } else {
-                            withAnimation(reduceMotion ? nil : .snappy(duration: 0.2)) { expanded.toggle() }
+                        if !manual, !session.canRestore {
+                            expanded.toggle()
                         }
                     } label: {
-                        HStack(spacing: 8) {
-                            if session.operation != nil || session.review.rendering {
-                                ProgressView().controlSize(.small)
-                            } else {
-                                Image(systemName: session.review.draft == nil ? "sparkles" : "checklist")
-                                    .foregroundStyle(Color.accentColor)
+                        HStack(spacing: 7) {
+                            Image(systemName: session
+                                .canRestore ? "checkmark" : manual ? "hand.raised.fill" : "sparkles")
+                                .font(.system(size: 12, weight: .medium)).frame(width: 16)
+                            if session.driver != .user {
+                                Text(verbatim: session.service).fontWeight(.semibold)
                             }
-                            Text(verbatim: session.service).fontWeight(.semibold)
-                            Text(headline).foregroundStyle(.white.opacity(0.78))
-                            Image(systemName: session.review.draft == nil ? "chevron.down" : "arrow.up.right")
-                                .font(.caption)
-                                .rotationEffect(.degrees(expanded && session.review.draft == nil ? 180 : 0))
+                            Text(session.status).opacity(manual ? 1 : 0.85)
+                                .contentTransition(.opacity)
+                                .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: session.status)
+                        }.contentShape(Rectangle())
+                    }.buttonStyle(.plain).automationIdentifier("assistant.activity")
+                    if session.instruction != nil || expanded && !manual {
+                        Spacer(minLength: 0)
+                    }
+                    if session.canRestore {
+                        Button("Restore") { session.restore(model) }
+                            .buttonStyle(DriverAction(manual: false))
+                            .help(String(localized: "Restore before agent edits"))
+                            .automationIdentifier("assistant.restore")
+                    } else if session.driver == .agent {
+                        Button("Take over") { session.takeOver() }
+                            .buttonStyle(DriverAction(manual: false))
+                            .automationIdentifier("assistant.takeover")
+                    } else if manual {
+                        Button(session
+                            .driver == .input ? String(localized: "Done") : String(localized: "Hand back to Agent")) {
+                                session.handBack()
+                            }.buttonStyle(DriverAction(manual: true))
+                            .automationIdentifier("assistant.handback")
+                    }
+                    Button {
+                        if session.canRestore {
+                            session.dismissDelivery()
+                        } else {
+                            session.stop()
                         }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(String(localized: "View AI activity"))
-                    .automationIdentifier("assistant.activity")
-                    if expanded {
-                        Spacer(minLength: 4)
-                    }
-                    Button { session.stop() } label: {
-                        Image(systemName: "stop.fill").font(.caption)
-                            .foregroundStyle(.white).frame(width: 26, height: 26)
-                            .background(.white.opacity(0.14), in: .circle)
-                    }
-                    .buttonStyle(.plain)
-                    .help(String(localized: "Disconnect"))
-                    .accessibilityLabel(String(localized: "Disconnect"))
-                    .automationIdentifier("assistant.stop")
+                    } label: {
+                        Image(systemName: "xmark").font(.system(size: 10, weight: .semibold))
+                            .frame(width: 23, height: 26).contentShape(Rectangle()).opacity(0.72)
+                    }.buttonStyle(.plain)
+                        .accessibilityLabel(session
+                            .canRestore ? String(localized: "Close") : String(localized: "Disconnect"))
+                        .automationIdentifier("assistant.stop")
                 }
-                .frame(width: expanded ? 258 : nil, alignment: .leading)
-                .padding(.leading, 15).padding(.trailing, 6).padding(.vertical, 5)
-                if expanded {
-                    VStack(alignment: .leading, spacing: 10) {
-                        let actions = session.recentActions
-                        ForEach(actions.enumerated(), id: \.element.id) { index, event in
-                            HStack(spacing: 8) {
-                                Image(systemName: event.failed ? "exclamationmark.circle" : "checkmark")
-                                    .font(.caption.weight(.medium))
-                                    .foregroundStyle(event.failed ? Color.orange : Color.white.opacity(0.65))
-                                    .frame(width: 14)
-                                    .accessibilityLabel(event
-                                        .failed ? String(localized: "Blocked") : String(localized: "Done"))
-                                Text(event.action).foregroundStyle(.white.opacity(0.9))
-                                Spacer()
-                                if index == 0 || !Calendar.current.isDate(
-                                    event.time, equalTo: actions[actions.startIndex + index - 1].time,
-                                    toGranularity: .second,
-                                ) {
-                                    Text(event.time, format: .dateTime.hour().minute().second())
-                                        .monospacedDigit().font(.callout).foregroundStyle(.white.opacity(0.68))
-                                }
-                            }
-                        }
-                        HStack {
-                            if let expiry = session.expires {
-                                Text("Time left")
-                                Text(timerInterval: min(Date(), expiry) ... expiry, countsDown: true)
-                                    .monospacedDigit().fixedSize()
-                            }
-                            Spacer()
-                            Button("View AI activity") { model.onShowAssistant?() }.buttonStyle(.plain)
-                                .foregroundStyle(.white.opacity(0.9))
-                                .automationIdentifier("assistant.details")
-                        }
-                        .font(.callout).foregroundStyle(.white.opacity(0.72))
-                    }
-                    .frame(width: 248).padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 14)
-                }
+                .font(.system(size: 12)).lineLimit(1)
+                .padding(.leading, 8).frame(height: 28)
+                .frame(width: session.instruction != nil ? 340 : expanded && !manual ? 308 : nil)
             }
-            .modifier(AssistantSurface())
+            .padding(4)
+            .foregroundStyle(manual ? Color(white: 0.12) : .white)
+            // Cross-fade the plate without moving the hit targets mid-click.
+            .background {
+                RoundedRectangle(cornerRadius: 13)
+                    .fill(manual ? Color(white: 0.94) : Color(white: 0.13).opacity(0.96))
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: manual)
+            }
+            .shadow(color: .black.opacity(0.21), radius: 10, y: 3)
             .fixedSize()
+            .onChange(of: session.driver) { _, _ in expanded = false }
             .onDisappear { expanded = false }
         }
+    }
+}
+
+private struct DriverAction: ButtonStyle {
+    let manual: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.fontWeight(.medium)
+            .padding(.horizontal, 11).frame(height: 28)
+            .foregroundStyle(manual ? .white : Color(white: 0.11))
+            .background(manual ? Color(white: 0.16) : Color(white: 0.94), in: .rect(cornerRadius: 9))
+            .opacity(configuration.isPressed ? 0.68 : 1)
     }
 }
 
@@ -546,8 +594,6 @@ private struct ConsentButtonStyle: ButtonStyle {
 public struct AssistantInvitation: View {
     let session: DesktopSession
     let item: DesktopSession.Invitation
-    @State private var preview = false
-    @State private var suggestions = false
 
     public init(session: DesktopSession, item: DesktopSession.Invitation) {
         self.session = session
@@ -580,30 +626,22 @@ public struct AssistantInvitation: View {
                 Text("Includes temporary IDs, current sliders and histogram. No original files or paths.")
                     .font(.callout).foregroundStyle(.secondary)
             }.padding(12).background(.primary.opacity(0.075), in: .rect(cornerRadius: 12))
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text("Allow a preview up to 768 pixels")
-                    Spacer()
-                    Toggle("Allow a preview up to 768 pixels", isOn: $preview).labelsHidden()
-                }
-                if preview {
-                    Text("Preview may show faces and locations.").foregroundStyle(.secondary).font(.callout)
-                }
-                HStack {
-                    Text("Allow adjustment suggestions")
-                    Spacer()
-                    Toggle("Allow adjustment suggestions", isOn: $suggestions).labelsHidden()
-                        .automationIdentifier("assistant.suggestions")
-                }.disabled(!item.canSuggest)
-            }.toggleStyle(.switch).controlSize(.small)
-            Text("Review changes before applying. Access ends after 15 minutes or when you switch photos.")
+            if item.canSuggest {
+                Text(
+                    "Allow editing shares previews up to 768 px and lets the agent adjust this photo directly. Take over at any time. Access ends on switching photos or after 15 minutes.",
+                )
                 .font(.callout).foregroundStyle(.secondary)
-            HStack {
-                Button("Decline") { session.decline(item.id) }.buttonStyle(ConsentButtonStyle(primary: false))
+            }
+            HStack(spacing: 6) {
+                Button("Decline") { session.decline(item.id) }.buttonStyle(.plain)
                     .automationIdentifier("assistant.decline")
                 Spacer()
-                Button("Allow this session") { session.allow(item.id, preview: preview, suggestions: suggestions) }
-                    .buttonStyle(ConsentButtonStyle(primary: true)).automationIdentifier("assistant.allow")
+                Button("Read only") { session.allow(item.id, preview: false, control: false) }
+                    .buttonStyle(ConsentButtonStyle(primary: false)).automationIdentifier("assistant.allow")
+                if item.canSuggest {
+                    Button("Allow editing") { session.allow(item.id, preview: true, control: true) }
+                        .buttonStyle(ConsentButtonStyle(primary: true)).automationIdentifier("assistant.edit")
+                }
             }
         }
         .fixedSize(horizontal: false, vertical: true)

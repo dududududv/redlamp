@@ -35,8 +35,8 @@ struct AssistantView: View {
                         value: session.allowsPreview ? String(localized: "On") : String(localized: "Off"),
                     )
                     LabeledContent(
-                        "Allow adjustment suggestions",
-                        value: session.review.enabled ? String(localized: "On") : String(localized: "Off"),
+                        "Direct editing",
+                        value: session.driver != nil ? String(localized: "On") : String(localized: "Off"),
                     )
                     if let expiry = session.expires {
                         LabeledContent("Expires") { Text(expiry, style: .time) }
@@ -44,9 +44,7 @@ struct AssistantView: View {
                     Button("Disconnect", role: .destructive) { session.stop() }
                         .accessibilityIdentifier("assistant.disconnect")
                 }
-                if session.review.draft != nil || session.review.rendering {
-                    suggestionsPanel
-                }
+
             } else {
                 Section {
                     Picker("Service", selection: $service) {

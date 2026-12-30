@@ -67,7 +67,7 @@ final class MCPServer {
                 "capabilities": ["tools": [String: Any]()],
                 "serverInfo": ["name": "redlamp", "version": "1"],
                 "instructions": desktop ?
-                    "Start with current_photo. Wait for the photographer to approve in Redlamp. Never request files, paths or credentials." :
+                    "Start with current_photo. With controlAllowed, read current_recipe, apply_adjustments, inspect preview or histogram and iterate. Use the latest revision for each write. If paused, poll agent_status at one second intervals until agent, then reread recipe and image before editing. Call finish_edit when done. Never request files, paths or credentials." :
                     """
                     Redlamp's rendering engine and recipe library. Recipes are JSON (see the schema tool); \
                     render, compare and contact_sheet return images. Pass `run` to keep outputs in \
@@ -197,7 +197,25 @@ final class MCPServer {
 
     private static var desktopTools: [[String: Any]] {
         let photo = ["type": "string", "description": "Opaque ID returned by current_photo"]
+        let revision = ["type": "string", "description": "Latest revision from current_recipe or apply_adjustments"]
         return [
+            tool("agent_status", "Poll during handoff. While driver is user or input, wait without editing.", [:]),
+            tool(
+                "request_user_action",
+                "Pause for a manual photo edit. Show one concise instruction in the user's language. Poll agent_status until the user finishes.",
+                [
+                    "photo": photo, "revision": revision, "message": ["type": "string", "maxLength": 160],
+                ],
+                required: ["photo", "revision", "message"],
+            ),
+            tool(
+                "finish_edit",
+                "Deliver the result and release control. The user can restore their previous settings.",
+                [
+                    "photo": photo, "revision": revision,
+                ],
+                required: ["photo", "revision"],
+            ),
             tool("current_photo", "Current authorized photo ID and permissions.", [:]),
             tool("selection", "Opaque IDs in the authorized selection.", [:]),
             tool(
@@ -213,10 +231,10 @@ final class MCPServer {
                 required: ["photo"],
             ),
             tool(
-                "propose_adjustment",
-                "When suggestionsAllowed, submit all changes for one edit together in adjustments (1-11 unique sliders). Use a new request UUID per edit. Wait for review before another proposal. Never applies an edit.",
+                "apply_adjustments",
+                "Apply 1–11 absolute targets atomically to the active photo, one new UUID per round. Exposure in EV (-5…5), others -100…100. Inspect the new render before continuing.",
                 [
-                    "photo": photo, "request": ["type": "string", "format": "uuid"],
+                    "photo": photo, "revision": revision, "request": ["type": "string", "format": "uuid"],
                     "adjustments": [
                         "type": "array",
                         "minItems": 1,
@@ -247,7 +265,7 @@ final class MCPServer {
                         ],
                     ],
                 ],
-                required: ["photo", "request", "adjustments"],
+                required: ["photo", "revision", "request", "adjustments"],
             ),
             tool(
                 "preview",
@@ -259,7 +277,9 @@ final class MCPServer {
     }
 
     private func desktopCall(_ name: String, _ arguments: [String: Any]) throws -> [String: Any] {
-        guard Self.desktopTools.contains(where: { $0["name"] as? String == name }) else {
+        let legacyProposal = name == "propose_adjustment" && ProcessInfo.processInfo
+            .environment["REDLAMP_DESKTOP_SESSION"] != nil
+        guard legacyProposal || Self.desktopTools.contains(where: { $0["name"] as? String == name }) else {
             throw RPCError(code: -32602, message: "Tool unavailable in desktop mode")
         }
         // Explicit (including empty) legacy credentials never fall back to a new prompt.

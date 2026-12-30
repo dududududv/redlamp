@@ -142,6 +142,7 @@ public final class CanvasController {
     }
 
     @ObservationIgnored public var onDisplayChange: (() -> Void)?
+    @ObservationIgnored public var onPointerDown: (() -> Void)?
 
     /// What the engine should render for the current view.
     public struct RenderTarget: Hashable, Sendable {
