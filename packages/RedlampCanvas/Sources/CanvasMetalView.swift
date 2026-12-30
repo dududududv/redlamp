@@ -553,7 +553,7 @@ public final class CanvasMetalView: NSView {
     }
 
     override public func magnify(with event: NSEvent) {
-        guard interactive else { return }
+        guard interactive, !controlsRect.contains(convert(event.locationInWindow, from: nil)) else { return }
         stopWheelZoom()
         if event.phase == .began {
             pinchHold.restart()

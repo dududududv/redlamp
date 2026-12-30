@@ -72,7 +72,10 @@ struct FilmstripHidingTests {
         )
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(
-            rootView: EditorContentView(model: model, theme: ThemeSettings(), onOpen: {}),
+            rootView: EditorContentView(model: model, theme: ThemeSettings(), onOpen: {})
+                // The hidden host has no display link. Disable animations on the
+                // actual update, including deferred preference observations.
+                .transaction { $0.disablesAnimations = true; $0.animation = nil },
         )
         return window
     }
@@ -309,6 +312,8 @@ struct FilmstripHidingTests {
         #expect(place > 0 && clip.bounds.contains(frame))
         model.click(model.items[picked].url, toggling: false, extending: false)
         try await eventually { model.selection == model.items[picked].url }
+        window.contentView?.layoutSubtreeIfNeeded()
+        window.contentView?.displayIfNeeded()
         let middle = strip.convert(CGPoint(x: strip.bounds.midX, y: strip.bounds.midY), to: nil)
 
         hidesAutomatically(true)

@@ -19,7 +19,7 @@ extension CanvasMetalView {
     /// A mouse wheel zooms around the pointer; trackpad scrolling pans (pinch zooms). With ⌘ held,
     /// scrolling goes to `onCommandScroll` first (the active brush's size).
     override public func scrollWheel(with event: NSEvent) {
-        guard interactive else { return }
+        guard interactive, !controlsRect.contains(convert(event.locationInWindow, from: nil)) else { return }
         handleScroll(event)
     }
 

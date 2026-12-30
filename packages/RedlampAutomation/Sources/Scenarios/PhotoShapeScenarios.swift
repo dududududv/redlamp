@@ -305,9 +305,9 @@
                 }
                 try waitForPhoto(app, name)
                 try verifyContents(app, name, references)
-                if index.isMultiple(of: 10) {
+                if index.isMultiple(of: 10) || name.lowercased().hasSuffix(".arw") {
                     try exerciseLoupe(app, name, index, single: single)
-                    if index.isMultiple(of: 20) {
+                    if index.isMultiple(of: 20) || name.lowercased().hasSuffix(".arw") {
                         try exerciseEditor(app, name, index, single: single)
                     }
                     app.step("Checked \(index) transitions, \(name)")
@@ -518,6 +518,35 @@
             }
         }
 
+        /// Start above Fit and away from clamping edges. A zoom can succeed
+        /// while the point of interest drifts towards the wrong screen.
+        static func checkAnchor(_ app: RunningApp, target: Target, editor: Bool) throws {
+            let unit = CGPoint(x: 0.58, y: 0.46)
+            let size = try app.frame(of: target).size
+            let point = CGPoint(x: unit.x * size.width, y: unit.y * size.height)
+            func frame() throws -> CGRect {
+                try app.main { model in
+                    if editor {
+                        return model.canvas.imageRect(in: model.canvas.viewSize)
+                    }
+                    guard let rect = shown("library.loupe")?.frame else { throw ScenarioFailure("Missing loupe") }
+                    return rect
+                }
+            }
+            let before = try frame()
+            try app.pinch(target, by: [0.16, 0.14], at: unit)
+            let after = try frame()
+            let ratio = after.width / before.width
+            let drift = hypot(
+                after.minX + (point.x - before.minX) * ratio - point.x,
+                after.minY + (point.y - before.minY) * ratio - point.y,
+            )
+            try app.expect(
+                ratio > 1.1 && drift <= 1.5,
+                "Off-center pinch \(target) drift \(drift) pt, \(before) → \(after) at \(point)",
+            )
+        }
+
         static func exerciseLoupe(_ app: RunningApp, _ name: String, _ index: Int, single: Bool) throws {
             let target = Target.identifier("library.loupe")
             if index == 0 {
@@ -530,6 +559,7 @@
             if index % 20 == 10 {
                 try moveWindow(app, to: single ? 0 : 1, offset: single ? 90 : 0)
             }
+            try checkAnchor(app, target: target, editor: false)
             let before = try app.main { _ in shown("library.loupe")?.frame.origin }
             try pan(app, target)
             try app.wait("loupe pan") { _ in shown("library.loupe")?.frame.origin != before }
@@ -552,7 +582,7 @@
                 try app.click(.identifier("canvas.hdr"))
                 try app.wait("restore SDR") { !$0.canvas.previewHDR && $0.canvas.zoomPercent == zoom }
             }
-            if index == 0 || index == 60 {
+            if index == 0 || index == 60 || name.lowercased().hasSuffix(".arw") {
                 try shot(app, "develop\(index)")
             }
             let focus = try app.main { _ in Views.editorWindow?.firstResponder.map { ObjectIdentifier($0) } }
@@ -584,6 +614,7 @@
                     throw ScenarioFailure("Develop lost focus while zooming or moving the window")
                 }
             }
+            try checkAnchor(app, target: .canvas, editor: true)
             let before = try app.main { "\($0.canvas.center)" }
             try pan(app, .canvas)
             try app.wait("canvas pan") { before != "\($0.canvas.center)" }

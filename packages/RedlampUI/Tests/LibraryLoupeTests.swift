@@ -464,6 +464,17 @@ struct LibraryLoupeTests {
         hit.magnify(with: event)
         let enlarged = loupe.photoFrame
         #expect(enlarged.width > fit.width)
+        let center = event.point
+        for frame in [loupe.judgingBar.frame, loupe.autoAdvance.frame] {
+            event.point = loupe.convert(CGPoint(x: frame.midX, y: frame.midY), to: nil)
+            loupe.scrollWheel(with: event)
+            #expect(loupe.photoFrame == enlarged)
+            loupe.magnify(with: event)
+            #expect(loupe.photoFrame == enlarged)
+            loupe.smartMagnify(with: event)
+            #expect(loupe.photoFrame == enlarged)
+        }
+        event.point = center
         hit.scrollWheel(with: event)
         #expect(loupe.photoFrame.minX > enlarged.minX)
         #expect(loupe.photoFrame.minY < enlarged.minY)

@@ -208,8 +208,19 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
         ))
     }
 
+    /// Child controls can forward gestures up the responder chain.
+    private func overTools(_ event: NSEvent) -> Bool {
+        let point = convert(event.locationInWindow, from: nil)
+        return (!judgingBar.isHidden && judgingBar.frame.contains(point))
+            || (!autoAdvance.isHidden && autoAdvance.frame.contains(point))
+    }
+
     override func mouseMoved(with event: NSEvent) {
-        judging.pointerMoved(to: convert(event.locationInWindow, from: nil))
+        if overTools(event) {
+            judging.pointerExited()
+        } else {
+            judging.pointerMoved(to: convert(event.locationInWindow, from: nil))
+        }
     }
 
     override func mouseExited(with _: NSEvent) {
@@ -259,6 +270,7 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
     // MARK: - Trackpad and mouse
 
     override func magnify(with event: NSEvent) {
+        guard !overTools(event) else { return }
         magnify(by: 1 + event.magnification, at: convert(event.locationInWindow, from: nil))
     }
 
@@ -275,10 +287,12 @@ final class LibraryLoupeView: NSView, ThemeFollowing {
     }
 
     override func smartMagnify(with event: NSEvent) {
+        guard !overTools(event) else { return }
         toggleZoom(at: convert(event.locationInWindow, from: nil))
     }
 
     override func scrollWheel(with event: NSEvent) {
+        guard !overTools(event) else { return }
         guard event.hasPreciseScrollingDeltas, zoom != .fit else {
             return super.scrollWheel(with: event)
         }

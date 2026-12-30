@@ -212,7 +212,16 @@ private struct FloatingFilmstrip: View {
         }
         .ignoresSafeArea(edges: .bottom)
         .animation(.snappy(duration: 0.25), value: shown)
+        .onChange(of: model.filmstripHidesAutomatically) { _, automatic in
+            // Unpinning outside the strip supersedes any pending transient reveal.
+            if automatic, !overEdge, !overStrip, !overStatus {
+                hiding?.cancel()
+                hiding = nil
+                revealed = false
+            }
+        }
         .onChange(of: model.stackSuggestions) { old, new in
+            guard model.filmstripHidesAutomatically else { return }
             if new.contains(where: { !old.contains($0) }) {
                 reveal()
                 scheduleHide(after: .seconds(5))

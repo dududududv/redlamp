@@ -265,6 +265,23 @@ struct CanvasMetalViewTests {
         #expect(abs(target - notchAbove) < 1e-12)
     }
 
+    @Test func `forwarded gestures over floating controls leave the photo alone`() throws {
+        let (view, controller) = fittedView()
+        let event = try pinch(0.5, phase: 1)
+        let wheel = try notch(away: true)
+        for input in [event, wheel] {
+            let point = view.convert(input.locationInWindow, from: nil)
+            view.controlsRect = CGRect(origin: point, size: CGSize(width: 8, height: 8)).insetBy(dx: -4, dy: -4)
+            if input === event {
+                view.magnify(with: input)
+            } else {
+                view.scrollWheel(with: input)
+            }
+            #expect(controller.zoom == .fit)
+            #expect(view.wheelZoom.target == nil)
+        }
+    }
+
     @Test func `each pinch meets the hold at Fit again, and a pinch in holds only coming up to Fit`() throws {
         let (view, controller) = fittedView()
         // Each 5% step spends about 0.3 of the pinch's one notch.

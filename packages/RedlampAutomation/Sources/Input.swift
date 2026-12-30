@@ -249,15 +249,25 @@
         /// Pinches on the trackpad over `target`'s middle: one gesture whose events change the scale by each of
         /// `magnifications` in turn (negative brings the fingers together, which zooms the canvas out), `interval`
         /// apart, as the trackpad sends them.
-        func pinch(_ target: Target, by magnifications: [Double], interval: Double = 1.0 / 60) throws {
-            let location = try Self.location(CGPoint(x: 0.5, y: 0.5), in: frame(of: target))
+        func pinch(
+            _ target: Target,
+            by magnifications: [Double],
+            at point: CGPoint = CGPoint(x: 0.5, y: 0.5),
+            interval: Double = 1.0 / 60,
+        ) throws {
+            let location = try Self.location(point, in: frame(of: target))
             let steps = magnifications.indices.map { (magnifications[$0], $0 == 0 ? Trackpad.Phase.began : .changed) }
             for (magnification, phase) in steps + [(0, .ended)] {
                 try main { _ in
                     guard let window = Views.editorWindow, let view = window.contentView?.superview?.hitTest(location)
                     else { throw ScenarioFailure("Nothing takes a pinch over \(target)") }
-                    let screen = window.convertPoint(toScreen: location)
-                    try view.magnify(with: Trackpad.pinch(magnification, phase: phase, at: screen))
+                    // Direct delivery skips AppKit's window dispatch. A detached
+                    // event must already carry the window-local anchor.
+                    let event = try Trackpad.pinch(magnification, phase: phase, at: location)
+                    guard hypot(event.locationInWindow.x - location.x, event.locationInWindow.y - location.y) < 1 else {
+                        throw ScenarioFailure("Pinch location did not reach the window")
+                    }
+                    view.magnify(with: event)
                 }
                 pause(interval)
             }
