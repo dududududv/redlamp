@@ -196,8 +196,14 @@ final class MCPServer {
     }
 
     private static var desktopTools: [[String: Any]] {
-        let photo = ["type": "string", "description": "Opaque ID returned by current_photo"]
-        let revision = ["type": "string", "description": "Latest revision from current_recipe or apply_adjustments"]
+        let photo = [
+            "type": "string",
+            "description": "Copy the opaque photo string from current_photo exactly, preserving case",
+        ]
+        let revision = [
+            "type": "string",
+            "description": "Copy the latest revision string exactly from current_recipe or the last successful write. Preserve case.",
+        ]
         return [
             tool(
                 "request_access",
@@ -215,7 +221,7 @@ final class MCPServer {
             ),
             tool(
                 "finish_edit",
-                "Deliver the result and release control. The user can restore their previous settings.",
+                "Pass both photo and the latest revision (reread current_recipe if needed) to deliver and release control. The user can restore their previous settings.",
                 [
                     "photo": photo, "revision": revision,
                 ],
@@ -237,7 +243,7 @@ final class MCPServer {
             ),
             tool(
                 "apply_adjustments",
-                "Apply 1–11 absolute targets atomically to the active photo, one new UUID per round. Exposure in EV (-5…5), others -100…100. Inspect the new render before continuing.",
+                "Apply 1–11 absolute targets atomically to the active photo, one new UUID per round. Pass adjustments as a JSON array of {key, value} objects, with numeric values. Exposure in EV (-5…5), others -100…100. Inspect the new render before continuing.",
                 [
                     "photo": photo, "revision": revision, "request": ["type": "string", "format": "uuid"],
                     "adjustments": [
