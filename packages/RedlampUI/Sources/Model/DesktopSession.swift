@@ -91,88 +91,135 @@ public final class DesktopSession {
     private var revision = UUID()
     private var requests = Set<UUID>()
     private var writing = false
-    private var original: [ParameterID: Double] = [:]
-    private var baseline: EditRecipe?
+    private var startStep: UUID?
+    private var started = Date()
+    private var wroteAdjustments = false
+    private var handoffBase: EditRecipe?
+    private var previousLocks = Set<ParameterID>()
+    private(set) var protected = Set<ParameterID>()
+    private var needsRecipe = false
+    private var needsImage = false
     private var lastStep: String?
-    private struct Delivery {
-        let id = UUID()
-        let address: PhotoAddress
-        let result: EditRecipe
-        let restore: EditRecipe
+    enum Ending: String {
+        case finished, stopped, interrupted, expired, switched
+
+        var label: String {
+            switch self {
+            case .finished: String(localized: "Editing complete")
+            case .stopped: String(localized: "You stopped editing")
+            case .interrupted: String(localized: "Connection interrupted")
+            case .expired: String(localized: "Access expired")
+            case .switched: String(localized: "Selection changed")
+            }
+        }
     }
 
-    private var delivery: Delivery?
-    var canRestore: Bool {
-        delivery != nil
+    private(set) var ending: Ending?
+    private var deliveredTask: UUID?
+    private(set) var canRestore = false
+    private(set) var before: EditRecipe?
+    var historyMark: HistoryStep.Handoff? {
+        guard driver != nil, let activityID, let startStep else { return nil }
+        return .init(task: activityID, start: startStep, started: started, role: writing ? .agent : .manual)
     }
 
     func dismissDelivery() {
-        delivery = nil
+        ending = nil
+        deliveredTask = nil
+        canRestore = false
+        wroteAdjustments = false
+        before = nil
     }
 
     func restore(_ model: EditorModel) {
-        guard let delivery, delivery.address == model.activeAddress,
-              delivery.result == model.recipe, Self.available(model), !model.isReadOnly,
-              !model.isModalDialogOpen, model.editStart == nil else { return }
-        dismissDelivery()
-        // A snapshot already has its own RAW exposure anchor, including the unedited nil state.
-        model.commit(
-            delivery.restore,
-            .auto,
-            String(localized: "Restore before agent edits"),
-            autoSyncs: false,
-            anchors: false,
-        )
-        model.assistantSliders.show(from: delivery.result, to: delivery.restore, fields: AdjustmentReview.controls)
+        if let deliveredTask {
+            model.restoreAgentRun(deliveredTask)
+        }
     }
 
-    private func deliver(_ model: EditorModel) {
-        guard !original.isEmpty, let address = model.activeAddress, address == photos[current] else { return }
-        var restore = baseline ?? model.recipe
-        for (key, value) in original {
-            restore[key] = value
+    private func deliver(_ model: EditorModel, reason: Ending) {
+        guard let task = activityID, model.activeAddress == photos[current] else { return }
+        if model.history.indices.contains(model.historyIndex), model.history[model.historyIndex].handoff?.task == task {
+            model.history[model.historyIndex].handoff?.outcome = reason.rawValue
+            if reason != .switched {
+                model.scheduleSave()
+            }
         }
-        guard restore != model.recipe else { return }
-        let saved = Delivery(address: address, result: model.recipe, restore: restore)
-        delivery = saved
-        let id = saved.id
+        guard reason != .switched else { return }
+        showRun(task, in: model, reason: reason)
+    }
+
+    func revisit(_ run: EditorModel.AgentRun, in model: EditorModel) {
+        guard code == nil, pending == nil, model.agentRecovery(run.id) != nil else { return }
+        service = String(localized: "AI edits")
+        showRun(run.id, in: model, reason: run.outcome.flatMap(Ending.init(rawValue:)) ?? .interrupted)
+    }
+
+    private func showRun(_ task: UUID, in model: EditorModel, reason: Ending) {
+        ending = reason
+        deliveredTask = task
+        let recovery = model.agentRecovery(task)
+        before = recovery?.before
+        canRestore = recovery.map { $0.restored != model.recipe } ?? false
         withObservationTracking {
             _ = model.opening
             _ = model.selection
             _ = model.photoSelection
             _ = model.openVersion
+            _ = model.history
             _ = model.recipe
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
-                if self?.delivery?.id == id {
+                if self?.deliveredTask == task {
                     self?.dismissDelivery()
                 }
             }
         }
     }
 
-    func takeOver() {
-        guard driver == .agent else { return }
-        driver = .user
+    private func pause(_ mode: Driver) {
+        handoffBase = editor?.recipe
+        previousLocks = protected
+        driver = mode
         revision = UUID()
         editor?.assistantSliders.clear()
+    }
+
+    func takeOver() {
+        guard driver == .agent else { return }
+        pause(.user)
         record(String(localized: "You’re in control"))
     }
 
     func userEdited(from old: EditRecipe, to next: EditRecipe) {
         guard driver != nil, !writing, old != next else { return }
         takeOver()
-        baseline = nil
-        // Manual choices survive a later restore, even on a previously automated slider.
-        for key in AdjustmentReview.controls where old[key] != next[key] {
-            original[key] = nil
+        guard let handoffBase else { return }
+        let changed = AdjustmentReview.controls.filter { handoffBase[$0] != next[$0] }
+        let locks = previousLocks.union(changed)
+        if protected != locks {
+            protected = locks
         }
+    }
+
+    func unlock(_ key: ParameterID) {
+        guard protected.remove(key) != nil else { return }
+        previousLocks.remove(key)
+        handoffBase?[key] = editor?.recipe[key] ?? key.spec.defaultValue
+        requireRefresh()
+    }
+
+    private func requireRefresh() {
+        revision = UUID()
+        needsRecipe = true
+        needsImage = true
     }
 
     func handBack() {
         guard driver == .user || driver == .input, let model = editor, valid(model),
               !model.isReadOnly, !model.isModalDialogOpen, model.editStart == nil else { return }
-        revision = UUID()
+        requireRefresh()
+        handoffBase = nil
         driver = .agent
         instruction = nil
         lastStep = nil
@@ -189,8 +236,11 @@ public final class DesktopSession {
         if driver == .agent {
             return operation ?? lastStep ?? String(localized: "Editing photo")
         }
-        if canRestore {
-            return String(localized: "Editing complete")
+        if let ending {
+            if before == nil && !wroteAdjustments {
+                return ending.label + " · " + String(localized: "No agent adjustments")
+            }
+            return ending == .finished ? ending.label : ending.label + " · " + String(localized: "Changes kept")
         }
         if pending != nil {
             return String(localized: "Awaiting permission")
@@ -274,6 +324,7 @@ public final class DesktopSession {
             canSuggest: !model.isReadOnly,
             pid: pid,
         )
+        dismissDelivery()
         pending = item
         record(String(localized: "Access requested"))
         withObservationTracking {
@@ -290,7 +341,7 @@ public final class DesktopSession {
                 do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
                 guard let self else { return }
                 if Darwin.kill(pid, 0) != 0 {
-                    stop()
+                    stop(.interrupted)
                     return
                 }
                 if pending?.id == item.id, item.deadline <= Date() {
@@ -314,13 +365,18 @@ public final class DesktopSession {
     public func allow(_ id: UUID, preview: Bool, control: Bool) {
         guard let item = pending, item.id == id else { return }
         guard let host, listening, item.deadline > Date(), Darwin.kill(item.pid, 0) == 0,
-              !host.isModalDialogOpen, !control || (item.canSuggest && !host.isReadOnly && host.editStart == nil)
+              !host.isModalDialogOpen,
+              !control ||
+              (item.canSuggest && !host.isReadOnly && host.editStart == nil && host.settingsSync.progress == nil && host
+                  .history.indices.contains(host.historyIndex))
         else { decline(id); return }
         do {
             try start(host, service: item.service, preview: preview, suggestions: false, pid: item.pid)
             if control {
                 driver = .agent
-                baseline = host.recipe
+                started = Date()
+                startStep = host.history[host.historyIndex].id
+                host.settingsSync.endRun()
                 revision = UUID()
             }
             let reply = try JSONEncoder().encode(["grant": code])
@@ -373,7 +429,7 @@ public final class DesktopSession {
         expires = Date().addingTimeInterval(900)
         expiry = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(900)) } catch { return }
-            self?.stop()
+            self?.stop(.expired)
         }
         // Observe changes, not just the next request. Navigating A → B → A must invalidate A's ticket.
         withObservationTracking {
@@ -388,24 +444,29 @@ public final class DesktopSession {
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 if self?.ids.first == ticket.uuidString {
-                    self?.stop(delivering: false)
+                    self?.stop(.switched)
                 }
             }
         }
     }
 
     public func stop() {
-        stop(delivering: true)
+        stop(.stopped)
     }
 
-    private func stop(delivering: Bool) {
-        if delivering, driver != nil, let editor {
-            deliver(editor)
+    func stop(_ reason: Ending) {
+        if driver != nil, let editor {
+            deliver(editor, reason: reason)
+            record(reason.label, failed: reason == .interrupted)
         }
         driver = nil
         instruction = nil
-        original = [:]
-        baseline = nil
+        protected = []
+        previousLocks = []
+        handoffBase = nil
+        startStep = nil
+        needsRecipe = false
+        needsImage = false
         requests = []
         lastStep = nil
         if let pending {
@@ -448,6 +509,7 @@ public final class DesktopSession {
            let driver, let editor, valid(editor) {
             return (try? JSONSerialization.data(withJSONObject: [
                 "driver": driver.rawValue, "revision": revision.uuidString,
+                "protected": protected.map(\.rawValue).sorted(), "needsRecipe": needsRecipe, "needsImage": needsImage,
             ])) ?? Self.failure("Unavailable")
         }
         if driver == .user || driver == .input {
@@ -460,7 +522,7 @@ public final class DesktopSession {
         switch name {
         case "apply_adjustments": action = String(localized: "Adjusting sliders")
         case "request_user_action": action = String(localized: "Needs your input")
-        case "finish_edit": action = String(localized: "Editing complete")
+        case "finish_edit": action = String(localized: "Deliver edits")
         case "current_photo": action = String(localized: "Read current photo ID")
         case "selection": action = String(localized: "Read selection IDs")
         case "current_recipe": action = String(localized: "Read adjustment values")
@@ -480,12 +542,15 @@ public final class DesktopSession {
         operation = nil
         let reply = try? JSONSerialization.jsonObject(with: result) as? [String: Any]
         let failed = reply == nil || reply?["error"] != nil
-        if driver == .agent, !failed, name != "apply_adjustments" {
-            lastStep = action
+        if driver == .agent, failed {
+            lastStep = name == "preview" || name == "histogram" ? String(localized: "Preview unavailable") :
+                String(localized: "Request blocked")
+        } else if driver == .agent, name != "apply_adjustments" {
+            lastStep = String(localized: "Waiting for next step")
         }
         record(action, failed: failed)
         if name == "finish_edit", !failed {
-            stop()
+            stop(.finished)
         }
         return result
     }
@@ -514,12 +579,14 @@ public final class DesktopSession {
             case "selection" where args.isEmpty:
                 result = ["active": id, "photos": ids]
             case "current_recipe" where args.count == 1 && args["photo"] as? String == id:
+                needsRecipe = false
                 let values = Dictionary(uniqueKeysWithValues: ParameterID.allCases.map { ($0.rawValue, recipe[$0]) })
                 result = [
                     "photo": id,
                     "process": recipe.processVersion,
                     "treatment": recipe.treatment.rawValue,
-                    "parameters": values, "revision": revision.uuidString,
+                    "protected": protected.map(\.rawValue).sorted(), "parameters": values,
+                    "revision": revision.uuidString,
                 ]
             case "apply_adjustments", "request_user_action", "finish_edit":
                 guard driver == .agent, external, !model.isReadOnly, model.editStart == nil,
@@ -539,9 +606,8 @@ public final class DesktopSession {
                           text.rangeOfCharacter(from: .controlCharacters) == nil else {
                         return Self.failure("Use one short plain-text instruction.")
                     }
-                    revision = UUID()
                     instruction = text
-                    driver = .input
+                    pause(.input)
                     result = ["driver": "input", "paused": true]
                 } else {
                     guard args.count == 4, let raw = args["request"] as? String,
@@ -551,21 +617,32 @@ public final class DesktopSession {
                           let values = try? AdjustmentReview.parse(data) else {
                         return Self.failure("Invalid, duplicate or exhausted slider request.")
                     }
+                    guard !needsRecipe, !needsImage else {
+                        return Self.failure("Read current_recipe and a fresh preview or histogram before editing.")
+                    }
+                    let conflicts = protected.intersection(values.keys).map(\.rawValue).sorted()
+                    guard conflicts.isEmpty else {
+                        return Self
+                            .failure("Protected by user. Omit these fields and retry the whole group: " + conflicts
+                                .joined(separator: ", "))
+                    }
+                    guard model.editStart == nil, model.history.indices.contains(model.historyIndex),
+                          model.history.prefix(model.historyIndex + 1).contains(where: { $0.id == startStep }) else {
+                        return Self.failure("History changed. End the session and request fresh access.")
+                    }
                     var next = recipe
                     let fields = AdjustmentReview.controls.filter { values[$0] != nil && values[$0] != recipe[$0] }
                     guard !fields.isEmpty else { return Self.failure("No changes") }
                     for key in fields {
-                        if original[key] == nil {
-                            original[key] = recipe[key]
-                        }
                         if let value = values[key] {
                             next[key] = value
                         }
                     }
                     requests.insert(token)
                     revision = UUID()
+                    wroteAdjustments = true
                     writing = true
-                    model.commit(next, .auto, String(localized: "Assistant adjustment"), autoSyncs: false)
+                    model.commit(next, .auto, String(localized: "AI edits · \(fields.count) sliders"), autoSyncs: false)
                     writing = false
                     model.assistantSliders.show(from: recipe, to: model.recipe, fields: fields)
                     lastStep = String(localized: "Adjusted \(fields.count) sliders")
@@ -592,6 +669,7 @@ public final class DesktopSession {
                           (64 ... 768).contains(pixels) else { return Self.failure("Preview denied or out of range") }
                     size = pixels
                 }
+                needsImage = true
                 let image = try await render(model, recipe: recipe, size: size)
                 guard valid(model), ids[current] == id, model.recipe == recipe, turn == revision else {
                     return Self.failure("Selection or edit changed")
@@ -601,6 +679,7 @@ public final class DesktopSession {
                 } else {
                     result = try ["photo": id, "bins": Self.histogram(image)]
                 }
+                needsImage = false
             default: return Self.failure("Unknown operation or photo outside authorization")
             }
             return try JSONSerialization.data(withJSONObject: result)

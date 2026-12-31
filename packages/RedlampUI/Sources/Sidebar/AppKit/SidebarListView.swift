@@ -55,7 +55,7 @@ final class SidebarListView: PanelColumnScrollView, NSSearchFieldDelegate {
             .headerButton("plus", help: String(localized: "Add Folder…")) { FolderActions.add(model: model) }
         let createSnapshot = Self
             .headerButton("plus", help: String(localized: "Create Snapshot (⌘N)")) { model.createSnapshot() }
-        let clearHistory = Self.headerButton("xmark", help: String(localized: "Clear History")) { model.clearHistory() }
+        let clearHistory = Self.historyButton(model: model)
         let panels: [SidebarSection: PanelSectionView] = [
             .folders: PanelSectionView(
                 section: .folders, model: model, accessory: addFolder, insets: Self.listInsets, rows: [folders],
@@ -295,6 +295,34 @@ final class SidebarListView: PanelColumnScrollView, NSSearchFieldDelegate {
         control.setAccessibilityRole(.button)
         control.setAccessibilityLabel(help)
         control.onClick = action
+        return control
+    }
+
+    private static func historyButton(model: EditorModel) -> SymbolImageView {
+        let control = headerButton("ellipsis.circle", help: String(localized: "Review AI edits or clear history")) {}
+        control.onClick = { [weak control] in
+            guard let control else { return }
+            let menu = NSMenu()
+            menu.autoenablesItems = false
+            let runs = model.agentRuns
+            if !runs.isEmpty {
+                menu.addItem(.sectionHeader(title: String(localized: "Review AI edits")))
+                for run in runs {
+                    let date = run.date.formatted(date: .abbreviated, time: .standard)
+                    let state = run.outcome.flatMap(DesktopSession.Ending.init(rawValue:)) ?? .interrupted
+                    let status = run.hasBaseline ? state.label : String(localized: "Earlier steps unavailable")
+                    let title = date + " · " + String(localized: "\(run.rounds) rounds") + " · " + status
+                    let item = NSMenuItem(title: title) { model.assistant.revisit(run, in: model) }
+                    item.isEnabled = run.hasBaseline && model.assistant.code == nil && model.assistant.pending == nil
+                    menu.addItem(item)
+                }
+                menu.addItem(.separator())
+            }
+            let clear = NSMenuItem(title: String(localized: "Clear History")) { model.clearHistory() }
+            clear.isEnabled = model.assistant.driver == nil
+            menu.addItem(clear)
+            menu.popUp(positioning: nil, at: CGPoint(x: 0, y: control.bounds.height + 4), in: control)
+        }
         return control
     }
 

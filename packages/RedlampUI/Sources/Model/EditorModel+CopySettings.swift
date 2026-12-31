@@ -69,6 +69,7 @@ public extension EditorModel {
     func pasteSettings() {
         guard let clipboard else { return }
         if activeEditBeside != nil {
+            guard assistant.driver == nil else { return }
             settingsSync.run(
                 .paste(clipboard.source, clipboard.selection), on: selectionForAction(),
                 title: String(localized: "Paste Settings"),
@@ -160,7 +161,7 @@ public extension EditorModel {
     /// What was copied, onto the edit `photo` names, a version's included (LIB-48): with the selection when it is in
     /// it, otherwise onto it alone, in the background, leaving the open photo as it is.
     func pasteSettings(onto photo: PhotoAddress) {
-        guard !isModalDialogOpen else { return }
+        guard assistant.driver == nil, !isModalDialogOpen else { return }
         guard photo != openPhoto, library.photoID(of: photo).map(photoSelection.contains) != true else {
             return pasteSettings()
         }

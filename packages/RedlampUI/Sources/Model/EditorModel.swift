@@ -910,6 +910,7 @@ public final class EditorModel {
     /// The kind of shape a drag is drawing, from `beginDrawing` until `finishDrawing`. Observed: the canvas keeps the
     /// layer the drag is on while it's set.
     var pendingDrawingKind: MaskKind?
+    @ObservationIgnored var editHandoff: HistoryStep.Handoff?
     @ObservationIgnored var editStart: EditRecipe?
     @ObservationIgnored var editParameter: ParameterID?
     /// How many continuous edits have begun, which numbers the one open (`openEdit`).
@@ -2128,6 +2129,7 @@ public final class EditorModel {
     public func beginEdit(_ parameter: ParameterID? = nil) {
         assistant.takeOver()
         assistantSliders.clear()
+        editHandoff = assistant.historyMark
         editStart = recipe
         editParameter = parameter
         editsBegun += 1
@@ -2188,6 +2190,7 @@ public final class EditorModel {
         let changedAI = editStart.map { $0[.aiDenoise] != recipe[.aiDenoise] } ?? false
         defer {
             editStart = nil
+            editHandoff = nil
             editParameter = nil
             isAdjustingAngle = false
             // The overlay comes back once the drag ends, and so does the margin around the
@@ -2429,12 +2432,16 @@ public final class EditorModel {
         guard history.indices.contains(index), opening == nil else { return }
         activity.record(.edit, "Went to history step “\(history[index].name)”")
         let back = index < historyIndex
+        let crossed = history[(min(historyIndex, index) + 1) ..< (max(historyIndex, index) + 1)]
+        let localOnly = crossed.allSatisfy { $0.handoff != nil }
         developHistoryMoved(from: historyIndex, to: index)
         historyIndex = index
         recipe = history[index].recipe
         requestRender()
         scheduleSave()
-        followHistory(back: back)
+        if !localOnly {
+            followHistory(back: back)
+        }
     }
 
     /// The open photo's history session, which an Auto Sync run follows.
@@ -2490,12 +2497,20 @@ public final class EditorModel {
     /// Applies a change as one step. `value` reads the value it changed, to show it before and after.
     func commit(
         _ next: EditRecipe, _ action: HistoryAction, _ title: String, value: ((EditRecipe) -> String)? = nil,
-        autoSyncs: Bool = true, anchors: Bool = true,
+        autoSyncs: Bool = true, anchors: Bool = true, handoff: HistoryStep.Handoff? = nil,
     ) {
         guard next != recipe else { return }
         let previous = recipe
         recipe = next
-        recordHistory(action, title, from: previous, value: value, autoSyncs: autoSyncs, anchors: anchors)
+        recordHistory(
+            action,
+            title,
+            from: previous,
+            value: value,
+            autoSyncs: autoSyncs,
+            anchors: anchors,
+            handoff: handoff,
+        )
         requestRender()
         scheduleSave()
     }

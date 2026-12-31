@@ -45,7 +45,7 @@ public extension EditorModel {
     /// photos selected, to every one of them, each one's AI masks computed for it (UX-25).
     func applyMaskPreset(_ preset: MaskPreset) async {
         guard currentVisit != nil, aiMaskProgress == nil else { return }
-        let selection = isMultiSelecting
+        let selection = assistant.driver == nil && isMultiSelecting
         if selection {
             saveNow()
             settingsSync.run(

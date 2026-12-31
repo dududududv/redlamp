@@ -267,14 +267,21 @@ private struct FilmstripSync: View {
                         localized: "⌘-click adds or removes a photo, ⇧-click selects a range; ⌥⌘D keeps only this one",
                     ),
                 )
-            Button(String(localized: "Sync…")) { model.chooseSettingsToSync() }
-                .buttonStyle(.link)
-                .help(String(localized: "This photo's settings onto the other selected photos (⇧⌘S)"))
-                .automationIdentifier("filmstrip.sync")
-            Toggle(String(localized: "Auto Sync"), isOn: Bindable(model.settingsSync).isAutoSyncing)
-                .toggleStyle(.checkbox)
-                .controlSize(.mini)
-                .help(String(localized: "Every change to this photo repeats on the other selected photos (⌥⇧⌘A)"))
+            if model.assistant.driver != nil {
+                Text(model.settingsSync
+                    .isAutoSyncing ? String(localized: "This photo only · Auto Sync paused") :
+                    String(localized: "This photo only"))
+                    .foregroundStyle(.secondary).lineLimit(1)
+            } else {
+                Button(String(localized: "Sync…")) { model.chooseSettingsToSync() }
+                    .buttonStyle(.link)
+                    .help(String(localized: "This photo's settings onto the other selected photos (⇧⌘S)"))
+                    .automationIdentifier("filmstrip.sync")
+                Toggle(String(localized: "Auto Sync"), isOn: Bindable(model.settingsSync).isAutoSyncing)
+                    .toggleStyle(.checkbox)
+                    .controlSize(.mini)
+                    .help(String(localized: "Every change to this photo repeats on the other selected photos (⌥⇧⌘A)"))
+            }
         }
         if model.settingsSync.retryCount > 0 {
             Button(String(localized: "Retry Failed (\(model.settingsSync.retryCount))")) {

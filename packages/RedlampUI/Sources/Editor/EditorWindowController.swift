@@ -126,7 +126,8 @@ public final class EditorWindowController: NSWindowController, NSToolbarDelegate
                 guard let self, let host, let window, event.window === window,
                       model.assistant.driver != nil else { return event }
                 if event.type == .keyDown {
-                    if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command {
+                    if !(window.firstResponder is NSTextView), !model.isModalDialogOpen,
+                       event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command {
                         if event.keyCode == 47, model.assistant.driver == .agent {
                             model.assistant.takeOver()
                             return nil
@@ -153,7 +154,7 @@ public final class EditorWindowController: NSWindowController, NSToolbarDelegate
             Tracker { [weak self, weak host] in
                 guard let self, let host else { return }
                 let assistant = model.assistant
-                host.isHidden = assistant.pending == nil && assistant.code == nil && !assistant.canRestore
+                host.isHidden = assistant.pending == nil && assistant.code == nil && assistant.ending == nil
                 let strip = model.makesRoomForFilmstrip || (model.filmstripVisible && model.keepsFilmstripShown)
                 bottom.constant = -64 - (strip ? model.filmstripHeight + PanelMetrics.inset : 0)
                 center.constant = ((model.leftPanelVisible ? PanelMetrics.sidebarNominal : 0)
@@ -449,20 +450,41 @@ private struct AssistantOverlay: View {
         session.driver == .user || session.driver == .input
     }
 
+    private var symbol: String {
+        switch session.ending {
+        case .finished: "checkmark"
+        case .stopped: "stop.fill"
+        case .expired, .interrupted, .switched: "exclamationmark.circle"
+        case nil: manual ? "hand.raised.fill" : "sparkles"
+        }
+    }
+
+    @State private var comparing = false
+
+    private func compare(_ held: Bool) {
+        guard held != comparing else { return }
+        comparing = held
+        if held, let before = session.before {
+            model.preview(before.withGeometry(of: model.recipe))
+        } else if !held {
+            model.preview(nil)
+        }
+    }
+
     var body: some View {
         if let item = session.pending {
             AssistantInvitation(session: session, item: item)
                 .id(item.id).padding(16).frame(width: 348)
                 .modifier(AssistantSurface()).fixedSize()
-        } else if session.code != nil || session.canRestore {
+        } else if session.code != nil || session.ending != nil {
             VStack(alignment: .leading, spacing: 0) {
                 if let message = session.instruction {
                     Text(verbatim: message)
                         .font(.body).lineSpacing(3).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
-                        .frame(width: 316, alignment: .leading)
+                        .frame(width: 332, alignment: .leading)
                         .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 6)
-                } else if expanded, !manual, !session.canRestore {
+                } else if expanded, !manual, session.ending == nil {
                     VStack(spacing: 8) {
                         ForEach(session.recentActions) { event in
                             HStack {
@@ -478,13 +500,12 @@ private struct AssistantOverlay: View {
                 }
                 HStack(spacing: 8) {
                     Button {
-                        if !manual, !session.canRestore {
+                        if !manual, session.ending == nil {
                             expanded.toggle()
                         }
                     } label: {
                         HStack(spacing: 7) {
-                            Image(systemName: session
-                                .canRestore ? "checkmark" : manual ? "hand.raised.fill" : "sparkles")
+                            Image(systemName: symbol)
                                 .font(.system(size: 12, weight: .medium)).frame(width: 16)
                             if session.driver != .user {
                                 Text(verbatim: session.service).fontWeight(.semibold)
@@ -494,13 +515,37 @@ private struct AssistantOverlay: View {
                                 .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: session.status)
                         }.contentShape(Rectangle())
                     }.buttonStyle(.plain).automationIdentifier("assistant.activity")
+                    if manual, !session.protected.isEmpty {
+                        Label("Keep \(session.protected.count) manual", systemImage: "lock.fill")
+                            .font(.caption).opacity(0.78)
+                            .help(String(localized: "Unlock individual sliders in Basic"))
+                    }
                     if session.instruction != nil || expanded && !manual {
                         Spacer(minLength: 0)
+                    }
+                    if session.before != nil {
+                        Text("Hold to compare")
+                            .opacity(comparing ? 0 : 1)
+                            .overlay {
+                                if comparing {
+                                    Text("Before")
+                                }
+                            }
+                            .padding(.horizontal, 7).frame(height: 26)
+                            .background(.white.opacity(comparing ? 0.22 : 0.08), in: .rect(cornerRadius: 8))
+                            .contentShape(Rectangle())
+                            .overlay { ComparisonPress(press: compare) }
+                            .automationIdentifier("assistant.compare")
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityAction { compare(!comparing) }
+                            .onReceive(NotificationCenter.default
+                                .publisher(for: NSApplication.didResignActiveNotification)) { _ in compare(false) }
+                            .onDisappear { compare(false) }
                     }
                     if session.canRestore {
                         Button("Restore") { session.restore(model) }
                             .buttonStyle(DriverAction(manual: false))
-                            .help(String(localized: "Restore before agent edits"))
+                            .help(String(localized: "Undo this agent’s changes and keep your edits"))
                             .automationIdentifier("assistant.restore")
                     } else if session.driver == .agent {
                         Button("Take over") { session.takeOver() }
@@ -513,23 +558,28 @@ private struct AssistantOverlay: View {
                             }.buttonStyle(DriverAction(manual: true))
                             .automationIdentifier("assistant.handback")
                     }
-                    Button {
-                        if session.canRestore {
+                    if session.ending != nil {
+                        Button {
                             session.dismissDelivery()
-                        } else {
+                        } label: {
+                            Image(systemName: "xmark").font(.system(size: 10, weight: .semibold))
+                                .frame(width: 24, height: 26).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                            .help(String(localized: "Dismiss · Find agent edits in History"))
+                            .accessibilityLabel(String(localized: "Close"))
+                            .automationIdentifier("assistant.dismiss")
+                    } else {
+                        Button(session.driver == nil ? String(localized: "Disconnect") : String(localized: "Stop")) {
                             session.stop()
                         }
-                    } label: {
-                        Image(systemName: "xmark").font(.system(size: 10, weight: .semibold))
-                            .frame(width: 23, height: 26).contentShape(Rectangle()).opacity(0.72)
-                    }.buttonStyle(.plain)
-                        .accessibilityLabel(session
-                            .canRestore ? String(localized: "Close") : String(localized: "Disconnect"))
+                        .buttonStyle(.plain).padding(.horizontal, 6).frame(height: 26)
+                        .help(String(localized: "End access and keep current adjustments"))
                         .automationIdentifier("assistant.stop")
+                    }
                 }
                 .font(.system(size: 12)).lineLimit(1)
                 .padding(.leading, 8).frame(height: 28)
-                .frame(width: session.instruction != nil ? 340 : expanded && !manual ? 308 : nil)
+                .frame(width: session.instruction != nil ? 356 : expanded && !manual ? 308 : nil)
             }
             .padding(4)
             .foregroundStyle(manual ? Color(white: 0.12) : .white)
@@ -541,9 +591,47 @@ private struct AssistantOverlay: View {
             }
             .shadow(color: .black.opacity(0.21), radius: 10, y: 3)
             .fixedSize()
-            .onChange(of: session.driver) { _, _ in expanded = false }
-            .onDisappear { expanded = false }
+            .onChange(of: session.driver, initial: true) { _, driver in
+                expanded = false
+                guard let driver, NSWorkspace.shared.isVoiceOverEnabled else { return }
+                let announcement: String = switch driver {
+                case .agent: session.service + " · " + String(localized: "Editing photo")
+                case .user: String(localized: "You’re in control")
+                case .input: session.instruction ?? String(localized: "Needs your input")
+                }
+                AccessibilityNotification.Announcement(announcement).post()
+            }
+            .onDisappear { expanded = false; compare(false) }
         }
+    }
+}
+
+/// A stationary press must work without a drag, including in an inactive editor.
+/// Never let the mouse-up bubble to the photo below the floating controls.
+private struct ComparisonPress: NSViewRepresentable {
+    let press: @MainActor (Bool) -> Void
+
+    final class Surface: NSView {
+        var press: (@MainActor (Bool) -> Void)?
+        override func mouseDown(with _: NSEvent) {
+            press?(true)
+        }
+
+        override func mouseUp(with _: NSEvent) {
+            press?(false)
+        }
+
+        override func mouseDragged(with _: NSEvent) {}
+    }
+
+    func makeNSView(context _: Context) -> Surface {
+        let surface = Surface()
+        surface.setAccessibilityElement(false)
+        return surface
+    }
+
+    func updateNSView(_ view: Surface, context _: Context) {
+        view.press = press
     }
 }
 
@@ -609,34 +697,41 @@ public struct AssistantInvitation: View {
                 Spacer()
                 Text(item.deadline, style: .timer).monospacedDigit().foregroundStyle(.secondary)
             }
-            HStack(alignment: .firstTextBaseline) {
-                Text("Local MCP client. Name supplied by the client, not verified.")
+            HStack {
+                Image(systemName: "photo")
+                Text(verbatim: item.fileName).lineLimit(1).truncationMode(.middle).fontWeight(.medium)
                 Spacer()
-                Text(verbatim: "PID " + String(item.pid)).monospacedDigit().fixedSize()
-            }.font(.callout).foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text(verbatim: item.fileName).lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    Text("Selection").foregroundStyle(.secondary)
-                    Text(item.count, format: .number)
-                }
-                Text(item.tool == "selection" ? String(localized: "Read selection IDs") :
-                    String(localized: "Read current photo ID")).fontWeight(.medium)
-                Text("Includes temporary IDs, current sliders and histogram. No original files or paths.")
-                    .font(.callout).foregroundStyle(.secondary)
-            }.padding(12).background(.primary.opacity(0.075), in: .rect(cornerRadius: 12))
+                Text("This photo only").foregroundStyle(.secondary)
+            }.padding(10).background(.primary.opacity(0.075), in: .rect(cornerRadius: 10))
             if item.canSuggest {
                 Text(
-                    "Allow editing shares previews up to 768 px and lets the agent adjust this photo directly. Take over at any time. Access ends on switching photos or after 15 minutes.",
+                    "Allow editing lets the agent adjust this photo directly and may send previews up to 768 px to the cloud. Auto Sync pauses. Take over anytime.",
                 )
-                .font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true).lineSpacing(2)
             }
+            Text(
+                "Read only shares slider values, histogram and temporary IDs, without previews. Access ends on selection change or after 15 minutes.",
+            )
+            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            DisclosureGroup("Unverified client · Access details") {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text(verbatim: "PID " + String(item.pid))
+                        Spacer()
+                        Text("Selection")
+                        Text(item.count, format: .number)
+                    }
+                    Text(item
+                        .tool == "selection" ? String(localized: "Read selection IDs") :
+                        String(localized: "Read current photo ID"))
+                    Text("Includes temporary IDs, current sliders and histogram. No original files or paths.")
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
+            }.font(.callout).opacity(0.8)
             HStack(spacing: 6) {
                 Button("Decline") { session.decline(item.id) }.buttonStyle(.plain)
                     .automationIdentifier("assistant.decline")
                 Spacer()
-                Button("Read only") { session.allow(item.id, preview: false, control: false) }
+                Button("Parameters only") { session.allow(item.id, preview: false, control: false) }
                     .buttonStyle(ConsentButtonStyle(primary: false)).automationIdentifier("assistant.allow")
                 if item.canSuggest {
                     Button("Allow editing") { session.allow(item.id, preview: true, control: true) }

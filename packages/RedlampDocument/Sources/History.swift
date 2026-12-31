@@ -66,6 +66,24 @@ extension HistoryAction: Codable {
 /// One step of a photo's history: what was done, and the edit it left.
 public struct HistoryStep: Identifiable, Hashable, Sendable {
     public var id: UUID
+    /// Groups direct editor actions without storing prompts, clients, previews or IPC credentials.
+    public struct Handoff: Hashable, Codable, Sendable {
+        public enum Role: String, Codable, Sendable { case agent, manual, restore }
+        public let task: UUID
+        public let start: UUID
+        public let started: Date
+        public let role: Role
+        public var outcome: String?
+
+        public init(task: UUID, start: UUID, started: Date, role: Role) {
+            self.task = task
+            self.start = start
+            self.started = started
+            self.role = role
+        }
+    }
+
+    public var handoff: Handoff?
     public var action: HistoryAction
     /// "Exposure", "Brush Stroke", "Treatment".
     public var title: String
@@ -82,6 +100,7 @@ public struct HistoryStep: Identifiable, Hashable, Sendable {
         before: String? = nil,
         after: String? = nil,
         recipe: EditRecipe,
+        handoff: Handoff? = nil,
     ) {
         self.id = id
         self.action = action
@@ -89,6 +108,7 @@ public struct HistoryStep: Identifiable, Hashable, Sendable {
         self.before = before
         self.after = after
         self.recipe = recipe
+        self.handoff = handoff
     }
 
     /// The step as one line of text: "Exposure: 0.00 → +0.50".
@@ -146,6 +166,7 @@ struct HistoryFile: Codable {
         var after: String?
         var recipe: JSONValue?
         var patch: [JSONPatch.Operation]?
+        var handoff: HistoryStep.Handoff?
     }
 
     var format = HistorySession.format
@@ -180,6 +201,7 @@ public extension HistorySession {
             let json = try JSONDecoder.sidecar.decode(JSONValue.self, from: JSONEncoder.sidecar.encode(step.recipe))
             var record = HistoryFile.Step(
                 id: step.id, action: step.action, title: step.title, before: step.before, after: step.after,
+                handoff: step.handoff,
             )
             if let previous {
                 record.patch = JSONPatch.diff(from: previous, to: json)
@@ -214,7 +236,7 @@ public extension HistorySession {
             let recipe = try JSONDecoder.sidecar.decode(EditRecipe.self, from: JSONEncoder.sidecar.encode(json))
             steps.append(HistoryStep(
                 id: record.id, action: record.action, title: record.title, before: record.before,
-                after: record.after, recipe: recipe,
+                after: record.after, recipe: recipe, handoff: record.handoff,
             ))
         }
         guard !steps.isEmpty else { throw HistoryFileError.empty }

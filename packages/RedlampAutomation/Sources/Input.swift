@@ -154,6 +154,16 @@
             }
         }
 
+        /// Verify a momentary control while the pointer is held down, before release.
+        func hold(_ target: Target, checking: @escaping @MainActor (EditorModel) -> Bool) throws {
+            let (window, point) = try place(CGPoint(x: 0.5, y: 0.5), on: target)
+            var held = false
+            try mouse([(.leftMouseDown, point, 1), (.leftMouseUp, point, 1)], in: window) {
+                held = try self.main(checking)
+            }
+            try expect(held, "Press did not show the comparison")
+        }
+
         /// Drags from `start` (0...1 in the target's frame) by `offset` points, in `steps` moves; `hovering`, with the
         /// pointer brought there first and left a moment, as a person's comes to an edge before pressing it.
         func drag(
@@ -345,7 +355,7 @@
         /// activation would.
         private func mouse(
             _ events: [(NSEvent.EventType, NSPoint, Int)], in number: Int? = nil,
-            modifiers: NSEvent.ModifierFlags = [],
+            modifiers: NSEvent.ModifierFlags = [], whileHeld: (() throws -> Void)? = nil,
         ) throws {
             let pressed = PressedView()
             let kind = events.contains { $0.0 == .leftMouseDragged } ? "drag" : "click"
@@ -379,6 +389,9 @@
                     }
                 }
                 pause(type == .leftMouseDragged ? 0.016 : 0.03)
+                if type == .leftMouseDown {
+                    try whileHeld?()
+                }
             }
             pause(0.05)
         }

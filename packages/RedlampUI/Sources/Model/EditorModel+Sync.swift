@@ -17,7 +17,7 @@ public extension EditorModel {
     }
 
     var canSync: Bool {
-        isMultiSelecting && info != nil && settingsSync.progress == nil
+        assistant.driver == nil && isMultiSelecting && info != nil && settingsSync.progress == nil
     }
 
     /// ⇧⌘S: the checklist, then the open photo's settings onto the rest of the selection.
@@ -34,7 +34,7 @@ public extension EditorModel {
 
     /// Update AI Masks on every selected photo.
     func updateAIMasksInSelection() async {
-        if isMultiSelecting, settingsSync.progress == nil {
+        if assistant.driver == nil, isMultiSelecting, settingsSync.progress == nil {
             saveNow()
             settingsSync.run(
                 .updateAIMasks,
@@ -54,12 +54,13 @@ public extension EditorModel {
 
     /// ⌥⇧⌘A: Auto Sync on or off.
     func toggleAutoSync() {
+        guard assistant.driver == nil else { return }
         settingsSync.isAutoSyncing.toggle()
     }
 
     /// With Auto Sync on, what the step just recorded changed goes to the rest of the selection.
     internal func autoSync(from previous: EditRecipe) {
-        guard settingsSync.isAutoSyncing, isMultiSelecting, info != nil,
+        guard assistant.driver == nil, settingsSync.isAutoSyncing, isMultiSelecting, info != nil,
               history.indices.contains(historyIndex) else { return }
         let step = history[historyIndex]
         let (current, run) = (recipe, SettingsSync.RunStep(
@@ -72,7 +73,7 @@ public extension EditorModel {
     /// With Auto Sync on, Undo, Redo and history clicks take the rest of the selection with them:
     /// each photo gets back its edit at that step.
     internal func followHistory(back: Bool) {
-        guard settingsSync.isAutoSyncing, isMultiSelecting, info != nil else { return }
+        guard assistant.driver == nil, settingsSync.isAutoSyncing, isMultiSelecting, info != nil else { return }
         let (current, undone, session) = (recipe, Set(history[(historyIndex + 1)...].map(\.id)), historySessionID)
         settingsSync.follow(
             current, undone: undone, session: session, on: otherSelectedForAction,
@@ -83,6 +84,7 @@ public extension EditorModel {
     /// `selection` of `source` onto the rest of the selection. `step`, the open photo's step that
     /// pasted the same, makes it part of an Auto Sync run.
     internal func sync(_ source: EditRecipe, _ selection: SettingsSelection, title: String, step: UUID? = nil) {
+        guard assistant.driver == nil else { return }
         saveNow()
         var runStep: SettingsSync.RunStep?
         if let step {

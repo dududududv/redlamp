@@ -15,6 +15,10 @@ import SwiftUI
         func slider(_ parameter: ParameterID, enabled: @escaping @MainActor () -> Bool = { true }) -> SliderRowView {
             let row = SliderRowView(parameter: parameter, editor: model, enabled: enabled)
             if AdjustmentReview.controls.contains(parameter) {
+                row.installUnlock(
+                    isLocked: { [weak model] in model?.assistant.protected.contains(parameter) == true },
+                    unlock: { [weak model] in model?.assistant.unlock(parameter) },
+                )
                 row.indication = { [weak model] in model?.assistantSliders.indication(for: parameter) }
             }
             return row

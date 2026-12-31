@@ -464,19 +464,44 @@ extension DesktopSessionTests {
         // Even a copied token is unusable by a different local process.
         let refused = try await request(token, "current_photo")
         #expect(refused["error"] != nil && refused["photo"] == nil)
+        for _ in 0 ..< 200 where session.history.count < 4 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let second = folder.appending(path: "second.CR3")
+        model.library.insert(LibraryItem(url: second))
+        model.select(second)
+        for _ in 0 ..< 400 where model.info?.url != second || !DesktopSession.available(model) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(session.code == nil)
+        func reconnect(_ id: Int) throws {
+            try writer.write(contentsOf: Data("""
+            {"jsonrpc":"2.0","id":\(id),"method":"tools/call","params":{"name":"request_access","arguments":{}}}
+
+            """.utf8))
+        }
+        try reconnect(5)
+        let denied = try await waitForPrompt(session)
+        session.decline(denied.id)
+        try reconnect(6)
+        let again = try await waitForPrompt(session)
+        #expect(again.fileName == second.lastPathComponent)
+        session.allow(again.id, preview: true, control: true)
+        #expect(session.code != nil && session.code != token)
         try writer.close()
         for _ in 0 ..< 500 where process.isRunning {
             try await Task.sleep(for: .milliseconds(10))
         }
         try #require(!process.isRunning)
         let reply = try String(decoding: output.fileHandleForReading.readToEnd() ?? Data(), as: UTF8.self)
-        #expect(reply.split(separator: "\n").count == 4)
+        #expect(reply.split(separator: "\n").count == 6)
         #expect(reply.contains("selectionCount") && reply.contains("photos"))
-        #expect(!reply.contains(token) && !reply.contains("private-frame") && !reply.contains("isError"))
+        #expect(!reply.contains(token) && !reply.contains("private-frame") && reply.components(separatedBy: "isError")
+            .count == 2)
         for _ in 0 ..< 200 where session.code != nil {
             try await Task.sleep(for: .milliseconds(10))
         }
-        #expect(session.code == nil && session.history.count == 5)
+        #expect(session.code == nil && session.ending == .interrupted)
     }
 }
 
@@ -639,7 +664,21 @@ extension DesktopSessionTests {
         session.handBack()
         let resumed = try await request(grant, "agent_status")
         let fresh = try #require(resumed["revision"] as? String)
-        let last = try await request(grant, "apply_adjustments", packet(fresh, contrast: 49))
+        let blind = try await request(grant, "apply_adjustments", packet(fresh, contrast: 49))
+        #expect(blind["error"] != nil)
+        let now = try await request(grant, "current_recipe", ["photo": photo])
+        #expect(now["protected"] as? [String] == ["basic.contrast"])
+        _ = try await request(grant, "histogram", ["photo": photo])
+        var mixed = packet(fresh, contrast: 49)
+        mixed["adjustments"] = [["key": "basic.contrast", "value": 49], ["key": "basic.saturation", "value": 99]]
+        let conflict = try await request(grant, "apply_adjustments", mixed)
+        #expect((conflict["error"] as? String)?.contains("basic.contrast") == true)
+        #expect(model.recipe[.contrast] == 7 && model.recipe[.saturation] == 18)
+        session.unlock(.contrast)
+        let refreshed = try await request(grant, "current_recipe", ["photo": photo])
+        let unlocked = try #require(refreshed["revision"] as? String)
+        _ = try await request(grant, "preview", ["photo": photo, "size": 128])
+        let last = try await request(grant, "apply_adjustments", packet(unlocked, contrast: 49))
         let end = try #require(last["revision"] as? String)
         let delivered = try await request(grant, "finish_edit", ["photo": photo, "revision": end])
         #expect(delivered["finished"] as? Bool == true && session.code == nil && session.canRestore)
@@ -648,5 +687,144 @@ extension DesktopSessionTests {
         #expect(!session.canRestore)
         model.undo()
         #expect(model.recipe[.contrast] == 49)
+    }
+}
+
+extension DesktopSessionTests {
+    @Test(arguments: [true, false])
+    func `single photo handoff`(autoSync: Bool) async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let active = folder.appending(path: "private-frame.CR3")
+        let bytes = try SourcesSandbox.jpeg(number: 1)
+        try bytes.write(to: active)
+        let model = try await readyEditor(in: folder)
+        let session = model.assistant
+        defer { session.disableRequests(); session.stop() }
+        let others = (1 ... 19).map { folder.appending(path: "other-\($0).CR3") }
+        for url in others {
+            try bytes.write(to: url)
+            model.library.insert(LibraryItem(url: url))
+        }
+        model.selectAllPhotos()
+        try #require(model.selectedCount == 20)
+        model.settingsSync.isAutoSyncing = autoSync
+        let locator = try String(
+            contentsOf: folder.appending(path: DesktopLink.inbox.lastPathComponent),
+            encoding: .utf8,
+        )
+        let message = Data(#"{"client":"Codex","tool":"current_photo"}"#.utf8)
+        let invite = Task.detached { try DesktopLink.request(message, code: locator) }
+        let pending = try await waitForPrompt(session)
+        session.allow(pending.id, preview: true, control: true)
+        _ = try await invite.value
+        let grant = try #require(session.code)
+        let info = try await request(grant, "current_photo")
+        let photo = try #require(info["photo"] as? String)
+        let revision = try #require(info["revision"] as? String)
+        let changes: [[String: Any]] = [
+            ["key": "basic.contrast", "value": 30],
+            ["key": "basic.saturation", "value": 18],
+            ["key": "basic.shadows", "value": 40],
+        ]
+        let reply = try await request(
+            grant,
+            "apply_adjustments",
+            ["photo": photo, "revision": revision, "request": UUID().uuidString, "adjustments": changes],
+        )
+        try #require(reply["applied"] as? Bool == true)
+        model.beginEdit(.contrast)
+        model.setValue(.contrast, 100)
+        model.setValue(.contrast, 30)
+        model.endEdit()
+        #expect(session.protected.isEmpty)
+        model.setValue(.shadows, 18)
+        session.handBack()
+        #expect(session.protected == [.shadows])
+        #expect(!model.canSync)
+        session.stop(autoSync ? .interrupted : .stopped)
+        #expect(session.ending == (autoSync ? .interrupted : .stopped))
+        #expect(session.canRestore)
+        let run = try #require(model.agentRuns.first)
+        session.restore(model)
+        #expect(model.recipe[.shadows] == 18 && model.recipe[.contrast] == 0)
+        model.undo()
+        model.redo()
+        model.undo()
+        #expect(model.recipe[.contrast] == 30)
+        await model.settingsSync.idle()
+        #expect(model.settingsSync.isAutoSyncing == autoSync)
+        for url in others {
+            await model.saves.wait(for: url)
+            #expect(!FileManager.default.fileExists(atPath: SidecarStore().url(for: url).path))
+        }
+        model.select(active)
+        model.settingsSync.isAutoSyncing = false
+        model.setValue(.saturation, 9)
+        model.saveNow()
+        await model.saves.wait(for: active)
+        let saved = SidecarStore().loadHistory(for: active)
+        #expect(saved.flatMap(\.steps).contains { $0.handoff?.task == run.id })
+        let reopened = try await readyEditor(in: folder, inbox: folder.appending(path: "new-inbox"))
+        defer { reopened.assistant.disableRequests() }
+        await reopened.historyTask?.value
+        let restoredRun = try #require(reopened.agentRuns.first)
+        #expect(restoredRun.id == run.id)
+        reopened.assistant.revisit(restoredRun, in: reopened)
+        reopened.assistant.restore(reopened)
+        #expect(reopened.recipe[.contrast] == 0 && reopened.recipe[.saturation] == 9 && reopened.recipe[.shadows] == 18)
+        #expect(reopened.agentRuns.isEmpty)
+        reopened.undo()
+        #expect(reopened.agentRuns.first?.id == run.id)
+        reopened.saveNow()
+        await reopened.saves.wait(for: active)
+    }
+}
+
+extension DesktopSessionTests {
+    @Test func `recovery respects later edits versions and a trimmed baseline`() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let model = try await readyEditor(in: folder)
+        defer { model.assistant.disableRequests() }
+        let first = UUID()
+        let second = UUID()
+        let initial = model.recipe
+        func automatic(_ values: [ParameterID: Double], task: UUID) {
+            let start = model.history[model.historyIndex].id
+            var recipe = model.recipe
+            for (key, value) in values {
+                recipe[key] = value
+            }
+            model.commit(
+                recipe,
+                .auto,
+                "Agent",
+                autoSyncs: false,
+                handoff: .init(task: task, start: start, started: Date(), role: .agent),
+            )
+        }
+        automatic([.contrast: 36, .saturation: 19, .shadows: 10], task: first)
+        #expect(model.agentRecovery(first)?.restored == initial)
+        model.setValue(.contrast, 18)
+        model.setValue(.contrast, 36)
+        automatic([.saturation: 40], task: second)
+        let current = model.recipe
+        model.restoreAgentRun(first)
+        #expect(model.recipe[.contrast] == 36 && model.recipe[.saturation] == 40 && model.recipe[.shadows] == 0)
+        model.undo()
+        #expect(model.recipe == current)
+        model.history.removeFirst()
+        model.historyIndex -= 1
+        #expect(model.agentRecovery(first) == nil)
+        model.restoreAgentRun(first)
+        #expect(model.recipe == current)
+        let other = HistorySession(steps: model.history, versionID: UUID())
+        model.clearHistory()
+        model.earlierSessions = [other]
+        #expect(model.agentRuns.isEmpty)
+        await model.saves.wait(for: folder.appending(path: "private-frame.CR3"))
     }
 }

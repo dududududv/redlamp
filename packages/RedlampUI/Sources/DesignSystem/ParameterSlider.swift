@@ -35,15 +35,23 @@ import SwiftUI
         let live = spec.availability.isLive && enabled
         let focused = model.focusedParameter == parameter
         HStack(spacing: 6) {
-            Text(label ?? spec.label)
-                .font(focused ? Theme.labelFont.weight(.semibold) : Theme.labelFont)
-                .foregroundStyle(focused ? Theme.accent : (isHovering && live ? Theme.labelHover : Theme.label))
-                .lineLimit(1)
-                .frame(width: Theme.labelWidth, alignment: .leading)
-                .contentShape(Rectangle())
-                .onTapGesture(count: 2) { model.resetSlider(parameter) }
-                .onTapGesture { model.focusedParameter = parameter }
+            HStack(spacing: 1) {
+                Text(label ?? spec.label)
+                    .font(focused ? Theme.labelFont.weight(.semibold) : Theme.labelFont)
+                    .foregroundStyle(focused ? Theme.accent : (isHovering && live ? Theme.labelHover : Theme.label))
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) { model.resetSlider(parameter) }
+                    .onTapGesture { model.focusedParameter = parameter }
 
+                if model.assistant.protected.contains(parameter) {
+                    Button { model.assistant.unlock(parameter) } label: { Image(systemName: "lock.fill").font(.caption)
+                    }
+                    .buttonStyle(.plain)
+                    .help(String(localized: "Keep manual value · Click to let the agent adjust this slider"))
+                }
+            }.frame(width: Theme.labelWidth)
             SliderTrack(
                 spec: spec,
                 value: model.sliderValue(parameter),

@@ -58,7 +58,7 @@
             try app.click(.identifier("assistant.edit"))
             try app.wait("control granted") { $0.assistant.driver == .agent }
             let original = try app.main { $0.recipe }
-            guard let grant = try app.main({ $0.assistant.code }) else { throw ScenarioFailure("No grant") }
+            guard var grant = try app.main({ $0.assistant.code }) else { throw ScenarioFailure("No grant") }
             func call(_ name: String, _ args: [String: Any] = [:]) throws -> [String: Any] {
                 let packet = try JSONSerialization.data(withJSONObject: ["name": name, "arguments": args])
                 let data = try DesktopLink.request(packet, code: grant)
@@ -67,7 +67,7 @@
                 }
                 return object
             }
-            guard let photo = try call("current_photo")["photo"] as? String else { throw ScenarioFailure("No photo") }
+            guard var photo = try call("current_photo")["photo"] as? String else { throw ScenarioFailure("No photo") }
             func turn() throws -> [String: Any] {
                 guard let revision = try call("agent_status")["revision"] as? String else {
                     throw ScenarioFailure("Missing revision")
@@ -90,6 +90,12 @@
             try capture("agent-user.png")
             try app.click(.identifier("assistant.handback"))
             try app.wait("back with agent") { $0.assistant.driver == .agent }
+            func refresh() throws {
+                _ = try call("current_recipe", ["photo": photo])
+                let frame = try call("preview", ["photo": photo, "size": 256])
+                try app.expect(frame["jpeg"] != nil, "No fresh preview")
+            }
+            try refresh()
             try edit([.exposure: -0.25, .contrast: 18])
             let after = try call("preview", ["photo": photo, "size": 256])
             try app.expect(
@@ -100,16 +106,55 @@
             prompt["message"] = "请把阴影调到你喜欢的亮度，完成后我会继续调整色彩。"
             let handoff = try call("request_user_action", prompt)
             try app.expect(handoff["paused"] as? Bool == true, "No handoff")
+            try app.drag(.slider(.shadows), from: CGPoint(x: 0.62, y: 0.5), by: CGVector(dx: 15, dy: 0))
+            let manual = try app.main { $0.recipe[.shadows] }
+            try app.expect(manual != 24, "Slider did not move")
             try capture("agent-input.png")
             try app.click(.identifier("assistant.handback"))
             try app.wait("user finished") { $0.assistant.driver == .agent }
+            try refresh()
+            let status = try call("agent_status")
+            try app.expect(status["protected"] as? [String] == [ParameterID.shadows.rawValue], "Manual choice lost")
             try edit([.saturation: 12])
             let finish = try call("finish_edit", turn())
             try app.expect(finish["finished"] as? Bool == true, "No delivery")
             try app.wait("released") { $0.assistant.code == nil }
             try capture("agent-finished.png")
+            let (center, zoom, edited) = try app.main { ($0.canvas.center, $0.canvas.zoomPercent, $0.recipe) }
+            try app.hold(.identifier("assistant.compare")) {
+                $0.previewingEdit == original.withGeometry(of: edited) && $0.recipe == edited
+                    && $0.canvas.center == center && $0.canvas.zoomPercent == zoom
+            }
+            try app.wait("released comparison") {
+                $0.previewingEdit == nil && $0.recipe == edited && $0.canvas.center == center && $0.canvas
+                    .zoomPercent == zoom
+            }
             try app.click(.identifier("assistant.restore"))
-            try app.wait("restored all rounds") { $0.recipe == original }
+            let restored = try app.main { $0.recipe }
+            var expected = original
+            expected[.shadows] = manual
+            expected.exposureAnchor = restored.exposureAnchor
+            try app.expect(restored == expected, "Restore changed a manual choice or left an agent edit")
+
+            // A second task must not inherit a credential, locks or an undo target from the first one.
+            DispatchQueue.global().async { _ = try? DesktopLink.request(message, code: inbox, timeout: 15) }
+            try app.wait("second editing request") { $0.assistant.pending != nil }
+            try app.click(.identifier("assistant.edit"))
+            try app.wait("second grant") { $0.assistant.driver == .agent }
+            guard let renewed = try app.main({ $0.assistant.code }), renewed != grant else {
+                throw ScenarioFailure("No fresh grant")
+            }
+            grant = renewed
+            guard let active = try call("current_photo")["photo"] as? String, active != photo else {
+                throw ScenarioFailure("Reused photo handle")
+            }
+            photo = active
+            try edit([.shadows: -15])
+            try app.click(.identifier("assistant.stop"))
+            try app.wait("stopped without delivering") { $0.assistant.code == nil && $0.recipe[.shadows] == -15 }
+            try capture("agent-stopped.png")
+            try app.click(.identifier("assistant.restore"))
+            try app.wait("second restore keeps the previous handoff") { $0.recipe == restored }
         }
 
         /// ⌘R (Show in Finder, in the Photo menu) and ⌘1 (Basic Panel, in a submenu of View), each after its menu was

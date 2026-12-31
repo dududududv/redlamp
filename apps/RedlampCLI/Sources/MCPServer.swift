@@ -67,7 +67,7 @@ final class MCPServer {
                 "capabilities": ["tools": [String: Any]()],
                 "serverInfo": ["name": "redlamp", "version": "1"],
                 "instructions": desktop ?
-                    "Start with current_photo. With controlAllowed, read current_recipe, apply_adjustments, inspect preview or histogram and iterate. Use the latest revision for each write. If paused, poll agent_status at one second intervals until agent, then reread recipe and image before editing. Call finish_edit when done. Never request files, paths or credentials." :
+                    "Start with current_photo. With controlAllowed, read current_recipe, apply_adjustments, inspect preview or histogram and iterate. Use the latest revision for each write. If paused, poll agent_status at one second intervals until agent, then reread recipe and image before editing. Exclude protected keys from every group. Call finish_edit when done. After a switch or denial, only use request_access at the user's explicit request. Never request files, paths or credentials." :
                     """
                     Redlamp's rendering engine and recipe library. Recipes are JSON (see the schema tool); \
                     render, compare and contact_sheet return images. Pass `run` to keep outputs in \
@@ -199,6 +199,11 @@ final class MCPServer {
         let photo = ["type": "string", "description": "Opaque ID returned by current_photo"]
         let revision = ["type": "string", "description": "Latest revision from current_recipe or apply_adjustments"]
         return [
+            tool(
+                "request_access",
+                "Ask again for the active photo only when the user explicitly requests a new session. Never retry automatically.",
+                [:],
+            ),
             tool("agent_status", "Poll during handoff. While driver is user or input, wait without editing.", [:]),
             tool(
                 "request_user_action",
@@ -286,7 +291,11 @@ final class MCPServer {
         if let legacy = ProcessInfo.processInfo.environment["REDLAMP_DESKTOP_SESSION"] {
             grant = legacy
         }
-        if grant == nil, !requested {
+        let fresh = name == "request_access"
+        guard !fresh || (arguments.isEmpty && ProcessInfo.processInfo.environment["REDLAMP_DESKTOP_SESSION"] == nil)
+        else { throw RPCError(code: -32602, message: "Fresh access unavailable") }
+        let name = fresh ? "current_photo" : name
+        if fresh || (grant == nil && !requested) {
             guard ["current_photo", "selection"].contains(name), arguments.isEmpty else {
                 throw RPCError(code: -32602, message: "Start with current_photo or selection.")
             }
@@ -302,15 +311,18 @@ final class MCPServer {
             let invitation = try JSONEncoder().encode(["client": clientName, "tool": name])
             let response = try DesktopLink.request(invitation, code: inbox, timeout: 65)
             let decision = try JSONDecoder().decode([String: String].self, from: response)
-            grant = decision["grant"]
             if let error = decision["error"] {
                 return ["isError": true, "content": [["type": "text", "text": error]]]
             }
+            grant = decision["grant"]
         }
         guard let code = grant else {
             return [
                 "isError": true,
-                "content": [["type": "text", "text": "Access denied. Reconnect to request again."]],
+                "content": [[
+                    "type": "text",
+                    "text": "Access denied. Wait for the user before calling request_access.",
+                ]],
             ]
         }
         let data = try JSONSerialization.data(withJSONObject: ["name": name, "arguments": arguments])

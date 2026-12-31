@@ -60,6 +60,33 @@ public final class SliderRowView: NSView {
     private let trackView: SliderTrackView
     /// Installed before attachment by rows supporting assistant proposals.
     public var indication: (@MainActor () -> SliderIndication?)?
+    private var lockButton: NSButton?
+    private var isLocked: (@MainActor () -> Bool)?
+    private var unlock: (@MainActor () -> Void)?
+
+    public func installUnlock(isLocked: @escaping @MainActor () -> Bool, unlock: @escaping @MainActor () -> Void) {
+        self.isLocked = isLocked
+        self.unlock = unlock
+        let button = NSButton(
+            image: NSImage(systemSymbolName: "lock.fill", accessibilityDescription: nil) ?? NSImage(),
+            target: self,
+            action: #selector(releaseLock),
+        )
+        button.isBordered = false
+        button.isHidden = true
+        button.imageScaling = .scaleProportionallyDown
+        button.contentTintColor = .secondaryLabelColor
+        button.toolTip = String(localized: "Keep manual value · Click to let the agent adjust this slider")
+        button.setAccessibilityLabel(button.toolTip)
+        button.setAccessibilityIdentifier("assistant.unlock." + (parameter?.rawValue ?? ""))
+        addSubview(button)
+        lockButton = button
+    }
+
+    @objc private func releaseLock() {
+        unlock?()
+    }
+
     private let valueView: ValueFieldView
     private let focusMarker = FocusMarkerView()
     private var trackers: [Tracker] = []
@@ -183,7 +210,9 @@ public final class SliderRowView: NSView {
     override public func layout() {
         super.layout()
         let height = bounds.height
-        labelView.frame = CGRect(x: 0, y: 0, width: Metrics.labelWidth, height: height)
+        let locked = lockButton?.isHidden == false
+        labelView.frame = CGRect(x: 0, y: 0, width: Metrics.labelWidth - (locked ? 16 : 0), height: height)
+        lockButton?.frame = CGRect(x: Metrics.labelWidth - 16, y: (height - 18) / 2, width: 18, height: 18)
         let column = valueColumnWidth ?? Metrics.valueWidth
         let valueX = bounds.width - column
         valueView.frame = CGRect(x: valueX, y: 0, width: column + ValueFieldView.wellPadding, height: height)
@@ -213,6 +242,10 @@ public final class SliderRowView: NSView {
         trackers = [
             Tracker { [weak self] in
                 guard let self else { return }
+                if let lockButton, let isLocked, lockButton.isHidden == isLocked() {
+                    lockButton.isHidden.toggle()
+                    needsLayout = true
+                }
                 let value = editor.sliderValue(parameter)
                 trackView.indication = indication?()
                 trackView.value = value
