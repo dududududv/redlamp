@@ -271,6 +271,11 @@ final class MCPServer {
                 ParameterID.assistantGlobal,
             ),
             edit(
+                "request_batch",
+                "Only when explicitly asked to edit the selection (2–64). Propose basic targets for the active photo. The user separately authorizes local previews, excludes photos and confirms the group. Transfer differences from pre-agent settings. A successful request pauses the session until the user decides. Never retry automatically.",
+                ParameterID.assistantTone,
+            ),
+            edit(
                 "apply_mask",
                 "Apply local adjustments to a device-detected subject, people or sky. Local exposure is EV. Repeat to update the same mask. Manual masks are never replaced.",
                 ParameterID.assistantLocal,

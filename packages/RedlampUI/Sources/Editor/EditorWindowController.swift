@@ -154,7 +154,8 @@ public final class EditorWindowController: NSWindowController, NSToolbarDelegate
             Tracker { [weak self, weak host] in
                 guard let self, let host else { return }
                 let assistant = model.assistant
-                host.isHidden = assistant.pending == nil && assistant.code == nil && assistant.ending == nil
+                host.isHidden = assistant.pending == nil && assistant.code == nil && assistant
+                    .ending == nil && !assistant.showsBatchResult(in: model)
                 let strip = model.makesRoomForFilmstrip || (model.filmstripVisible && model.keepsFilmstripShown)
                 bottom.constant = -64 - (strip ? model.filmstripHeight + PanelMetrics.inset : 0)
                 center.constant = ((model.leftPanelVisible ? PanelMetrics.sidebarNominal : 0)
@@ -438,6 +439,80 @@ private struct AssistantSurface: ViewModifier {
     }
 }
 
+private struct AgentBatchCard: View {
+    let session: DesktopSession
+    let plan: DesktopSession.SelectionPlan
+
+    var body: some View {
+        let batch = plan.batch
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Image(systemName: "photo.stack")
+                Text(verbatim: session.service).bold()
+                Text("Batch preview · \(plan.count) photos")
+                Spacer()
+                Button { session.stop() } label: { Image(systemName: "stop.fill").frame(width: 22, height: 22) }
+                    .buttonStyle(.plain).help(String(localized: "Stop")).automationIdentifier("assistant.stop")
+            }
+            if batch.preparing {
+                ProgressView(value: Double(batch.completed), total: Double(plan.count))
+                Text("Preparing comparison…").foregroundStyle(.secondary)
+            } else if batch.items.isEmpty {
+                Text(session.batchError ? "Preview failed. No changes were made." :
+                    "Compare locally before writing. You can exclude individual photos.")
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: plan.keys.map { "\($0.spec.label) \($0.spec.formatted(plan.target[$0]))" }
+                    .joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Before and after · Choose photos to include").font(.caption).foregroundStyle(.secondary)
+                ScrollView {
+                    LazyVStack(spacing: 10) {
+                        ForEach(batch.items) { item in
+                            Toggle(isOn: Binding(
+                                get: { batch.included.contains(item.id) },
+                                set: { batch.include(item, $0) },
+                            )) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    HStack(spacing: 5) {
+                                        Image(decorative: item.before, scale: 1).resizable().scaledToFit()
+                                        Image(decorative: item.after, scale: 1).resizable().scaledToFit()
+                                    }.frame(height: 78)
+                                    HStack {
+                                        Text(verbatim: item.id.url.lastPathComponent).lineLimit(1)
+                                            .truncationMode(.middle)
+                                        if item.edited {
+                                            Image(systemName: "slider.horizontal.3")
+                                        }
+                                        if item.clipping || item
+                                            .outlier {
+                                            Image(systemName: "exclamationmark.triangle")
+                                        }
+                                    }.font(.caption).foregroundStyle(.secondary)
+                                }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                            }.toggleStyle(.checkbox).disabled(item.fields.isEmpty)
+                        }
+                    }
+                }.frame(height: 218)
+            }
+            HStack {
+                Button("Cancel") { session.cancelSelection(plan.id) }
+                    .buttonStyle(ConsentButtonStyle(primary: false)).automationIdentifier("assistant.batch.cancel")
+                Spacer()
+                if batch.items.isEmpty {
+                    Button("Preview selected photos") { Task { await session.previewSelection(plan.id) } }
+                        .buttonStyle(ConsentButtonStyle(primary: true)).disabled(batch.preparing)
+                        .automationIdentifier("assistant.batch.preview")
+                } else {
+                    Button("Apply to \(batch.included.count) photos") { session.applySelection(plan.id) }
+                        .buttonStyle(ConsentButtonStyle(primary: true)).disabled(batch.included.isEmpty)
+                        .automationIdentifier("assistant.batch.apply")
+                }
+            }
+        }
+    }
+}
+
 private struct AssistantOverlay: View {
     @State private var expanded = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -475,6 +550,30 @@ private struct AssistantOverlay: View {
         if let item = session.pending {
             AssistantInvitation(session: session, item: item)
                 .id(item.id).padding(16).frame(width: 348)
+                .modifier(AssistantSurface()).fixedSize()
+        } else if session.showsBatchResult(in: model) {
+            let sync = model.settingsSync
+            HStack(spacing: 10) {
+                if let progress = sync.progress {
+                    ProgressView(value: Double(progress.done), total: Double(max(1, progress.total))).frame(width: 85)
+                    Text(verbatim: "\(progress.done) / \(progress.total)").monospacedDigit()
+                } else {
+                    Text(sync.report ?? String(localized: "Applied to \(sync.changedCount) photos")).lineLimit(2)
+                        .frame(maxWidth: 188).help(sync.report ?? "")
+                    if sync.canUndoAssistantBatch {
+                        Button("Undo assistant batch") {
+                            session.dismissBatchResult()
+                            model.undoSync()
+                        }.buttonStyle(DriverAction(manual: false)).automationIdentifier("assistant.batch.restore")
+                    }
+                }
+                Button { session.dismissBatchResult() } label: {
+                    Image(systemName: "xmark").frame(width: 24, height: 26)
+                }.buttonStyle(.plain).accessibilityLabel("Dismiss")
+            }.padding(8).modifier(AssistantSurface()).fixedSize()
+        } else if let plan = session.selectionPlan {
+            AgentBatchCard(session: session, plan: plan)
+                .id(plan.id).padding(16).frame(width: 368)
                 .modifier(AssistantSurface()).fixedSize()
         } else if session.code != nil || session.ending != nil {
             VStack(alignment: .leading, spacing: 0) {

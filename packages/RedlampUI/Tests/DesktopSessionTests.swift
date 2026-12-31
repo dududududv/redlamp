@@ -838,7 +838,8 @@ extension DesktopSessionTests {
 
 extension DesktopSessionTests {
     enum HandoffCase: CaseIterable {
-        case localMasks, priorUndo, mixedUndo, latePaste, repeatedControl, sameTurn, olderFirst, newerFirst, switched,
+        case batchRequest, localMasks, priorUndo, mixedUndo, latePaste, repeatedControl, sameTurn, olderFirst,
+             newerFirst, switched,
              largeSelection, calibration, decline, unlocked, trimmedUndo, dragExpiry, readOnly, trimmedRestore,
              afterTrim, newSync, lateAuto, lateReturn, professional, failedSave
     }
@@ -1113,6 +1114,57 @@ extension DesktopSessionTests {
             for key in controls.keys where key != .hueRed {
                 #expect(model.recipe[key] == original[key])
             }
+        case .batchRequest:
+            _ = NSApplication.shared
+            model.onShowAssistant = {}
+            let controller = EditorWindowController(
+                model: model,
+                theme: ThemeSettings(),
+                onOpen: {},
+                onExport: {},
+                onExportWithPrevious: {},
+            )
+            let window = try #require(controller.window)
+            let root = try #require(window.contentView)
+            let overlay = try #require(root.subviews.last)
+            func checkCard() async throws {
+                try await Task.sleep(for: .milliseconds(120))
+                root.layoutSubtreeIfNeeded()
+                #expect(!window.isKeyWindow && !window.isVisible)
+                #expect(!overlay.isHidden && root.bounds.contains(overlay.frame))
+                #expect(overlay.frame.width >= 360 && overlay.frame.width < 410)
+            }
+            let original = model.recipe
+            let bad = try await send("request_batch", [.curveLights: 17])
+            #expect(bad["error"] != nil && session.selectionPlan == nil)
+            let pending = try await send("request_batch", [.contrast: 16])
+            try #require(pending["pending"] as? Bool == true)
+            let first = try #require(session.selectionPlan)
+            try await checkCard()
+            #expect(session.driver == .input && first.batch.items.isEmpty && !first.batch.preparing)
+            session.handBack()
+            #expect(session.driver == .input && !session.applySelection(first.id))
+            session.cancelSelection(first.id)
+            session.handBack()
+            await session.previewSelection(first.id)
+            #expect(first.batch.items.isEmpty && model.recipe == original)
+            _ = try await send("request_batch", [.contrast: 16])
+            let plan = try #require(session.selectionPlan)
+            await session.previewSelection(plan.id)
+            try #require(plan.batch.items.count == 2)
+            try await checkCard()
+            #expect(model.recipe == original && store.load(for: other) == nil)
+            for row in plan.batch.items {
+                plan.batch.include(row, row.id.url != active)
+            }
+            try #require(session.applySelection(plan.id))
+            await model.settingsSync.idle()
+            #expect(session.code == nil && model.recipe == original)
+            #expect(session.showsBatchResult(in: model))
+            #expect(store.load(for: other)?.recipe[.contrast] == 16)
+            model.undoSync()
+            await model.settingsSync.idle()
+            #expect(store.load(for: other) == nil)
         case .localMasks:
             let stub = try #require(engine as? StubEngine)
             let absent = try await send("apply_mask", [.localExposure: 1], extra: ["target": "sky"])

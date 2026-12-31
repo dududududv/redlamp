@@ -4108,3 +4108,12 @@
 
 "Editing is unavailable. Wait for the current operation to finish or allow parameters only." = "当前无法调色。请等待操作结束，或仅允许读取参数。";
 "Adjusting mask" = "正在调整局部蒙版";
+"Batch preview · %lld photos" = "批量预览 · %lld 张";
+"Compare locally before writing. You can exclude individual photos." = "仅在本机生成对比图，逐张勾选后再写入。";
+"Preview failed. No changes were made." = "无法生成预览，未写入批量调整。";
+"Before and after · Choose photos to include" = "左侧调整前，右侧调整后 · 勾选要写入的照片";
+"Preview selected photos" = "预览所选照片";
+"Batch declined" = "已取消批量调整";
+"Request batch preview" = "请求批量预览";
+"Apply to %lld photos" = "应用到 %lld 张";
+"Applied to %lld photos" = "已应用到 %lld 张";

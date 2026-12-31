@@ -238,6 +238,9 @@ public final class DesktopSession {
 
     func userEdited(from old: EditRecipe, to next: EditRecipe) {
         guard driver != nil, !writing, old != next else { return }
+        if let plan = selectionPlan {
+            cancelSelection(plan.id)
+        }
         takeOver()
         guard let handoffBase else { return }
         let changed = ParameterID.assistantGlobal.filter { handoffBase[$0] != next[$0] }
@@ -265,6 +268,7 @@ public final class DesktopSession {
     }
 
     func handBack() {
+        guard selectionPlan == nil else { return }
         guard driver == .user || driver == .input, let model = editor, valid(model),
               !model.isReadOnly, !model.isModalDialogOpen, model.editStart == nil else { return }
         requireRefresh()
@@ -468,6 +472,7 @@ public final class DesktopSession {
             review.begin(model)
         }
         dismissDelivery()
+        batchReceipt = nil
         editor = model
         photos = addresses
         current = index
@@ -524,6 +529,8 @@ public final class DesktopSession {
         needsImage = false
         requests = []
         localLayers = [:]
+        selectionPlan?.batch.reset()
+        selectionPlan = nil
         lastStep = nil
         if let pending {
             decline(pending.id)
@@ -576,6 +583,7 @@ public final class DesktopSession {
         }
         let action: String
         switch name {
+        case "request_batch": action = String(localized: "Request batch preview")
         case "apply_mask": action = String(localized: "Adjusting mask")
         case "apply_adjustments": action = String(localized: "Adjusting sliders")
         case "request_user_action": action = String(localized: "Needs your input")
@@ -611,6 +619,88 @@ public final class DesktopSession {
             stop(.finished)
         }
         return result
+    }
+
+    /// Requests never render neighbors. Only the local "Preview" button can start
+    /// the worker. No thumbnail, name, mask or neighbor recipe crosses the link.
+    struct SelectionPlan: Identifiable {
+        let id: UUID
+        let count: Int
+        let base, source, target: EditRecipe
+        let keys: [ParameterID]
+        let batch: AdjustmentBatch
+    }
+
+    private(set) var selectionPlan: SelectionPlan?
+    private(set) var batchError = false
+    private var batchReceipt: UUID?
+
+    func showsBatchResult(in model: EditorModel) -> Bool {
+        guard let batchReceipt, code == nil, pending == nil else { return false }
+        let sync = model.settingsSync
+        return (sync.progress != nil || sync.canUndoAssistantBatch || sync.report != nil) && sync
+            .lastBatch == batchReceipt
+    }
+
+    func dismissBatchResult() {
+        batchReceipt = nil
+    }
+
+    private func currentPlan(_ id: UUID, _ model: EditorModel) -> Bool {
+        guard let plan = selectionPlan, plan.id == id, driver == .input, valid(model),
+              !model.isReadOnly, model.recipe == plan.base, model.editStart == nil,
+              !model.isModalDialogOpen, model.settingsSync.progress == nil else { return false }
+        return true
+    }
+
+    func previewSelection(_ id: UUID) async {
+        guard let model = editor, let plan = selectionPlan, currentPlan(id, model),
+              plan.batch.items.isEmpty, !plan.batch.preparing else { return }
+        batchError = false
+        record(String(localized: "Preview selected photos"))
+        do {
+            try await plan.batch.prepare(
+                model,
+                base: plan.base,
+                source: plan.source,
+                target: plan.target,
+                fields: plan.keys,
+                referenceImage: nil,
+                consent: { self.currentPlan(id, model) },
+            )
+        } catch {
+            if selectionPlan?.id == id {
+                batchError = true
+            }
+        }
+    }
+
+    func cancelSelection(_ id: UUID) {
+        guard selectionPlan?.id == id else { return }
+        selectionPlan?.batch.reset()
+        selectionPlan = nil
+        record(String(localized: "Batch declined"))
+        // Require an explicit handback after refusal.
+        driver = .user
+    }
+
+    @discardableResult func applySelection(_ id: UUID) -> Bool {
+        guard let model = editor, let plan = selectionPlan, currentPlan(id, model),
+              !plan.batch.preparing, !plan.batch.included.isEmpty,
+              plan.batch.items.map(\.id) == photos else { return false }
+        // Revoke the remote capability before the reviewed settings enter the sync queue.
+        selectionPlan = nil
+        record(String(localized: "Assistant batch"))
+        stop(.finished)
+        do {
+            try plan.batch.apply(model)
+            dismissDelivery()
+            batchReceipt = model.settingsSync.lastBatch
+            return true
+        } catch {
+            record(String(localized: "Request blocked"), failed: true)
+            return false
+        }
     }
 
     private func adjustMask(
@@ -719,7 +809,7 @@ public final class DesktopSession {
                     "protected": protected.map(\.rawValue).sorted(), "parameters": values,
                     "revision": revision.uuidString,
                 ]
-            case "apply_adjustments", "apply_mask", "request_user_action", "finish_edit":
+            case "apply_adjustments", "apply_mask", "request_batch", "request_user_action", "finish_edit":
                 guard driver == .agent, external, !model.isReadOnly, model.editStart == nil,
                       !model.isModalDialogOpen, args["photo"] as? String == id else {
                     return Self.failure("Current photo control required.")
@@ -742,7 +832,9 @@ public final class DesktopSession {
                     result = ["driver": "input", "paused": true]
                 } else {
                     let local = tool == "apply_mask"
-                    let allowed = local ? ParameterID.assistantLocal : ParameterID.assistantGlobal
+                    let allowed = local ? ParameterID
+                        .assistantLocal :
+                        (tool == "request_batch" ? ParameterID.assistantTone : ParameterID.assistantGlobal)
                     guard args.count == (local ? 5 : 4), let raw = args["request"] as? String,
                           let token = UUID(uuidString: raw), !requests.contains(token), requests.count < 256,
                           let items = args["adjustments"] as? [[String: Any]],
@@ -762,6 +854,36 @@ public final class DesktopSession {
                     guard model.editStart == nil, model.history.indices.contains(model.historyIndex),
                           model.history.prefix(model.historyIndex + 1).contains(where: { $0.id == startStep }) else {
                         return Self.failure("History changed. End the session and request fresh access.")
+                    }
+                    if tool == "request_batch" {
+                        guard (2 ... 64).contains(photos.count), model.settingsSync.progress == nil else {
+                            return Self.failure("Select 2 to 64 photos and wait for sync.")
+                        }
+                        let source = activityID.flatMap { model.agentRecovery($0)?.restored } ?? recipe
+                        var target = recipe
+                        for (key, value) in values {
+                            target[key] = key.spec.quantize(value)
+                        }
+                        let keys = allowed
+                            .filter { values[$0] != nil && (source[$0] != target[$0] || recipe[$0] != target[$0]) }
+                        guard !keys.isEmpty else { return Self.failure("No changes") }
+                        requests.insert(token)
+                        pause(.input)
+                        batchError = false
+                        selectionPlan = SelectionPlan(
+                            id: UUID(),
+                            count: photos.count,
+                            base: recipe,
+                            source: source,
+                            target: target,
+                            keys: keys,
+                            batch: AdjustmentBatch(),
+                        )
+                        return try JSONSerialization.data(withJSONObject: [
+                            "driver": "input",
+                            "paused": true,
+                            "pending": true,
+                        ])
                     }
                     if local {
                         guard let target = args["target"] as? String, let kind = MaskKind(rawValue: target),

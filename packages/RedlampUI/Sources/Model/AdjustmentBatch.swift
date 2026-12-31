@@ -94,6 +94,25 @@ public final class AdjustmentBatch {
     }
 
     func prepare(_ model: EditorModel, from draft: AdjustmentReview.Draft) async throws {
+        try await prepare(
+            model,
+            base: draft.base,
+            source: draft.base,
+            target: draft.recipe,
+            fields: draft.fields,
+            referenceImage: draft.reference == nil ? nil : draft.before,
+        )
+    }
+
+    func prepare(
+        _ model: EditorModel,
+        base original: EditRecipe,
+        source: EditRecipe,
+        target: EditRecipe,
+        fields keys: [ParameterID],
+        referenceImage: CGImage?,
+        consent: (() -> Bool)? = nil,
+    ) async throws {
         let photos = model.selectedAddresses
         guard (2 ... 64).contains(photos.count), Set(photos).count == photos.count,
               let worker = model.makeWorkerEngine?(), worker !== model.engine else { throw Failure.unavailable }
@@ -107,11 +126,11 @@ public final class AdjustmentBatch {
         }
         var rows = [Item](), measures = [PhotoSharpness](), lighting = [SceneLight]()
         guard let activeIndex = photos.firstIndex(where: { $0 == model.activeAddress }),
-              draft.fields.allSatisfy({ AdjustmentReview.controls.contains($0) }) else { throw Failure.invalid }
-        let reference = try SceneLight(image: draft.before, balance: model.info?.asShotWhiteBalance)
+              keys.allSatisfy({ AdjustmentReview.controls.contains($0) }) else { throw Failure.invalid }
+        let reference = try referenceImage.map { try SceneLight(image: $0, balance: model.info?.asShotWhiteBalance) }
         func check() throws {
             try Task.checkCancellation()
-            guard model.allowsBatchEdits, token == ticket, model.recipe == draft.base,
+            guard consent?() ?? model.allowsBatchEdits, token == ticket, model.recipe == original,
                   model.selectedAddresses == photos,
                   model.settingsSync.progress == nil else { throw Failure.stale }
         }
@@ -162,16 +181,16 @@ public final class AdjustmentBatch {
             lighting.append(scene)
             // Reference matching is relative to the active frame. Nudge only
             // small same-light variations. Never brighten an outlier blindly.
-            let variation = reference.brightness - scene.brightness
-            let compensate = draft.reference != nil && !active && scene.similar(to: reference) && abs(variation) <= 1.25
+            let variation = (reference?.brightness ?? scene.brightness) - scene.brightness
+            let compensate = !active && reference.map { scene.similar(to: $0) } == true && abs(variation) <= 1.25
             let anchor = await active ? model.anchored(base) : base.anchored(model.anchor(
                 forPhotoAt: url,
                 process: base.processVersion,
             ))
             func transfer(_ amount: Double) -> EditRecipe {
                 var next = anchor
-                for field in draft.fields {
-                    var delta = draft.recipe[field] - draft.base[field]
+                for field in keys {
+                    var delta = target[field] - (active ? original[field] : source[field])
                     if field == .exposure, compensate {
                         delta += max(-0.35, min(0.35, variation * 0.5))
                     }
@@ -199,7 +218,7 @@ public final class AdjustmentBatch {
                 }
             }
             try check()
-            let fields = draft.fields.filter { base[$0] != next[$0] }
+            let fields = keys.filter { base[$0] != next[$0] }
             measures.append(measure)
             rows.append(Item(
                 id: photo,
