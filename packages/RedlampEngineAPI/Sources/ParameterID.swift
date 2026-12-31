@@ -416,3 +416,26 @@ public enum FrameStyle: Int, CaseIterable, Sendable {
         }
     }
 }
+
+/// Explicit capability lists shared by the desktop bridge and its JSON schema.
+/// New recipe parameters do not automatically become remotely writable.
+public extension ParameterID {
+    static let assistantTone: [ParameterID] = [
+        .exposure, .contrast, .highlights, .shadows, .whites, .blacks, .texture, .clarity, .dehaze, .vibrance,
+        .saturation,
+    ]
+    static let assistantGlobal: [ParameterID] = assistantTone + [
+        .temperature, .tint, .curveHighlights, .curveLights, .curveDarks, .curveShadows,
+        .hueRed, .hueOrange, .hueYellow, .hueGreen, .hueAqua, .hueBlue, .huePurple, .hueMagenta, .saturationRed,
+        .saturationOrange, .saturationYellow, .saturationGreen, .saturationAqua, .saturationBlue, .saturationPurple,
+        .saturationMagenta, .luminanceRed, .luminanceOrange, .luminanceYellow, .luminanceGreen, .luminanceAqua,
+        .luminanceBlue, .luminancePurple, .luminanceMagenta,
+        .gradeShadowsHue, .gradeShadowsSaturation, .gradeShadowsLuminance,
+        .gradeMidtonesHue, .gradeMidtonesSaturation, .gradeMidtonesLuminance,
+        .gradeHighlightsHue, .gradeHighlightsSaturation, .gradeHighlightsLuminance,
+        .gradeGlobalHue, .gradeGlobalSaturation, .gradeGlobalLuminance, .gradeBlending, .gradeBalance,
+        .sharpenAmount, .sharpenRadius, .sharpenDetail, .sharpenMasking, .noiseLuminance, .noiseLuminanceDetail,
+        .noiseLuminanceContrast, .noiseColor, .noiseColorDetail, .noiseColorSmoothness,
+        .lensDistortion, .lensVignetting, .lensVignettingMidpoint,
+    ]
+}

@@ -238,7 +238,7 @@ public final class DesktopSession {
         guard driver != nil, !writing, old != next else { return }
         takeOver()
         guard let handoffBase else { return }
-        let changed = AdjustmentReview.controls.filter { handoffBase[$0] != next[$0] }
+        let changed = ParameterID.assistantGlobal.filter { handoffBase[$0] != next[$0] }
         let locks = previousLocks.union(changed)
         if protected != locks {
             protected = locks
@@ -608,6 +608,17 @@ public final class DesktopSession {
         return result
     }
 
+    private func writable(_ key: ParameterID, model: EditorModel) -> Bool {
+        guard key.spec.availability.isLive else { return false }
+        if key == .temperature || key == .tint {
+            return model.info?.supportsWhiteBalance == true
+        }
+        if let panel = SwitchablePanel(holding: key) {
+            return model.recipe.isOn(panel)
+        }
+        return true
+    }
+
     private func execute(_ request: Data) async -> Data {
         guard let model = editor, valid(model),
               let object = try? JSONSerialization.jsonObject(with: request) as? [String: Any],
@@ -638,6 +649,13 @@ public final class DesktopSession {
                     "photo": id,
                     "process": recipe.processVersion,
                     "treatment": recipe.treatment.rawValue,
+                    "whiteBalance": recipe.whiteBalanceMode.rawValue,
+                    "ranges": Dictionary(uniqueKeysWithValues: ParameterID.assistantGlobal.filter { writable(
+                        $0,
+                        model: model,
+                    ) }.map {
+                        ($0.rawValue, [$0.spec.range.lowerBound, $0.spec.range.upperBound])
+                    }),
                     "protected": protected.map(\.rawValue).sorted(), "parameters": values,
                     "revision": revision.uuidString,
                 ]
@@ -667,7 +685,7 @@ public final class DesktopSession {
                           let token = UUID(uuidString: raw), !requests.contains(token), requests.count < 256,
                           let items = args["adjustments"] as? [[String: Any]],
                           let data = try? JSONSerialization.data(withJSONObject: ["adjustments": items]),
-                          let values = try? AdjustmentReview.parse(data) else {
+                          let values = try? AdjustmentReview.parse(data, controls: ParameterID.assistantGlobal) else {
                         return Self.failure("Invalid, duplicate or exhausted slider request.")
                     }
                     guard !needsRecipe, !needsImage else {
@@ -684,12 +702,24 @@ public final class DesktopSession {
                         return Self.failure("History changed. End the session and request fresh access.")
                     }
                     var next = recipe
-                    let fields = AdjustmentReview.controls.filter { values[$0] != nil && values[$0] != recipe[$0] }
+                    guard values.keys.allSatisfy({ writable($0, model: model) }) else {
+                        return Self.failure("Unavailable parameter or disabled panel. See current_recipe ranges.")
+                    }
+                    let fields = ParameterID.assistantGlobal.filter { key in
+                        values[key].map { key.spec.quantize($0) != recipe[key] } ?? false
+                    }
                     guard !fields.isEmpty else { return Self.failure("No changes") }
                     for key in fields {
                         if let value = values[key] {
-                            next[key] = value
+                            next[key] = key.spec.quantize(value)
                         }
+                    }
+                    if fields.contains(.temperature) || fields.contains(.tint) {
+                        next.whiteBalanceMode = model.matchesAsShot(next) ? .asShot : .custom
+                    }
+                    if fields.contains(.lensDistortion) {
+                        model.constrainCrop(&next)
+                        guard next.crop == recipe.crop else { return Self.failure("Would change the manual crop.") }
                     }
                     requests.insert(token)
                     revision = UUID()
@@ -702,7 +732,12 @@ public final class DesktopSession {
                         "\(key.spec.label) \(key.spec.formatted(model.recipe[key]))"
                     }.joined(separator: " · ")
                     lastStep = fields.count > 2 ? summary + " · +\(fields.count - 2)" : summary
-                    result = ["applied": true, "revision": revision.uuidString]
+                    result = [
+                        "applied": true,
+                        "revision": revision.uuidString,
+                        "values": Dictionary(uniqueKeysWithValues: fields
+                            .map { ($0.rawValue, model.recipe[$0]) }),
+                    ]
                 }
             case "propose_adjustment":
                 guard args.count == 3, review.enabled, args["photo"] as? String == id,

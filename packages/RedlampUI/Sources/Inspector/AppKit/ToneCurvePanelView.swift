@@ -37,7 +37,7 @@ import SwiftUI
                 editor: model,
             ),
         ] + [ParameterID.curveHighlights, .curveLights, .curveDarks, .curveShadows].map {
-            SliderRowView(parameter: $0, editor: model)
+            PanelRows(model: model).slider($0)
         }
         let point: [NSView] = [
             PointValuesView(model: model, state: state),

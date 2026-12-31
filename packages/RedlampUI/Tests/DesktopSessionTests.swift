@@ -840,7 +840,7 @@ extension DesktopSessionTests {
     enum HandoffCase: CaseIterable {
         case priorUndo, mixedUndo, latePaste, repeatedControl, sameTurn, olderFirst, newerFirst, switched,
              largeSelection, calibration, decline, unlocked, trimmedUndo, dragExpiry, readOnly, trimmedRestore,
-             afterTrim, newSync, lateAuto, lateReturn, failedSave
+             afterTrim, newSync, lateAuto, lateReturn, professional, failedSave
     }
 
     @Test(arguments: HandoffCase.allCases)
@@ -1064,6 +1064,55 @@ extension DesktopSessionTests {
             #expect(session.canRestore)
             session.restore(model)
             #expect(model.recipe[.contrast] == 0)
+        case .professional:
+            let grant = try #require(session.code)
+            let info = try await request(grant, "current_photo")
+            let photo = try #require(info["photo"] as? String)
+            let original = model.recipe
+            func send(
+                _ tool: String,
+                _ values: [ParameterID: Double],
+                extra: [String: Any] = [:],
+            ) async throws -> [String: Any] {
+                let state = try await request(grant, "current_recipe", ["photo": photo])
+                let revision = try #require(state["revision"] as? String)
+                _ = try await request(grant, "histogram", ["photo": photo])
+                var packet: [String: Any] = [
+                    "photo": photo,
+                    "request": UUID().uuidString,
+                    "revision": revision,
+                    "adjustments": values
+                        .map { ["key": $0.key.rawValue, "value": $0.value] as [String: Any] },
+                ]
+                packet.merge(extra) { _, v in v }
+                return try await request(grant, tool, packet)
+            }
+            let invalid = try await send("apply_adjustments", [.exposure: 1, .sharpenRadius: 100])
+            #expect(invalid["error"] != nil && model.recipe == original)
+            let blocked = try await send("apply_adjustments", [.temperature: 5350, .contrast: 30])
+            #expect(blocked["error"] != nil && model.recipe == original)
+            let controls: [ParameterID: Double] = [
+                .curveLights: 10,
+                .hueRed: 11,
+                .gradeMidtonesSaturation: 25,
+                .sharpenRadius: 1.5,
+                .lensVignetting: 19,
+            ]
+            let result = try await send("apply_adjustments", controls)
+            try #require(result["applied"] as? Bool == true)
+            for (key, value) in controls {
+                #expect(model.recipe[key] == value)
+            }
+            model.setValue(.hueRed, 17)
+            session.handBack()
+            let conflict = try await send("apply_adjustments", [.hueRed: 18, .gradeMidtonesSaturation: 10])
+            #expect(conflict["error"] != nil && model.recipe[.gradeMidtonesSaturation] == 25)
+            session.stop()
+            session.restore(model)
+            #expect(model.recipe[.hueRed] == 17)
+            for key in controls.keys where key != .hueRed {
+                #expect(model.recipe[key] == original[key])
+            }
         case .failedSave:
             let files = FileManager.default
             try files.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)

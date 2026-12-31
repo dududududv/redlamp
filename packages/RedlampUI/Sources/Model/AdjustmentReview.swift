@@ -10,10 +10,7 @@ import RedlampLibrary
 /// One proposed edit, never installed as a hover recipe or written to the document until accepted.
 @MainActor @Observable
 public final class AdjustmentReview {
-    public nonisolated static let controls: [ParameterID] = [
-        .exposure, .contrast, .highlights, .shadows, .whites, .blacks, .texture, .clarity, .dehaze, .vibrance,
-        .saturation,
-    ]
+    public nonisolated static let controls = ParameterID.assistantTone
     public enum Failure: Error { case unavailable, invalid, stale, busy, unchanged }
     public struct Draft {
         public let id: UUID
@@ -94,8 +91,11 @@ public final class AdjustmentReview {
         return model
     }
 
-    /// Only scalar tone controls. Ignore no fields silently and never clamp an external edit.
-    public nonisolated static func parse(_ data: Data) throws -> [ParameterID: Double] {
+    /// Callers must explicitly opt into non-tone controls. Ignore no fields silently and never clamp an external edit.
+    public nonisolated static func parse(
+        _ data: Data,
+        controls: [ParameterID] = ParameterID.assistantTone,
+    ) throws -> [ParameterID: Double] {
         guard data.count <= 16384,
               let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               object.count == 1, let items = object["adjustments"] as? [[String: Any]],

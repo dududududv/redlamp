@@ -204,6 +204,27 @@ final class MCPServer {
             "type": "string",
             "description": "Copy the latest revision string exactly from current_recipe or the last successful write. Preserve case.",
         ]
+        func edit(_ name: String, _ description: String, _ keys: [ParameterID]) -> [String: Any] {
+            let args: [String: Any] = [
+                "photo": photo, "revision": revision, "request": ["type": "string", "format": "uuid"],
+                "adjustments": [
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": keys.count,
+                    "items": ["type": "object", "properties": [
+                        "key": ["type": "string", "enum": keys.map(\.rawValue)],
+                        "value": ["type": "number"],
+                    ], "required": ["key", "value"], "additionalProperties": false] as [String: Any],
+                ] as [String: Any],
+            ]
+            return tool(
+                name,
+                description +
+                    " Use a new UUID per request and a JSON array of {key,value} objects with numeric values.",
+                args,
+                required: ["photo", "revision", "request", "adjustments"],
+            )
+        }
         return [
             tool(
                 "request_access",
@@ -241,42 +262,10 @@ final class MCPServer {
                 ["photo": photo],
                 required: ["photo"],
             ),
-            tool(
+            edit(
                 "apply_adjustments",
-                "Apply 1–11 absolute targets atomically to the active photo, one new UUID per round. Pass adjustments as a JSON array of {key, value} objects, with numeric values. Exposure in EV (-5…5), others -100…100. Inspect the new render before continuing.",
-                [
-                    "photo": photo, "revision": revision, "request": ["type": "string", "format": "uuid"],
-                    "adjustments": [
-                        "type": "array",
-                        "minItems": 1,
-                        "maxItems": 11,
-                        "items": [
-                            "type": "object",
-                            "properties": [
-                                "key": [
-                                    "type": "string",
-                                    "enum": [
-                                        "basic.exposure",
-                                        "basic.contrast",
-                                        "basic.highlights",
-                                        "basic.shadows",
-                                        "basic.whites",
-                                        "basic.blacks",
-                                        "basic.texture",
-                                        "basic.clarity",
-                                        "basic.dehaze",
-                                        "basic.vibrance",
-                                        "basic.saturation",
-                                    ],
-                                ],
-                                "value": ["type": "number"],
-                            ],
-                            "required": ["key", "value"],
-                            "additionalProperties": false,
-                        ],
-                    ],
-                ],
-                required: ["photo", "revision", "request", "adjustments"],
+                "Apply absolute targets to the active photo atomically. Use current_recipe ranges [min,max] and omit protected keys. Inspect preview after each write.",
+                ParameterID.assistantGlobal,
             ),
             tool(
                 "preview",

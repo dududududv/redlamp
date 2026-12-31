@@ -518,7 +518,7 @@ private struct AssistantOverlay: View {
                     if manual, !session.protected.isEmpty {
                         Label("Keep \(session.protected.count) manual", systemImage: "lock.fill")
                             .font(.caption).opacity(0.78)
-                            .help(String(localized: "Unlock individual sliders in Basic"))
+                            .help(String(localized: "Unlock individual sliders in the editor"))
                     }
                     if session.instruction != nil || expanded && !manual {
                         Spacer(minLength: 0)

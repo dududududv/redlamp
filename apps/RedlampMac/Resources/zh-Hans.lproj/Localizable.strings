@@ -4089,7 +4089,7 @@
 "This photo only · Auto Sync paused" = "仅调这张 · 自动同步已暂停";
 "This photo only" = "仅当前照片";
 "Keep %lld manual" = "保留手调 %lld 项";
-"Unlock individual sliders in Basic" = "在「基本」面板逐项解锁";
+"Unlock individual sliders in the editor" = "在编辑面板逐项解锁";
 "Undo this agent’s changes and keep your edits" = "仅撤回本次自动调整，保留手动修改";
 "Dismiss · Find agent edits in History" = "收起，稍后可在「历史记录」中查看";
 "End access and keep current adjustments" = "结束授权，保留当前效果";

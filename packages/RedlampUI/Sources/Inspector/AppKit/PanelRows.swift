@@ -15,7 +15,15 @@ struct PanelRows {
         label: String? = nil,
         enabled: @escaping @MainActor () -> Bool = { true },
     ) -> SliderRowView {
-        SliderRowView(parameter: parameter, label: label, editor: model, enabled: enabled)
+        let row = SliderRowView(parameter: parameter, label: label, editor: model, enabled: enabled)
+        if ParameterID.assistantGlobal.contains(parameter) {
+            row.installUnlock(
+                isLocked: { [weak model] in model?.assistant.protected.contains(parameter) == true },
+                unlock: { [weak model] in model?.assistant.unlock(parameter) },
+            )
+            row.indication = { [weak model] in model?.assistantSliders.indication(for: parameter) }
+        }
+        return row
     }
 
     func sliders(_ parameters: [ParameterID]) -> [NSView] {

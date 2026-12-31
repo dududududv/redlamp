@@ -2345,7 +2345,7 @@ public final class EditorModel {
         }
     }
 
-    private func matchesAsShot(_ candidate: EditRecipe) -> Bool {
+    func matchesAsShot(_ candidate: EditRecipe) -> Bool {
         guard let wb = info?.asShotWhiteBalance else { return false }
         return abs(candidate[.temperature] - ParameterID.temperature.spec.quantize(wb.temperature)) < 1
             && abs(candidate[.tint] - ParameterID.tint.spec.quantize(wb.tint)) < 0.5

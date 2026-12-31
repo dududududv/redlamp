@@ -221,7 +221,7 @@ extension EditorModel {
             let excluded = mark.map { $0.role == .agent && omitted.contains($0.task) } ?? false
             if mark?.role != .restore {
                 let locked = steps[index].handoff?.locked
-                for key in AdjustmentReview.controls
+                for key in ParameterID.assistantGlobal
                     where actual[key] != next[key] || locked?.contains(key.rawValue) == true {
                     if !excluded {
                         replay[key] = next[key]
@@ -229,6 +229,9 @@ extension EditorModel {
                     } else if mark?.task == id {
                         affected.insert(key)
                     }
+                }
+                if !excluded, actual.whiteBalanceMode != next.whiteBalanceMode {
+                    replay.whiteBalanceMode = next.whiteBalanceMode
                 }
                 if actual.exposureAnchor != next.exposureAnchor {
                     pristine = excluded ? actual : nil
@@ -240,6 +243,14 @@ extension EditorModel {
         var restored = recipe
         for key in affected where actual[key] == recipe[key] {
             restored[key] = replay[key]
+        }
+        // Parameter setters enable their panel. Never undo a later manual bypass.
+        restored.panelsOff = recipe.panelsOff
+        if restored[.temperature] != recipe[.temperature] || restored[.tint] != recipe[.tint] {
+            restored.whiteBalanceMode = replay.whiteBalanceMode
+            if restored.whiteBalanceMode == .asShot, !matchesAsShot(restored) {
+                restored.whiteBalanceMode = .custom
+            }
         }
         // Only remove the implicit first-edit anchor when returning to the pristine
         // recipe. A later target calibration belongs to the photographer.
@@ -271,6 +282,6 @@ extension EditorModel {
             anchors: false,
             handoff: .init(task: id, start: run.start, started: run.date, role: .restore),
         )
-        assistantSliders.show(from: previous, to: recipe, fields: AdjustmentReview.controls)
+        assistantSliders.show(from: previous, to: recipe, fields: ParameterID.assistantGlobal)
     }
 }
