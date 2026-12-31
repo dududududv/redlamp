@@ -156,7 +156,11 @@ public final class EditorWindowController: NSWindowController, NSToolbarDelegate
                 let assistant = model.assistant
                 host.isHidden = assistant.pending == nil && assistant.code == nil && assistant
                     .ending == nil && !assistant.showsBatchResult(in: model)
-                let strip = model.makesRoomForFilmstrip || (model.filmstripVisible && model.keepsFilmstripShown)
+                #if DEBUG || REDLAMP_PROFILING
+                    let strip = model.makesRoomForFilmstrip || (model.filmstripVisible && model.keepsFilmstripShown)
+                #else
+                    let strip = model.makesRoomForFilmstrip
+                #endif
                 bottom.constant = -64 - (strip ? model.filmstripHeight + PanelMetrics.inset : 0)
                 center.constant = ((model.leftPanelVisible ? PanelMetrics.sidebarNominal : 0)
                     - (model.rightPanelVisible ? PanelMetrics.inspectorNominal : 0)) / 2
