@@ -35,7 +35,7 @@ struct LandscapePickerView: View {
                     .automationIdentifier("masks.landscape.cancel")
                 Spacer()
                 Button(createTitle) {
-                    Task { await model.createLandscapeMasks() }
+                    model.startLocalEdit { await model.createLandscapeMasks() }
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(!picker.canCreate || model.aiMaskProgress != nil)

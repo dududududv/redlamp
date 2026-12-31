@@ -69,7 +69,7 @@ public extension EditorModel {
     func pasteSettings() {
         guard let clipboard else { return }
         if activeEditBeside != nil {
-            guard assistant.driver == nil else { return }
+            guard allowsBatchEdits else { return }
             settingsSync.run(
                 .paste(clipboard.source, clipboard.selection), on: selectionForAction(),
                 title: String(localized: "Paste Settings"),
@@ -87,19 +87,19 @@ public extension EditorModel {
     /// onto the open photo and the rest of the selection. The previous photo's edit is the one open on it then,
     /// its own or a version's, as is the edit open before Develop opened another of the photo's (EDT-09).
     func pasteFromPrevious() {
-        guard let previous = previousSelection, info != nil, let visit = currentVisit else { return }
-        Task { await pasteFromPrevious(previous, version: previousVersion, during: visit) }
+        guard let previous = previousSelection, info != nil, let visit = editVisit else { return }
+        Task { [previousVersion] in await pasteFromPrevious(previous, version: previousVersion, during: visit) }
     }
 
     /// Nothing when `previous` has no sidecar or it can't be read, when it no longer has `version`, or another
     /// photo has opened since.
-    private func pasteFromPrevious(_ previous: URL, version: UUID?, during visit: PhotoVisit) async {
+    private func pasteFromPrevious(_ previous: URL, version: UUID?, during visit: EditVisit) async {
         await saves.wait(for: previous)
         let store = library.sidecars.store(for: previous)
         let read = try? await library.scheduler.run(.onScreen) { () -> EditRecipe? in
             (try? store.loadThrowing(for: previous))?[edit: version]?.recipe
         }
-        guard let source = read ?? nil, currentVisit == visit else { return }
+        guard let source = read ?? nil, editVisit == visit else { return }
         let step = paste(source, copySelection, name: String(localized: "Paste from Previous"))
         if isMultiSelecting {
             sync(source, copySelection, title: String(localized: "Paste from Previous"), step: step)
@@ -161,7 +161,7 @@ public extension EditorModel {
     /// What was copied, onto the edit `photo` names, a version's included (LIB-48): with the selection when it is in
     /// it, otherwise onto it alone, in the background, leaving the open photo as it is.
     func pasteSettings(onto photo: PhotoAddress) {
-        guard assistant.driver == nil, !isModalDialogOpen else { return }
+        guard allowsBatchEdits, !isModalDialogOpen else { return }
         guard photo != openPhoto, library.photoID(of: photo).map(photoSelection.contains) != true else {
             return pasteSettings()
         }

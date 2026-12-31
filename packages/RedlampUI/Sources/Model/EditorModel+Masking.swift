@@ -35,7 +35,7 @@ public extension EditorModel {
     func startDrawing(_ kind: MaskKind, operation: MaskOperation = .add, addingTo target: UUID? = nil) {
         guard canCreateMask(kind), info != nil else { return }
         if kind.isAI {
-            Task { await startAIMask(kind, operation: operation, addingTo: target) }
+            startLocalEdit { [self] in await startAIMask(kind, operation: operation, addingTo: target) }
             return
         }
         edgeBrushTarget = nil

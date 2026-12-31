@@ -79,7 +79,7 @@ public final class AdjustmentBatch {
     }
 
     func apply(_ model: EditorModel) throws {
-        guard !preparing,!included.isEmpty, model.settingsSync.progress == nil,
+        guard model.allowsBatchEdits, !preparing, !included.isEmpty, model.settingsSync.progress == nil,
               items.map(\.id) == model.selectedAddresses else { throw Failure.stale }
         let selected = items.filter { included.contains($0.id) }
         let changes = Dictionary(uniqueKeysWithValues: selected.map {
@@ -111,7 +111,8 @@ public final class AdjustmentBatch {
         let reference = try SceneLight(image: draft.before, balance: model.info?.asShotWhiteBalance)
         func check() throws {
             try Task.checkCancellation()
-            guard token == ticket, model.recipe == draft.base, model.selectedAddresses == photos,
+            guard model.allowsBatchEdits, token == ticket, model.recipe == draft.base,
+                  model.selectedAddresses == photos,
                   model.settingsSync.progress == nil else { throw Failure.stale }
         }
         for photo in photos {

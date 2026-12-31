@@ -59,7 +59,7 @@ extension EditorModel {
     /// Makes the picker's masks: one of every region ticked, or one each; or, for a component,
     /// the regions added to (each subtracted from, or the one intersected with) the target.
     func createLandscapeMasks() async {
-        guard let picker = landscapePicker, picker.canCreate, let visit = currentVisit, aiMaskProgress == nil
+        guard let picker = landscapePicker, picker.canCreate, let visit = editVisit, aiMaskProgress == nil
         else { return }
         let target = picker.mode.target
         let operation = picker.mode.operation
@@ -79,7 +79,7 @@ extension EditorModel {
             }
             made.append((region, MaskComponent(shape: .ai(mask), operation: target == nil ? .add : operation)))
         }
-        guard currentVisit == visit, landscapePicker != nil else { return }
+        guard editVisit == visit, landscapePicker != nil else { return }
         guard !made.isEmpty else {
             maskMessage = MaskComputationError.notFound(regions[0]).description
             return

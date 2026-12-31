@@ -73,9 +73,14 @@ public struct HistoryStep: Identifiable, Hashable, Sendable {
         public let start: UUID
         public let started: Date
         public let role: Role
+        /// Consecutive manual steps in one takeover share a turn. Absent on legacy steps.
+        public let turn: UUID?
+        public let locked: [String]?
         public var outcome: String?
 
-        public init(task: UUID, start: UUID, started: Date, role: Role) {
+        public init(task: UUID, start: UUID, started: Date, role: Role, turn: UUID? = nil, locked: [String]? = nil) {
+            self.locked = locked
+            self.turn = turn
             self.task = task
             self.start = start
             self.started = started

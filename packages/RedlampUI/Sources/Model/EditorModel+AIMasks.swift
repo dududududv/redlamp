@@ -38,7 +38,7 @@ public extension EditorModel {
         _ kind: MaskKind, part: PersonPart = .entirePerson, landscape: LandscapeClass = .vegetation,
         operation: MaskOperation = .add, addingTo target: UUID? = nil,
     ) async {
-        guard let visit = currentVisit, aiMaskProgress == nil else { return }
+        guard let visit = editVisit, aiMaskProgress == nil else { return }
         guard target != nil || hasRoomForMask(recipe.masks) else { return }
         activeTool = .masking
         cancelDrawing()
@@ -50,7 +50,7 @@ public extension EditorModel {
         )
         do {
             let masks = try await engine.computeMasks(request)
-            guard currentVisit == visit else { return }
+            guard editVisit == visit else { return }
             guard !masks.isEmpty else {
                 let error: MaskComputationError = kind == .landscape ? .notFound(landscape)
                     : kind == .people && part != .entirePerson ? .notFound(part) : .nothingFound(kind)
@@ -79,7 +79,7 @@ public extension EditorModel {
             }
             selectedComponentID = components.last?.id
         } catch {
-            guard currentVisit == visit else { return }
+            guard editVisit == visit else { return }
             maskMessage = (error as? MaskComputationError)?.description ?? error.localizedDescription
         }
     }
@@ -91,9 +91,9 @@ public extension EditorModel {
         _ kind: MaskKind, part: PersonPart = .entirePerson, landscape: LandscapeClass = .vegetation,
         operation: MaskOperation = .add, addingTo target: UUID? = nil,
     ) async {
-        guard let visit = currentVisit else { return }
+        guard let visit = editVisit else { return }
         let needed = await engine.modelNeeded(for: kind, part: part)
-        guard visit == currentVisit else { return }
+        guard visit == editVisit else { return }
         if let model = needed {
             // A shortcut can start this outside Masking, where the consent prompt isn't visible.
             if activeTool != .masking {
@@ -105,7 +105,7 @@ public extension EditorModel {
             return
         }
         let offered = await modelsToOffer(for: kind)
-        guard visit == currentVisit else { return }
+        guard visit == editVisit else { return }
         if !offered.isEmpty {
             if activeTool != .masking {
                 activeTool = .masking
@@ -126,7 +126,7 @@ public extension EditorModel {
 
     /// The user agreed: downloads the pending model, then carries on with the mask.
     func downloadPendingModel() async {
-        guard let (model, kind, part, landscape) = pendingModel, let visit = currentVisit else { return }
+        guard let (model, kind, part, landscape) = pendingModel, let visit = editVisit else { return }
         let operation = drawingOperation
         let target = drawingTarget
         pendingModel = nil
@@ -139,7 +139,7 @@ public extension EditorModel {
             }
             await refreshAvailableMasks()
             modelDownloadProgress = nil
-            guard currentVisit == visit, peoplePicker == nil else { return }
+            guard editVisit == visit, peoplePicker == nil else { return }
             await startAIMask(kind, part: part, landscape: landscape, operation: operation, addingTo: target)
         } catch {
             maskMessage =
@@ -168,7 +168,7 @@ public extension EditorModel {
 
     /// The user agreed: downloads the offered models in turn, then makes the mask with them.
     func downloadOfferedModels() async {
-        guard let (models, kind) = offeredModels, let visit = currentVisit else { return }
+        guard let (models, kind) = offeredModels, let visit = editVisit else { return }
         let operation = drawingOperation
         let target = drawingTarget
         offeredModels = nil
@@ -194,7 +194,7 @@ public extension EditorModel {
         }
         await refreshAvailableMasks()
         modelDownloadProgress = nil
-        guard currentVisit == visit else { return }
+        guard editVisit == visit else { return }
         await createAIMask(kind, operation: operation, addingTo: target)
     }
 
@@ -229,13 +229,13 @@ public extension EditorModel {
     /// Recomputes every AI mask of the edit (of the masks `in`, when given) with today's models,
     /// keeping each component's place, operation and inversion. A person is matched by their index.
     func updateAIMasks(in masks: Set<UUID>? = nil) async {
-        guard let visit = currentVisit, aiMaskProgress == nil else { return }
+        guard let visit = editVisit, aiMaskProgress == nil else { return }
         aiMaskProgress = .subject
         maskMessage = nil
         defer { aiMaskProgress = nil }
         let input = recipe
         let (next, failed) = await Self.recomputingAIMasks(input, in: masks, engine: engine)
-        guard currentVisit == visit, recipe == input else { return }
+        guard editVisit == visit, recipe == input else { return }
         if failed > 0 {
             maskMessage =
                 String(

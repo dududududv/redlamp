@@ -34,7 +34,7 @@ struct HealToolPanel: View {
             ControlRow(label: String(localized: "Mode")) {
                 ChoiceMenu(String(localized: "Mode"), selection: Binding(
                     get: { selected?.mode ?? model.spotMode },
-                    set: { mode in Task { await model.setSpotMode(mode) } },
+                    set: { mode in model.startLocalEdit { await model.setSpotMode(mode) } },
                 ))
                 .controlSize(.small)
                 .help(
@@ -114,13 +114,13 @@ struct HealToolPanel: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 6) {
-                Button(String(localized: "Remove Dust")) { Task { await model.removeDust() } }
+                Button(String(localized: "Remove Dust")) { model.startLocalEdit { await model.removeDust() } }
                     .controlSize(.small)
                     .disabled(model.isFindingDust)
                     .help(String(localized: "Find the specks dust on the sensor leaves on smooth areas, and heal them"))
-                if model.isMultiSelecting {
+                if model.allowsBatchEdits, model.isMultiSelecting {
                     Button(String(localized: "In \(String(describing: model.selectedCount)) Photos")) {
-                        Task { await model.removeDustInSelection() }
+                        model.startLocalEdit { await model.removeDustInSelection() }
                     }
                     .controlSize(.small)
                     .disabled(model.isFindingDust || model.settingsSync.progress != nil)
@@ -153,7 +153,7 @@ struct HealToolPanel: View {
                 )
 
             HStack(spacing: 6) {
-                Button(String(localized: "Find Source")) { Task { await model.findNewSource() } }
+                Button(String(localized: "Find Source")) { model.startLocalEdit { await model.findNewSource() } }
                     .controlSize(.small)
                     .disabled(selected?.mode.usesSource != true)
                     .help(String(localized: "Find the best source for the spot where it is now"))
@@ -236,8 +236,10 @@ struct HealToolPanel: View {
                     } else {
                         Button(String(localized: "Not Now")) { model.fillsGeneratively = false }
                             .controlSize(.small)
-                        Button(String(localized: "Download")) { Task { await model.downloadGenerativeModel() } }
-                            .controlSize(.small)
+                        Button(String(localized: "Download")) {
+                            model.startLocalEdit { await model.downloadGenerativeModel() }
+                        }
+                        .controlSize(.small)
                     }
                 }
             }
@@ -325,7 +327,7 @@ struct HealToolPanel: View {
             .controlSize(.small)
             .fixedSize()
             .disabled(model.thingsToFind.isEmpty)
-            Button(String(localized: "Find")) { Task { await model.findThings() } }
+            Button(String(localized: "Find")) { model.startLocalEdit { await model.findThings() } }
                 .controlSize(.small)
                 .disabled(model.isFindingThings)
                 .help(String(localized: "Outline what's chosen wherever it is in the photo; click one to remove it"))
@@ -335,7 +337,7 @@ struct HealToolPanel: View {
         }
         if !model.foundThings.isEmpty {
             HStack(spacing: 6) {
-                Button(String(localized: "Remove All")) { Task { await model.removeAllFound() } }
+                Button(String(localized: "Remove All")) { model.startLocalEdit { await model.removeAllFound() } }
                     .controlSize(.small)
                     .disabled(model.isPickingRegion)
                     .help(String(localized: "Remove everything outlined, as one step"))

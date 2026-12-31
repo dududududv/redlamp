@@ -42,7 +42,7 @@ struct PeoplePickerView: View {
                     .automationIdentifier("masks.people.cancel")
                 Spacer()
                 Button(createTitle) {
-                    Task { await model.createPeopleMasks() }
+                    model.startLocalEdit { await model.createPeopleMasks() }
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(!picker.canCreate || model.aiMaskProgress != nil)

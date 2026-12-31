@@ -291,8 +291,11 @@ enum MaskKindGroup: String, CaseIterable, Identifiable {
 
     private func choose(_ kind: MaskKind) {
         let (operation, target) = (mode.operation, mode.target)
+        guard let visit = model.editVisit else { return }
         Task {
-            if kind.isAI, await model.asksBeforeMaking(kind) {
+            let asks = kind.isAI ? await model.asksBeforeMaking(kind) : false
+            guard model.editVisit == visit else { return }
+            if asks {
                 // Records the question, which this picker shows; the mask follows the answer.
                 await model.startAIMask(kind, operation: operation, addingTo: target)
                 return
@@ -306,8 +309,11 @@ enum MaskKindGroup: String, CaseIterable, Identifiable {
     /// after a yes.
     private func chooseLandscape() {
         let mode = mode
+        guard let visit = model.editVisit else { return }
         Task {
-            if await model.engine.modelNeeded(for: .landscape) != nil {
+            let needed = await model.engine.modelNeeded(for: .landscape)
+            guard model.editVisit == visit else { return }
+            if needed != nil {
                 await model.startAIMask(.landscape, operation: mode.operation, addingTo: mode.target)
                 return
             }

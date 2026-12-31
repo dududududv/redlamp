@@ -92,7 +92,7 @@ public extension EditorModel {
     }
 
     var canConvertLightroomEdits: Bool {
-        lightroomConversion == nil && settingsSync
+        allowsBatchEdits && lightroomConversion == nil && settingsSync
             .progress == nil && (isMultiSelecting || !library.items.allRows.isEmpty)
     }
 
@@ -146,7 +146,7 @@ public extension EditorModel {
     /// puts them back. The photo open in Develop is converted there, as a step of its history. Once the batch is
     /// done, it goes on Undo, newest, as an import from Lightroom Classic does (LIB-29).
     func confirmLightroomConversion() {
-        guard let scan = lightroomConversion?.scan, !scan.conversions.isEmpty else { return }
+        guard allowsBatchEdits, let scan = lightroomConversion?.scan, !scan.conversions.isEmpty else { return }
         let conversions = Dictionary(scan.conversions.map { ($0.photo, $0.imported) }) { first, _ in first }
         lightroomConversion?.stage = .converting
         activity.record(.action, "Convert Lightroom Edits: \(scan.conversions.count) photos")
@@ -191,7 +191,7 @@ public extension EditorModel {
     /// as a step of its history, and the edit it replaces kept as a snapshot.
     @discardableResult
     func convertLightroomEditAgain() -> Task<Void, Never>? {
-        guard let visit = currentVisit, let url = selection, visit.url == url,
+        guard let visit = editVisit, let url = selection, visit.photo.url == url,
               !isReadOnly, provenanceNotice?.canConvertAgain == true else { return nil }
         let original = recipe
         return Task {
@@ -199,12 +199,12 @@ public extension EditorModel {
                 LightroomPhotoXMP.edit(for: url, rawBeside: { LightroomPhotoXMP.rawBeside(url) })
                     .map { ($0, LightroomPhotoXMP.context(of: url)) }
             }.value
-            guard currentVisit == visit, let info else { return }
+            guard editVisit == visit, let info else { return }
             guard let (edit, photo) = read else { return }
             let profiles = await adobeProfiles(of: info)
             // Reading a sidecar or a camera profile can outlive an edit on the
             // same photo. Never convert over changes made while waiting.
-            guard !Task.isCancelled, currentVisit == visit, selection == url,
+            guard !Task.isCancelled, editVisit == visit, selection == url,
                   !isReadOnly, recipe == original, provenanceNotice?.canConvertAgain == true else { return }
             let converted = Self.converting(
                 edit, photo: photo, info, slotLooks: recipes.library.filledSlots, adobeProfiles: profiles,

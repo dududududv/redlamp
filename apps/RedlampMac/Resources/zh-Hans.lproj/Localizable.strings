@@ -4105,3 +4105,5 @@
 "Deliver edits" = "交付调色结果";
 "Waiting for next step" = "等待下一步";
 "Earlier steps unavailable" = "缺少调色前的记录";
+
+"Editing is unavailable. Wait for the current operation to finish or allow parameters only." = "当前无法调色。请等待操作结束，或仅允许读取参数。";

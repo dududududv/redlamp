@@ -190,11 +190,11 @@ struct MaskActionsMenu: View {
 
     var body: some View {
         Menu {
-            Button(String(localized: "Update AI Masks")) { Task { await model.updateAIMasks() } }
+            Button(String(localized: "Update AI Masks")) { model.startLocalEdit { await model.updateAIMasks() } }
                 .disabled(model.aiMaskCount == 0 || model.aiMaskProgress != nil)
-            if model.isMultiSelecting {
+            if model.allowsBatchEdits, model.isMultiSelecting {
                 Button(String(localized: "Update AI Masks on \(String(describing: model.selectedCount)) Photos")) {
-                    Task { await model.updateAIMasksInSelection() }
+                    model.startLocalEdit { await model.updateAIMasksInSelection() }
                 }
                 .disabled(model.aiMaskProgress != nil || model.settingsSync.progress != nil)
             }
@@ -228,7 +228,7 @@ struct MaskPresetsMenu: View {
     var body: some View {
         let presets = model.maskPresets
         let builtIn = Set(MaskPreset.builtIn.map(\.id))
-        let photos = model.isMultiSelecting ? model.selectedCount : nil
+        let photos = model.allowsBatchEdits && model.isMultiSelecting ? model.selectedCount : nil
         Menu {
             if let photos {
                 Section(String(localized: "Apply to \(String(describing: photos)) Selected Photos")) {
@@ -262,7 +262,7 @@ struct MaskPresetsMenu: View {
 
     private func choices(_ presets: [MaskPreset]) -> some View {
         ForEach(presets) { preset in
-            Button(preset.name) { Task { await model.applyMaskPreset(preset) } }
+            Button(preset.name) { model.startLocalEdit { await model.applyMaskPreset(preset) } }
                 .disabled(!model.canApply(preset) || model.aiMaskProgress != nil)
         }
     }
@@ -295,7 +295,7 @@ struct ModelDownloadNotice: View {
                         .automationIdentifier("masks.download.notNow")
                     Button(String(localized: "Download")) {
                         onProceed()
-                        Task { await model.downloadPendingModel() }
+                        model.startLocalEdit { await model.downloadPendingModel() }
                     }
                     .keyboardShortcut(.defaultAction)
                     .automationIdentifier("masks.download")
@@ -311,12 +311,12 @@ struct ModelDownloadNotice: View {
                     Spacer()
                     Button(String(localized: "Not Now")) {
                         onProceed()
-                        Task { await model.declineOfferedModels() }
+                        model.startLocalEdit { await model.declineOfferedModels() }
                     }
                     .automationIdentifier("masks.download.notNow")
                     Button(String(localized: "Download")) {
                         onProceed()
-                        Task { await model.downloadOfferedModels() }
+                        model.startLocalEdit { await model.downloadOfferedModels() }
                     }
                     .keyboardShortcut(.defaultAction)
                     .automationIdentifier("masks.download")
@@ -1063,7 +1063,10 @@ struct AIComponentTools: View {
     var body: some View {
         if let component = model.selectedComponentOutline {
             HStack(spacing: 6) {
-                Button(String(localized: "Refine Edges")) { Task { await model.refineEdges(component.id, in: mask.id) }
+                Button(String(localized: "Refine Edges")) { model.startLocalEdit { await model.refineEdges(
+                    component.id,
+                    in: mask.id,
+                ) }
                 }
                 .help(String(localized: "Solve the mask's edge again from the photo"))
                 .automationIdentifier("masks.refineEdges")
@@ -1218,7 +1221,10 @@ struct ComponentRow: View {
     private var refinements: some View {
         if let kind = component.kind, kind.isAI, kind != .depthRange {
             Divider()
-            Button(String(localized: "Refine Edges")) { Task { await model.refineEdges(component.id, in: mask.id) } }
+            Button(String(localized: "Refine Edges")) { model.startLocalEdit { await model.refineEdges(
+                component.id,
+                in: mask.id,
+            ) } }
             Button(String(localized: "Refine Edge Brush")) { model.startRefiningEdges(component.id, in: mask.id) }
         }
     }

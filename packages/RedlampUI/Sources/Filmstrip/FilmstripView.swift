@@ -283,7 +283,7 @@ private struct FilmstripSync: View {
                     .help(String(localized: "Every change to this photo repeats on the other selected photos (⌥⇧⌘A)"))
             }
         }
-        if model.settingsSync.retryCount > 0 {
+        if model.allowsBatchEdits, model.settingsSync.retryCount > 0 {
             Button(String(localized: "Retry Failed (\(model.settingsSync.retryCount))")) {
                 model.perform(.retryFailedSync)
             }

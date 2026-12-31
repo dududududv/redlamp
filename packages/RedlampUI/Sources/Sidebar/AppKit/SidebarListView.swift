@@ -313,7 +313,8 @@ final class SidebarListView: PanelColumnScrollView, NSSearchFieldDelegate {
                     let status = run.hasBaseline ? state.label : String(localized: "Earlier steps unavailable")
                     let title = date + " · " + String(localized: "\(run.rounds) rounds") + " · " + status
                     let item = NSMenuItem(title: title) { model.assistant.revisit(run, in: model) }
-                    item.isEnabled = run.hasBaseline && model.assistant.code == nil && model.assistant.pending == nil
+                    item.isEnabled = run.hasBaseline && DesktopSession.currentPhotoReady(model) && model.assistant
+                        .code == nil && model.assistant.pending == nil
                     menu.addItem(item)
                 }
                 menu.addItem(.separator())

@@ -169,6 +169,10 @@ struct SettingsSyncVersionsTests {
             model.showModule(.library)
             model.selectOnly(PhotoAddress(url: photo, version: first))
 
+            #expect(!DesktopSession.available(model))
+            #expect(throws: (any Error).self) {
+                try model.assistant.authorize(model, service: "Codex", preview: true)
+            }
             model.copySettings()
             try await sandbox.eventually { model.hasClipboard }
             #expect(model.clipboard?.source[.exposure] == 0.7, "Copy 1's edit, not the file's own open in the editor")

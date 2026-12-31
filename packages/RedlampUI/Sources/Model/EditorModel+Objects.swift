@@ -67,7 +67,7 @@ public extension EditorModel {
     }
 
     private func selectObject(adding points: [ImagePoint], excluding: Bool, box: ImageRect? = nil) async {
-        guard drawingKind == .objects, let visit = currentVisit, aiMaskProgress == nil else { return }
+        guard drawingKind == .objects, let visit = editVisit, aiMaskProgress == nil else { return }
         let existing = selectedObject
         var prompts = existing?.mask.prompts ?? []
         var excluded = existing?.mask.excludedPrompts ?? []
@@ -87,7 +87,7 @@ public extension EditorModel {
         do {
             guard let mask = try await engine.computeMasks(
                 MaskRequest(kind: .objects, prompts: prompts, excluded: excluded, box: box),
-            ).first, currentVisit == visit, drawingKind == .objects else { return }
+            ).first, editVisit == visit, drawingKind == .objects else { return }
             var next = recipe
             let name: String
             if let existing {

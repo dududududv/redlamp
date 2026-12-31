@@ -81,6 +81,25 @@ public final class EditorModel {
         return info.map { PhotoVisit(url: $0.url, number: visits) }
     }
 
+    /// Include the writer and version only for delayed edits. Photo analysis and loading
+    /// can finish normally across a change of control.
+    struct EditVisit: Equatable {
+        let photo: PhotoVisit
+        let session: UUID
+        let epoch: UUID
+    }
+
+    var editVisit: EditVisit? {
+        currentVisit.map { EditVisit(photo: $0, session: historySessionID, epoch: assistant.editEpoch) }
+    }
+
+    private func endHandoffBeforeLeaving() {
+        // The observation callback runs only when selection changes, after the save snapshot.
+        if assistant.driver != nil {
+            assistant.stop(.switched)
+        }
+    }
+
     /// A decoded photo the editor changes to once its sidecar is read. Until then the open photo
     /// stays but takes no edits, and nothing renders: the engine already has the new one. Ratings,
     /// flags, labels and moving on go to the new one. Observed: the menus and the palette enable
@@ -911,7 +930,7 @@ public final class EditorModel {
     /// layer the drag is on while it's set.
     var pendingDrawingKind: MaskKind?
     @ObservationIgnored var editHandoff: HistoryStep.Handoff?
-    @ObservationIgnored var editStart: EditRecipe?
+    var editStart: EditRecipe?
     @ObservationIgnored var editParameter: ParameterID?
     /// How many continuous edits have begun, which numbers the one open (`openEdit`).
     @ObservationIgnored private var editsBegun = 0
@@ -1029,6 +1048,7 @@ public final class EditorModel {
             return
         }
         endNudgeRun()
+        endHandoffBeforeLeaving()
         saveNow()
         stopOpening()
         metadataChangesWhileOpening = []
@@ -1046,6 +1066,7 @@ public final class EditorModel {
     func letGoOfActivePhoto() {
         guard selection != nil else { return }
         endNudgeRun()
+        endHandoffBeforeLeaving()
         saveNow()
         stopOpening()
         metadataChangesWhileOpening = []
@@ -1733,6 +1754,7 @@ public final class EditorModel {
         guard let info, opening == nil, info.url == selection, editStart == nil else { return }
         guard version.map({ openSidecar.version($0) != nil }) ?? true else { return }
         endNudgeRun()
+        endHandoffBeforeLeaving()
         saveNow()
         openSidecar[edit: openVersion] = currentEdit
         previousSelection = info.url
@@ -2190,6 +2212,9 @@ public final class EditorModel {
         let changedAI = editStart.map { $0[.aiDenoise] != recipe[.aiDenoise] } ?? false
         defer {
             editStart = nil
+            if let editHandoff, editHandoff.outcome != nil {
+                assistant.finishDelivery(editHandoff, in: self)
+            }
             editHandoff = nil
             editParameter = nil
             isAdjustingAngle = false
@@ -2273,10 +2298,10 @@ public final class EditorModel {
             guard let wb = info?.asShotWhiteBalance else { return }
             applyWhiteBalance(wb, mode: .asShot)
         case .auto:
-            guard let visit = currentVisit else { return }
+            guard let visit = editVisit else { return }
             let input = recipe
             Task {
-                if let wb = await engine.autoWhiteBalance(), currentVisit == visit, recipe == input {
+                if let wb = await engine.autoWhiteBalance(), editVisit == visit, recipe == input {
                     applyWhiteBalance(wb, mode: .auto)
                 }
             }
@@ -2292,12 +2317,12 @@ public final class EditorModel {
     }
 
     public func sampleWhiteBalance(at point: CGPoint) {
-        guard let visit = currentVisit else { return }
+        guard let visit = editVisit else { return }
         let input = recipe
         Task {
             guard let photoPoint = imagePoint(forCanvas: point) else { return }
             let wb = await engine.whiteBalance(sampledAt: photoPoint)
-            guard currentVisit == visit, recipe == input else { return }
+            guard editVisit == visit, recipe == input else { return }
             if let wb {
                 applyWhiteBalance(wb, mode: .custom, selector: true)
             }
@@ -2327,7 +2352,7 @@ public final class EditorModel {
     }
 
     var balancedSharpening: EditRecipe? {
-        guard currentVisit != nil, !isReadOnly, info?.isRaw == true else { return nil }
+        guard editVisit != nil, !isReadOnly, info?.isRaw == true else { return nil }
         var next = recipe
         next.balanceSharpening()
         return next == recipe ? nil : next
@@ -2344,7 +2369,7 @@ public final class EditorModel {
 
     @_spi(Harness) public func applyISONoiseReduction() {
         guard !manualNoiseReductionPaused else { return }
-        guard currentVisit != nil, !isReadOnly, let levels = info?.suggestedNoiseReduction else { return }
+        guard editVisit != nil, !isReadOnly, let levels = info?.suggestedNoiseReduction else { return }
         var next = recipe
         next.setPanel(.detail, on: true)
         next[.noiseLuminance] = levels.luminance
@@ -2356,11 +2381,11 @@ public final class EditorModel {
     }
 
     public func autoTone() {
-        guard let visit = currentVisit else { return }
+        guard let visit = editVisit else { return }
         let input = recipe
         Task {
             let values = await engine.autoTone(for: input)
-            guard currentVisit == visit, recipe == input, !values.isEmpty else { return }
+            guard editVisit == visit, recipe == input, !values.isEmpty else { return }
             var next = input
             for (parameter, value) in values {
                 next[parameter] = value

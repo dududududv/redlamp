@@ -142,7 +142,7 @@ extension EditorModel {
     /// parts added to (each subtracted from, or the one intersected with) the target. Asks first
     /// for any model a part needs, and carries on once it's downloaded.
     func createPeopleMasks() async {
-        guard let picker = peoplePicker, picker.canCreate, let found = picker.people, let visit = currentVisit,
+        guard let picker = peoplePicker, picker.canCreate, let found = picker.people, let visit = editVisit,
               aiMaskProgress == nil
         else { return }
         let people = found.filter { picker.chosen.contains($0.id) }
@@ -154,7 +154,7 @@ extension EditorModel {
                 return
             }
         }
-        guard currentVisit == visit, peoplePicker == picker else { return }
+        guard editVisit == visit, peoplePicker == picker else { return }
         let target = picker.mode.target
         let operation = picker.mode.operation
         guard target != nil || hasRoomForMask(recipe.masks) else { return }
@@ -173,7 +173,7 @@ extension EditorModel {
                 missing.append(part)
                 continue
             }
-            guard currentVisit == visit else { return }
+            guard editVisit == visit else { return }
             for mask in masks {
                 let owner = people.first { person in
                     faceParts.contains(part) ? person.faceInstance == mask.instance : person.instance == mask.instance
@@ -181,7 +181,7 @@ extension EditorModel {
                 byPerson[owner.id, default: []].append(MaskComponent(shape: .ai(mask)))
             }
         }
-        guard currentVisit == visit else { return }
+        guard editVisit == visit else { return }
         guard !byPerson.isEmpty else {
             maskMessage = MaskComputationError.notFound(parts[0]).description
             return

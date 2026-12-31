@@ -110,7 +110,9 @@ public extension EditorModel {
         case .copySettingsAgain: copySettings()
         case .syncSettings: chooseSettingsToSync()
         case .syncSettingsAgain: syncSettings()
-        case .retryFailedSync: settingsSync.retryFailed(done: written)
+        case .retryFailedSync:
+            guard canPerform(action) else { return false }
+            settingsSync.retryFailed(done: written)
         case .undoSync: undoSync()
         case .toggleAutoSync: toggleAutoSync()
         case .selectAllPhotos: selectAllPhotos()
@@ -256,10 +258,10 @@ public extension EditorModel {
             return true
         case .selectAllPhotos: return photoSelection.count < items.count
         case .syncSettings, .syncSettingsAgain: return canSync
-        case .retryFailedSync: return settingsSync.retryCount > 0 && settingsSync.progress == nil
+        case .retryFailedSync: return allowsBatchEdits && settingsSync.retryCount > 0 && settingsSync.progress == nil
         case .softProof: return photo && module == .develop && !showingSoftProof
-        case .undoSync: return settingsSync.canUndo
-        case .toggleAutoSync: return true
+        case .undoSync: return allowsBatchEdits && settingsSync.canUndo
+        case .toggleAutoSync: return allowsBatchEdits
         case .deselectOtherPhotos: return isMultiSelecting
         case .previousPhoto, .nextPhoto:
             guard let index = activeID.flatMap(library.photoList.index(of:)) else { return false }

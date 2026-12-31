@@ -90,16 +90,16 @@ struct HealOverlayView: View {
                     }
                     let point = frame.image(gesture.startLocation)
                     if model.spotPick == .spot {
-                        Task { await model.addSpot(at: point) }
+                        model.startLocalEdit { await model.addSpot(at: point) }
                     } else {
-                        Task { await model.pickRegion(at: point) }
+                        model.startLocalEdit { await model.pickRegion(at: point) }
                     }
                     return
                 }
                 switch model.spotPick {
                 case .spot:
                     let stroke = points.filter(frame.rect.contains).map(frame.image)
-                    Task { await model.addStroke(stroke) }
+                    model.startLocalEdit { await model.addStroke(stroke) }
                 case .object:
                     pickObject(points + [gesture.location], frame)
                 case .person:
@@ -115,12 +115,12 @@ struct HealOverlayView: View {
         switch model.objectSelection {
         case .rectangle:
             guard let box = frame.box(from: start, to: end) else { return }
-            Task { await model.pickRegion(in: box) }
+            model.startLocalEdit { await model.pickRegion(in: box) }
         case .brush:
             let stroke = points.filter(frame.rect.contains).map(frame.image)
             guard !stroke.isEmpty else { return }
             let reach = Double(ObjectDragPath.brushWidth / max(frame.heightScale, 1))
-            Task { await model.pickRegion(along: stroke, reach: reach) }
+            model.startLocalEdit { await model.pickRegion(along: stroke, reach: reach) }
         }
     }
 }
@@ -152,7 +152,7 @@ private struct FoundOutline: View {
             .shadow(color: .black.opacity(0.6), radius: 1)
             .contentShape(outline)
             .onHover { isHovered = $0 }
-            .onTapGesture { Task { await model.removeFound(found) } }
+            .onTapGesture { model.startLocalEdit { await model.removeFound(found) } }
             .help(String(localized: "Remove this \(String(describing: found.thing))"))
         Color.clear
             .frame(width: 1, height: 1)

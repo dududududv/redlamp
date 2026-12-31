@@ -67,7 +67,7 @@ enum FilmstripMenu {
                     Task { await model.copySettings(from: address) }
                 },
             ]
-            if model.hasClipboard {
+            if model.allowsBatchEdits, model.hasClipboard {
                 items.append(NSMenuItem(title: ShortcutAction.pasteSettings.title) {
                     model.pasteSettings(onto: address)
                 })

@@ -16,8 +16,22 @@ public extension EditorModel {
         selectionForAction(excluding: openPhoto ?? selection.map { PhotoAddress(url: $0) })
     }
 
+    /// Taking over a single-photo session never restores bulk editing until the session ends.
+    var allowsBatchEdits: Bool {
+        assistant.driver == nil
+    }
+
+    /// Capture control at the click, before the asynchronous command gets its first turn.
+    internal func startLocalEdit(_ edit: @escaping @MainActor () async -> Void) {
+        guard let visit = editVisit else { return }
+        Task {
+            guard editVisit == visit else { return }
+            await edit()
+        }
+    }
+
     var canSync: Bool {
-        assistant.driver == nil && isMultiSelecting && info != nil && settingsSync.progress == nil
+        allowsBatchEdits && isMultiSelecting && info != nil && settingsSync.progress == nil
     }
 
     /// ⇧⌘S: the checklist, then the open photo's settings onto the rest of the selection.
@@ -34,7 +48,8 @@ public extension EditorModel {
 
     /// Update AI Masks on every selected photo.
     func updateAIMasksInSelection() async {
-        if assistant.driver == nil, isMultiSelecting, settingsSync.progress == nil {
+        guard allowsBatchEdits else { return }
+        if isMultiSelecting, settingsSync.progress == nil {
             saveNow()
             settingsSync.run(
                 .updateAIMasks,
@@ -48,19 +63,20 @@ public extension EditorModel {
 
     /// Puts back the photos the last sync or paste changed, those not edited since.
     func undoSync() {
+        guard allowsBatchEdits else { return }
         lightroomConversionStep = nil
         settingsSync.undo(done: written)
     }
 
     /// ⌥⇧⌘A: Auto Sync on or off.
     func toggleAutoSync() {
-        guard assistant.driver == nil else { return }
+        guard allowsBatchEdits else { return }
         settingsSync.isAutoSyncing.toggle()
     }
 
     /// With Auto Sync on, what the step just recorded changed goes to the rest of the selection.
     internal func autoSync(from previous: EditRecipe) {
-        guard assistant.driver == nil, settingsSync.isAutoSyncing, isMultiSelecting, info != nil,
+        guard allowsBatchEdits, settingsSync.isAutoSyncing, isMultiSelecting, info != nil,
               history.indices.contains(historyIndex) else { return }
         let step = history[historyIndex]
         let (current, run) = (recipe, SettingsSync.RunStep(
@@ -73,8 +89,11 @@ public extension EditorModel {
     /// With Auto Sync on, Undo, Redo and history clicks take the rest of the selection with them:
     /// each photo gets back its edit at that step.
     internal func followHistory(back: Bool) {
-        guard assistant.driver == nil, settingsSync.isAutoSyncing, isMultiSelecting, info != nil else { return }
-        let (current, undone, session) = (recipe, Set(history[(historyIndex + 1)...].map(\.id)), historySessionID)
+        guard allowsBatchEdits, settingsSync.isAutoSyncing, isMultiSelecting, info != nil else { return }
+        let undone = Set(history[(historyIndex + 1)...].map(\.id))
+        let session = historySessionID
+        guard let current = settingsSync.followSource(history.prefix(historyIndex + 1), session: session)
+        else { return }
         settingsSync.follow(
             current, undone: undone, session: session, on: otherSelectedForAction,
             title: back ? String(localized: "Undo Auto Sync") : String(localized: "Redo Auto Sync"), done: written,
@@ -84,7 +103,7 @@ public extension EditorModel {
     /// `selection` of `source` onto the rest of the selection. `step`, the open photo's step that
     /// pasted the same, makes it part of an Auto Sync run.
     internal func sync(_ source: EditRecipe, _ selection: SettingsSelection, title: String, step: UUID? = nil) {
-        guard assistant.driver == nil else { return }
+        guard allowsBatchEdits else { return }
         saveNow()
         var runStep: SettingsSync.RunStep?
         if let step {

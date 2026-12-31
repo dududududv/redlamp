@@ -81,10 +81,10 @@ public extension EditorModel {
 
     /// The Luminance Range eyedropper: a range around the lightness under `point`.
     func sampleLuminanceRange(at point: ImagePoint) async {
-        guard drawingKind == .luminanceRange, let visit = currentVisit else { return }
+        guard drawingKind == .luminanceRange, let visit = editVisit else { return }
         let global = recipe
         guard let color = await engine.maskColor(sampledAt: CGPoint(x: point.x, y: point.y), recipe: global),
-              currentVisit == visit, drawingKind == .luminanceRange
+              editVisit == visit, drawingKind == .luminanceRange
         else { return }
         let range = LuminanceRangeMask.sampled(lightness: color.x * 100, at: point)
         var next = recipe

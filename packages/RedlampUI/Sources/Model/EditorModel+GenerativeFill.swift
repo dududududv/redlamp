@@ -57,7 +57,7 @@ public extension EditorModel {
     /// are kept to choose from, in place of those made before. With `more`, the spot keeps its fill
     /// and gains variations. Replaces any filling under way.
     func fillGeneratively(_ spots: [UUID], variations: Int = fillVariations, more: Bool = false) {
-        guard generativeAvailability == .ready, let visit = currentVisit else { return }
+        guard generativeAvailability == .ready, let visit = editVisit else { return }
         let ids = spots.filter { id in recipe.spots.contains { $0.id == id && $0.mode == .remove } }
         guard let first = ids.first else { return }
         cancelGenerativeFill()
@@ -66,7 +66,7 @@ public extension EditorModel {
         generatingTask = Task { [weak self] in
             for (position, id) in ids.enumerated() {
                 for variation in 0 ..< variations {
-                    guard let self, !Task.isCancelled, currentVisit == visit,
+                    guard let self, !Task.isCancelled, editVisit == visit,
                           let spot = recipe.spots.first(where: { $0.id == id })
                     else { return }
                     let done = Double(position * variations + variation)
@@ -83,7 +83,7 @@ public extension EditorModel {
                                 }
                             }
                         }
-                        guard !Task.isCancelled, currentVisit == visit, let fill = fills.first,
+                        guard !Task.isCancelled, editVisit == visit, let fill = fills.first,
                               let now = recipe.spots.first(where: { $0.id == id }), now.hasShape(of: spot)
                         else { return }
                         if variation == 0, !more {
@@ -95,7 +95,7 @@ public extension EditorModel {
                             updateSpot(id, name: String(localized: "Generative Fill")) { $0.fill = fill }
                         }
                     } catch {
-                        guard !Task.isCancelled, currentVisit == visit else { return }
+                        guard !Task.isCancelled, editVisit == visit else { return }
                         generativeMessage =
                             String(
                                 localized: "The spot couldn't be filled: \(String(describing: error.localizedDescription))",

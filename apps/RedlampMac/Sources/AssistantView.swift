@@ -21,7 +21,7 @@ struct AssistantView: View {
 
     var body: some View {
         Form {
-            if model.settingsSync.canUndoAssistantBatch {
+            if model.allowsBatchEdits, model.settingsSync.canUndoAssistantBatch {
                 Button("Undo assistant batch") { model.undoSync() }
                     .accessibilityIdentifier("assistant.batch.undo")
             }

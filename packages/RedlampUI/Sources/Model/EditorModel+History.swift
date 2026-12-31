@@ -86,7 +86,9 @@ extension EditorModel {
             handoff: mark,
         ))
         if history.count > 500 {
-            history.removeFirst(history.count - 500)
+            let removed = history.count - 500
+            settingsSync.trimHistory(history.prefix(removed), session: historySessionID)
+            history.removeFirst(removed)
         }
         historyIndex = history.count - 1
         developStepRecorded()
@@ -139,6 +141,12 @@ extension EditorModel {
     var agentRuns: [AgentRun] {
         var seen = Set<UUID>()
         var runs: [AgentRun] = []
+        let sessions = earlierSessions.filter { $0.versionID == openVersion }
+        let visible = history.prefix(historyIndex + 1)
+        // A restore whose baseline has been pruned can shadow an older value. Do not
+        // offer to reconstruct a run across that gap. Newer runs remain independent.
+        let retained = Set(visible.map(\.id)).union(sessions.flatMap { $0.steps.map(\.id) })
+        var complete = true
         func visit(_ steps: ArraySlice<HistoryStep>) {
             guard steps.contains(where: { $0.handoff != nil }) else { return }
             let ids = Set(steps.map(\.id))
@@ -146,6 +154,9 @@ extension EditorModel {
                 guard let mark = step.handoff else { continue }
                 if mark.role == .restore {
                     seen.insert(mark.task)
+                    if !retained.contains(mark.start) {
+                        complete = false
+                    }
                 } else if runs.last?.id == mark.task {
                     if mark.role == .agent {
                         runs[runs.count - 1].rounds += 1
@@ -156,77 +167,99 @@ extension EditorModel {
                         start: mark.start,
                         date: mark.started,
                         rounds: mark.role == .agent ? 1 : 0,
-                        outcome: mark.outcome, hasBaseline: ids.contains(mark.start),
+                        outcome: mark.outcome, hasBaseline: complete && ids.contains(mark.start),
                     ))
                 }
             }
         }
-        visit(history.prefix(historyIndex + 1))
-        for session in earlierSessions where session.versionID == openVersion {
+        visit(visible)
+        for session in sessions {
             visit(session.steps[...])
         }
         return runs.filter { $0.rounds > 0 }
     }
 
-    /// Read the original values from the recorded edits themselves. Treat each manual
-    /// handoff as one net change, and every subsequent change outside the run as final.
+    /// Replay only the changed controls, omitting the requested run and any runs already
+    /// restored. A later absolute edit wins even when it returns to an earlier AI value.
+    /// A restore step is bookkeeping: its snapshot must not reintroduce a removed run.
     func agentRecovery(_ id: UUID) -> (before: EditRecipe, restored: EditRecipe)? {
         guard let run = agentRuns.first(where: { $0.id == id }), run.hasBaseline else { return nil }
-        var before: EditRecipe?
-        var prior: EditRecipe?
-        var automated: EditRecipe?
-        var originals: [ParameterID: Double] = [:]
-        func protect(_ next: EditRecipe) {
-            guard let automated else { return }
-            originals = originals.filter { automated[$0.key] == next[$0.key] }
-        }
-        func visit(_ steps: ArraySlice<HistoryStep>) {
-            for step in steps {
-                if step.id == run.start {
-                    before = step.recipe
-                }
-                guard before != nil else { continue }
-                if let mark = step.handoff, mark.task == id {
-                    if mark.role == .agent, let prior {
-                        protect(prior)
-                        for key in AdjustmentReview.controls
-                            where prior[key] != step.recipe[key] && originals[key] == nil {
-                            originals[key] = prior[key]
-                        }
-                        automated = step.recipe
-                    }
-                } else {
-                    if let prior {
-                        protect(prior)
-                    }
-                    protect(step.recipe)
-                }
-                prior = step.recipe
+        var steps = earlierSessions.reversed().filter { $0.versionID == openVersion }.flatMap(\.steps)
+        steps.append(contentsOf: history.prefix(historyIndex + 1))
+        let indices = Dictionary(steps.indices.map { (steps[$0].id, $0) }, uniquingKeysWith: max)
+        guard let start = indices[run.start] else { return nil }
+        let before = steps[start].recipe
+        // Rewind only across restores that overlap the requested run, including nested
+        // dependencies. An earlier, completed restore is already part of its baseline.
+        var omitted: Set<UUID> = [id]
+        var origin = start
+        var cursor = steps.count - 1
+        while cursor > origin {
+            if let mark = steps[cursor].handoff, mark.role == .restore {
+                guard let prior = indices[mark.start], prior < cursor else { return nil }
+                origin = min(origin, prior)
+                omitted.insert(mark.task)
             }
+            cursor -= 1
         }
-        for session in earlierSessions.reversed() where session.versionID == openVersion {
-            visit(session.steps[...])
+        var actual = steps[origin].recipe
+        var replay = actual
+        var affected = Set<ParameterID>()
+        var pristine: EditRecipe?
+        var index = origin + 1
+        while index < steps.count {
+            let mark = steps[index].handoff
+            // Collapse trial movements only within a single manual takeover. Old files
+            // without a turn ID keep each manual edit separately.
+            if let turn = mark?.turn, mark?.role == .manual {
+                while index + 1 < steps.count, let next = steps[index + 1].handoff,
+                      next.role == .manual, next.task == mark?.task, next.turn == turn {
+                    index += 1
+                }
+            }
+            let next = steps[index].recipe
+            let excluded = mark.map { $0.role == .agent && omitted.contains($0.task) } ?? false
+            if mark?.role != .restore {
+                let locked = steps[index].handoff?.locked
+                for key in AdjustmentReview.controls
+                    where actual[key] != next[key] || locked?.contains(key.rawValue) == true {
+                    if !excluded {
+                        replay[key] = next[key]
+                        affected.remove(key)
+                    } else if mark?.task == id {
+                        affected.insert(key)
+                    }
+                }
+                if actual.exposureAnchor != next.exposureAnchor {
+                    pristine = excluded ? actual : nil
+                }
+            }
+            actual = next
+            index += 1
         }
-        visit(history.prefix(historyIndex + 1))
-        guard let before, automated != nil else { return nil }
-        protect(recipe)
         var restored = recipe
-        for (key, value) in originals {
-            restored[key] = value
+        for key in affected where actual[key] == recipe[key] {
+            restored[key] = replay[key]
         }
-        if restored != recipe {
-            var unanchored = restored
-            unanchored.exposureAnchor = before.exposureAnchor
-            if unanchored == before {
-                restored = before
+        // Only remove the implicit first-edit anchor when returning to the pristine
+        // recipe. A later target calibration belongs to the photographer.
+        if let pristine, restored != recipe, recipe.exposureAnchor == actual.exposureAnchor {
+            var candidate = restored
+            candidate.exposureAnchor = pristine.exposureAnchor
+            if candidate == pristine {
+                restored = pristine
             }
         }
         return (before, restored)
     }
 
+    var canRestoreAgentRun: Bool {
+        assistant.code == nil && assistant.pending == nil && DesktopSession.currentPhotoReady(self) &&
+            !isReadOnly && !isModalDialogOpen && editStart == nil
+    }
+
     func restoreAgentRun(_ id: UUID) {
-        guard assistant.driver == nil, DesktopSession.available(self), !isReadOnly, !isModalDialogOpen,
-              editStart == nil, let run = agentRuns.first(where: { $0.id == id }),
+        guard canRestoreAgentRun, let run = agentRuns.first(where: { $0.id == id }),
               let recovery = agentRecovery(id), recovery.restored != recipe else { return }
         let previous = recipe
         assistant.dismissDelivery()

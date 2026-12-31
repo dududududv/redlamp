@@ -713,6 +713,10 @@ public struct AssistantInvitation: View {
                 "Read only shares slider values, histogram and temporary IDs, without previews. Access ends on selection change or after 15 minutes.",
             )
             .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if item.canSuggest, !session.canGrantControl {
+                Text("Editing is unavailable. Wait for the current operation to finish or allow parameters only.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             DisclosureGroup("Unverified client · Access details") {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
@@ -736,6 +740,7 @@ public struct AssistantInvitation: View {
                 if item.canSuggest {
                     Button("Allow editing") { session.allow(item.id, preview: true, control: true) }
                         .buttonStyle(ConsentButtonStyle(primary: true)).automationIdentifier("assistant.edit")
+                        .disabled(!session.canGrantControl)
                 }
             }
         }

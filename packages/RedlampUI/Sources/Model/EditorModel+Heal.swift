@@ -139,7 +139,7 @@ public extension EditorModel {
         _ request: MaskRequest, adding target: (id: UUID, region: AIMask)? = nil,
         choose: ([AIMask]) -> AIMask? = { $0.first },
     ) async {
-        guard let visit = currentVisit, !isPickingRegion else { return }
+        guard let visit = editVisit, !isPickingRegion else { return }
         let pick: SpotPick = request.kind == .people ? .person : .object
         pickMessage = nil
         if availableAIMaskKinds.isEmpty {
@@ -157,19 +157,19 @@ public extension EditorModel {
                 String(localized: "Picking objects needs \(String(describing: model.name)), from Settings › Models.")
             return
         }
-        guard currentVisit == visit else { return }
+        guard editVisit == visit else { return }
         isPickingRegion = true
         defer { isPickingRegion = false }
         do {
             let found = try await engine.computeMasks(request)
-            guard currentVisit == visit else { return }
+            guard editVisit == visit else { return }
             guard let picked = choose(found) else {
                 pickMessage = pick == .person ? String(localized: "No one is there.") :
                     String(localized: "Nothing was found there.")
                 return
             }
             let mask = removesShadows ? await engine.withShadowAndReflection(picked) : picked
-            guard currentVisit == visit else { return }
+            guard editVisit == visit else { return }
             if let target {
                 guard let spot = recipe.spots.first(where: { $0.id == target.id }), spot.region == target.region
                 else { return }
@@ -194,7 +194,7 @@ public extension EditorModel {
             selectedSpotID = spot.id
             fillNewSpotGeneratively(spot)
         } catch {
-            guard currentVisit == visit else { return }
+            guard editVisit == visit else { return }
             pickMessage = "\(error)"
         }
     }
@@ -370,13 +370,13 @@ public extension EditorModel {
         if thingsToFind.isEmpty {
             await loadThingsToFind()
         }
-        guard let visit = currentVisit else { return }
+        guard let visit = editVisit else { return }
         let wanted = thingToFind.map { Set([$0]) } ?? Set(thingsToFind)
         isFindingThings = true
         defer { isFindingThings = false }
         do {
             let found = try await engine.findThings(wanted, threshold: Self.findThreshold)
-            guard currentVisit == visit else { return }
+            guard editVisit == visit else { return }
             foundThings = found
             findMessage = switch found.count {
             case 0: String(localized: "Nothing found.")
@@ -384,7 +384,7 @@ public extension EditorModel {
             default: String(localized: "Found \(String(describing: found.count)): click one to remove it.")
             }
         } catch {
-            guard currentVisit == visit else { return }
+            guard editVisit == visit else { return }
             findMessage = (error as? MaskComputationError)?.description ?? "\(error)"
         }
     }
@@ -392,7 +392,7 @@ public extension EditorModel {
     /// Removes a thing Find outlined: Segment Anything cuts its mask from its box, and a Remove
     /// spot fills it, as a picked object's.
     func removeFound(_ found: FoundThing) async {
-        guard let spot = await foundSpot(found) else { return }
+        guard let visit = editVisit, let spot = await foundSpot(found), visit == editVisit else { return }
         var next = recipe
         next.spots.append(spot)
         commit(next, .retouch, String(localized: "Remove \(String(describing: found.thing.capitalized))"))
@@ -403,7 +403,7 @@ public extension EditorModel {
 
     /// Removes everything Find outlined, as one step.
     func removeAllFound() async {
-        let visit = currentVisit
+        let visit = editVisit
         var spots: [RetouchSpot] = []
         var removed: Set<UUID> = []
         for found in foundThings {
@@ -411,7 +411,7 @@ public extension EditorModel {
             spots.append(spot)
             removed.insert(found.id)
         }
-        guard !spots.isEmpty, currentVisit == visit else { return }
+        guard !spots.isEmpty, editVisit == visit else { return }
         var next = recipe
         next.spots += spots
         commit(next, .retouch, String(localized: "Remove Everything Found"))
@@ -431,21 +431,21 @@ public extension EditorModel {
                 String(localized: "Removing it needs \(String(describing: model.name)), from Settings › Models.")
             return nil
         }
-        guard let visit = currentVisit else { return nil }
+        guard let visit = editVisit else { return nil }
         isPickingRegion = true
         defer { isPickingRegion = false }
         do {
             guard let thing = try await engine.computeMasks(MaskRequest(kind: .objects, box: found.box)).first,
-                  currentVisit == visit
+                  editVisit == visit
             else { return nil }
             let mask = removesShadows ? await engine.withShadowAndReflection(thing) : thing
-            guard currentVisit == visit else { return nil }
+            guard editVisit == visit else { return nil }
             return RetouchSpot(
                 mode: .remove, center: mask.center, source: mask.center, region: mask, radius: Self.regionGrowth,
                 feather: spotSettings.feather, opacity: spotSettings.opacity,
             )
         } catch {
-            guard currentVisit == visit else { return nil }
+            guard editVisit == visit else { return nil }
             findMessage = (error as? MaskComputationError)?.description ?? "\(error)"
             return nil
         }
@@ -464,14 +464,14 @@ public extension EditorModel {
 
     /// Adds a spot at `center` with the tool's settings, copying from the source the engine finds.
     func addSpot(at center: ImagePoint) async {
-        guard let visit = currentVisit else { return }
+        guard let visit = editVisit else { return }
         var spot = RetouchSpot(
             mode: spotMode, center: center, source: center, radius: RetouchSpot.radius(size: spotSettings.size),
             feather: spotSettings.feather, opacity: spotSettings.opacity,
         )
         if spot.mode.usesSource {
             spot.source = await engine.retouchSource(for: spot, recipe: recipe) ?? nearbySource(for: spot)
-            guard currentVisit == visit else { return }
+            guard editVisit == visit else { return }
         }
         var next = recipe
         next.spots.append(spot)
@@ -483,7 +483,7 @@ public extension EditorModel {
     /// Adds a brushed spot along `points`, painted with the tool's settings; a stroke too short to
     /// be one adds a circle.
     func addStroke(_ points: [ImagePoint]) async {
-        guard let visit = currentVisit, let first = points.first else { return }
+        guard let visit = editVisit, let first = points.first else { return }
         let radius = RetouchSpot.radius(size: spotSettings.size)
         let aspect = Double(info?.pixelSize.width ?? 1) / Double(max(info?.pixelSize.height ?? 1, 1))
         // A quarter of the brush apart is plenty to follow the hand.
@@ -505,7 +505,7 @@ public extension EditorModel {
         )
         if spot.mode.usesSource {
             spot.source = await engine.retouchSource(for: spot, recipe: recipe) ?? nearbySource(for: spot)
-            guard currentVisit == visit else { return }
+            guard editVisit == visit else { return }
         }
         var next = recipe
         next.spots.append(spot)
@@ -516,11 +516,11 @@ public extension EditorModel {
 
     /// Heals every speck of sensor dust the engine finds, in one step.
     func removeDust() async {
-        guard let visit = currentVisit, !isFindingDust else { return }
+        guard let visit = editVisit, !isFindingDust else { return }
         isFindingDust = true
         defer { isFindingDust = false }
         let found = await engine.detectDust(recipe: recipe, sensitivity: 50)
-        guard currentVisit == visit else { return }
+        guard editVisit == visit else { return }
         guard !found.isEmpty else {
             dustMessage = String(localized: "No dust found.")
             return
@@ -531,7 +531,7 @@ public extension EditorModel {
             spot.source = await engine.retouchSource(for: spot, recipe: recipe) ?? nearbySource(for: spot)
             spots.append(spot)
         }
-        guard currentVisit == visit else { return }
+        guard editVisit == visit else { return }
         var next = recipe
         next.spots += spots
         commit(next, .retouch, String(localized: "Remove Dust"))
@@ -547,7 +547,8 @@ public extension EditorModel {
     /// of a file's edits (LIB-48): each file is looked at once, in the edit of it first among them, and what's found
     /// is healed in each.
     func removeDustInSelection() async {
-        guard isMultiSelecting, let open = openPhoto, !isFindingDust, settingsSync.progress == nil else {
+        guard allowsBatchEdits, isMultiSelecting, let open = openPhoto, !isFindingDust,
+              settingsSync.progress == nil else {
             return
         }
         let chosen = selectionForAction()
@@ -665,13 +666,13 @@ public extension EditorModel {
     /// Heal or Clone finds a source first.
     func setSpotMode(_ mode: RetouchSpot.Mode) async {
         spotMode = mode
-        guard var spot = selectedSpot, let visit = currentVisit else { return }
+        guard var spot = selectedSpot, let visit = editVisit else { return }
         spot.mode = mode
         if mode.usesSource, spot.source == spot.center {
             var earlier = recipe
             earlier.spots = Array(recipe.spots.prefix { $0.id != spot.id })
             spot.source = await engine.retouchSource(for: spot, recipe: earlier) ?? nearbySource(for: spot)
-            guard currentVisit == visit else { return }
+            guard editVisit == visit else { return }
         }
         let changed = spot
         updateSpot(spot.id, name: mode.name) { $0 = changed }
@@ -679,10 +680,10 @@ public extension EditorModel {
 
     /// Asks the engine for a source again, as if the selected spot had just been placed.
     func findNewSource() async {
-        guard let spot = selectedSpot, spot.mode.usesSource, let visit = currentVisit else { return }
+        guard let spot = selectedSpot, spot.mode.usesSource, let visit = editVisit else { return }
         var earlier = recipe
         earlier.spots = Array(recipe.spots.prefix { $0.id != spot.id })
-        guard let source = await engine.retouchSource(for: spot, recipe: earlier), currentVisit == visit
+        guard let source = await engine.retouchSource(for: spot, recipe: earlier), editVisit == visit
         else { return }
         updateSpot(spot.id, name: String(localized: "New Source")) { $0.source = source }
     }

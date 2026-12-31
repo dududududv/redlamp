@@ -41,13 +41,13 @@ public extension EditorModel {
     /// the photo's height), becomes a new swatch of the target's, selected; with all eight in use,
     /// the selected swatch takes it instead.
     func samplePointColor(atImage point: ImagePoint, radius: Double) {
-        guard let visit = currentVisit else { return }
+        guard let visit = editVisit else { return }
         let target = pointColorTarget
         Task {
             let sampled = await engine.pointColorInput(
                 sampledAt: CGPoint(x: point.x, y: point.y), radius: radius, recipe: recipe,
             )
-            guard currentVisit == visit else { return }
+            guard editVisit == visit else { return }
             pointColorEyedropperActive = false
             guard let sampled else { return }
             addPointColorSwatch(.oklch(sampled), picked: ColorSample(center: point, radius: radius), to: target)

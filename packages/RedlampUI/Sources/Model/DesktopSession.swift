@@ -24,6 +24,7 @@ public final class DesktopSession {
     private var current = 0
     public struct Invitation: Identifiable, Sendable {
         public let id = UUID()
+        let address: PhotoAddress
         public let service: String
         public let tool: String
         public let count: Int
@@ -89,6 +90,9 @@ public final class DesktopSession {
     public private(set) var driver: Driver?
     public private(set) var instruction: String?
     private var revision = UUID()
+    /// A delayed local edit must never land under a different writer or sync policy.
+    @ObservationIgnored private(set) var editEpoch = UUID()
+    private var manualTurn: UUID?
     private var requests = Set<UUID>()
     private var writing = false
     private var startStep: UUID?
@@ -116,17 +120,38 @@ public final class DesktopSession {
 
     private(set) var ending: Ending?
     private var deliveredTask: UUID?
-    private(set) var canRestore = false
+    @ObservationIgnored private weak var deliveryEditor: EditorModel?
+    private var hasRestorableChanges = false
+    var canRestore: Bool {
+        guard let model = deliveryEditor else { return false }
+        return hasRestorableChanges && model.canRestoreAgentRun
+    }
+
+    var canGrantControl: Bool {
+        guard let host, let pending, pending.canSuggest, pending.address == host.openPhoto else { return false }
+        return Self.available(host) && !host.isReadOnly && !host.isModalDialogOpen &&
+            host.editStart == nil && !host.isFindingDust && host.lightroomConversion == nil &&
+            host.settingsSync.progress == nil && host.history.indices.contains(host.historyIndex)
+    }
+
     private(set) var before: EditRecipe?
     var historyMark: HistoryStep.Handoff? {
         guard driver != nil, let activityID, let startStep else { return nil }
-        return .init(task: activityID, start: startStep, started: started, role: writing ? .agent : .manual)
+        return .init(
+            task: activityID,
+            start: startStep,
+            started: started,
+            role: writing ? .agent : .manual,
+            turn: writing ? nil : manualTurn,
+            locked: writing || protected.isEmpty ? nil : protected.map(\.rawValue).sorted(),
+        )
     }
 
     func dismissDelivery() {
         ending = nil
         deliveredTask = nil
-        canRestore = false
+        hasRestorableChanges = false
+        deliveryEditor = nil
         wroteAdjustments = false
         before = nil
     }
@@ -141,16 +166,26 @@ public final class DesktopSession {
         guard let task = activityID, model.activeAddress == photos[current] else { return }
         if model.history.indices.contains(model.historyIndex), model.history[model.historyIndex].handoff?.task == task {
             model.history[model.historyIndex].handoff?.outcome = reason.rawValue
-            if reason != .switched {
-                model.scheduleSave()
-            }
+            model.scheduleSave()
         }
         guard reason != .switched else { return }
+        if model.editStart != nil, model.editHandoff?.task == task {
+            model.editHandoff?.outcome = reason.rawValue
+            return
+        }
         showRun(task, in: model, reason: reason)
     }
 
+    /// If control ended mid-gesture, present the delivery after recording its final value.
+    func finishDelivery(_ mark: HistoryStep.Handoff, in model: EditorModel) {
+        guard code == nil, let raw = mark.outcome, let reason = Ending(rawValue: raw),
+              Self.currentPhotoReady(model) else { return }
+        showRun(mark.task, in: model, reason: reason)
+    }
+
     func revisit(_ run: EditorModel.AgentRun, in model: EditorModel) {
-        guard code == nil, pending == nil, model.agentRecovery(run.id) != nil else { return }
+        guard code == nil, pending == nil, Self.currentPhotoReady(model),
+              model.agentRecovery(run.id) != nil else { return }
         service = String(localized: "AI edits")
         showRun(run.id, in: model, reason: run.outcome.flatMap(Ending.init(rawValue:)) ?? .interrupted)
     }
@@ -160,7 +195,8 @@ public final class DesktopSession {
         deliveredTask = task
         let recovery = model.agentRecovery(task)
         before = recovery?.before
-        canRestore = recovery.map { $0.restored != model.recipe } ?? false
+        deliveryEditor = model
+        hasRestorableChanges = recovery.map { $0.restored != model.recipe } ?? false
         withObservationTracking {
             _ = model.opening
             _ = model.selection
@@ -177,9 +213,16 @@ public final class DesktopSession {
         }
     }
 
+    private func changeWriter() {
+        editEpoch = UUID()
+        editor?.cancelGenerativeFill()
+        editor?.edgeBrushStrokes.removeAll()
+    }
+
     private func pause(_ mode: Driver) {
         handoffBase = editor?.recipe
         previousLocks = protected
+        manualTurn = UUID()
         driver = mode
         revision = UUID()
         editor?.assistantSliders.clear()
@@ -204,8 +247,12 @@ public final class DesktopSession {
 
     func unlock(_ key: ParameterID) {
         guard protected.remove(key) != nil else { return }
+        if manualTurn != nil {
+            // Unlocking starts a new baseline for this field only, even if the next
+            // manual value happens to equal the original agent value.
+            handoffBase?[key] = editor?.recipe[key] ?? key.spec.defaultValue
+        }
         previousLocks.remove(key)
-        handoffBase?[key] = editor?.recipe[key] ?? key.spec.defaultValue
         requireRefresh()
     }
 
@@ -220,6 +267,8 @@ public final class DesktopSession {
               !model.isReadOnly, !model.isModalDialogOpen, model.editStart == nil else { return }
         requireRefresh()
         handoffBase = nil
+        changeWriter()
+        manualTurn = nil
         driver = .agent
         instruction = nil
         lastStep = nil
@@ -236,14 +285,14 @@ public final class DesktopSession {
         if driver == .agent {
             return operation ?? lastStep ?? String(localized: "Editing photo")
         }
+        if pending != nil {
+            return String(localized: "Awaiting permission")
+        }
         if let ending {
             if before == nil && !wroteAdjustments {
                 return ending.label + " · " + String(localized: "No agent adjustments")
             }
             return ending == .finished ? ending.label : ending.label + " · " + String(localized: "Changes kept")
-        }
-        if pending != nil {
-            return String(localized: "Awaiting permission")
         }
         if review.draft != nil {
             return String(localized: "Review adjustment")
@@ -303,8 +352,8 @@ public final class DesktopSession {
 
     private func invitation(_ data: Data, pid: pid_t) async -> Data {
         guard listening, let model = host, code == nil, pending == nil,
-              Self.available(model), !model.isModalDialogOpen else {
-            return Self.failure("Open a photo in Redlamp and finish any active session first.")
+              Self.available(model), let address = model.openPhoto, !model.isModalDialogOpen else {
+            return Self.failure("Open the selected photo or version in Develop and finish any active session first.")
         }
         guard let fields = try? JSONDecoder().decode([String: String].self, from: data),
               let client = fields["client"], let tool = fields["tool"], ["current_photo", "selection"].contains(tool)
@@ -317,6 +366,7 @@ public final class DesktopSession {
         default: "MCP"
         }
         let item = Invitation(
+            address: address,
             service: name,
             tool: tool,
             count: model.selectedCount,
@@ -324,7 +374,6 @@ public final class DesktopSession {
             canSuggest: !model.isReadOnly,
             pid: pid,
         )
-        dismissDelivery()
         pending = item
         record(String(localized: "Access requested"))
         withObservationTracking {
@@ -365,10 +414,8 @@ public final class DesktopSession {
     public func allow(_ id: UUID, preview: Bool, control: Bool) {
         guard let item = pending, item.id == id else { return }
         guard let host, listening, item.deadline > Date(), Darwin.kill(item.pid, 0) == 0,
-              !host.isModalDialogOpen,
-              !control ||
-              (item.canSuggest && !host.isReadOnly && host.editStart == nil && host.settingsSync.progress == nil && host
-                  .history.indices.contains(host.historyIndex))
+              host.openPhoto == item.address, !host.isModalDialogOpen,
+              !control || canGrantControl
         else { decline(id); return }
         do {
             try start(host, service: item.service, preview: preview, suggestions: false, pid: item.pid)
@@ -376,7 +423,7 @@ public final class DesktopSession {
                 driver = .agent
                 started = Date()
                 startStep = host.history[host.historyIndex].id
-                host.settingsSync.endRun()
+                changeWriter()
                 revision = UUID()
             }
             let reply = try JSONEncoder().encode(["grant": code])
@@ -386,10 +433,14 @@ public final class DesktopSession {
         } catch { decline(id) }
     }
 
+    /// The library can select a virtual copy while Develop still holds the original.
+    static func currentPhotoReady(_ model: EditorModel) -> Bool {
+        guard let open = model.openPhoto else { return false }
+        return !model.isLoading && model.errorMessage == nil && open == model.activeAddress
+    }
+
     public static func available(_ model: EditorModel) -> Bool {
-        !model.isLoading && model.opening == nil && model.errorMessage == nil &&
-            model.activeAddress != nil && model.info?.url == model.activeAddress?.url &&
-            (1 ... 64).contains(model.selectedCount) && model.hasReadSelection
+        currentPhotoReady(model) && (1 ... 64).contains(model.selectedCount) && model.hasReadSelection
     }
 
     public func authorize(_ model: EditorModel, service: String, preview: Bool, suggestions: Bool = false) throws {
@@ -456,6 +507,8 @@ public final class DesktopSession {
 
     func stop(_ reason: Ending) {
         if driver != nil, let editor {
+            changeWriter()
+            manualTurn = nil
             deliver(editor, reason: reason)
             record(reason.label, failed: reason == .interrupted)
         }

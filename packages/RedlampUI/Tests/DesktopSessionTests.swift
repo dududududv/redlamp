@@ -286,8 +286,12 @@ extension DesktopSessionTests {
 }
 
 extension DesktopSessionTests {
-    private func readyEditor(in folder: URL, inbox: URL? = nil) async throws -> EditorModel {
-        let model = EditorModel(engine: StubEngine())
+    private func readyEditor(
+        in folder: URL,
+        inbox: URL? = nil,
+        engine: any EditingEngine = StubEngine(),
+    ) async throws -> EditorModel {
+        let model = EditorModel(engine: engine)
         let url = folder.appending(path: "private-frame.CR3")
         model.library.insert(LibraryItem(url: url))
         model.select(url)
@@ -826,5 +830,249 @@ extension DesktopSessionTests {
         model.earlierSessions = [other]
         #expect(model.agentRuns.isEmpty)
         await model.saves.wait(for: folder.appending(path: "private-frame.CR3"))
+    }
+}
+
+extension DesktopSessionTests {
+    enum HandoffCase: CaseIterable {
+        case priorUndo, mixedUndo, latePaste, repeatedControl, sameTurn, olderFirst, newerFirst, switched,
+             largeSelection, calibration, decline, unlocked, trimmedUndo, dragExpiry, readOnly, trimmedRestore,
+             afterTrim, newSync, lateAuto, lateReturn
+    }
+
+    @Test(arguments: HandoffCase.allCases)
+    func `handoff boundaries`(_ scenario: HandoffCase) async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let active = folder.appending(path: "private-frame.CR3")
+        let other = folder.appending(path: "other.CR3")
+        let bytes = try SourcesSandbox.jpeg(number: 1)
+        for url in [active, other] {
+            try bytes.write(to: url)
+        }
+        let delayed = GatedEngine()
+        let engine: any EditingEngine = (scenario == .lateAuto || scenario == .lateReturn) ? delayed : StubEngine()
+        let model = try await readyEditor(in: folder, engine: engine)
+        model.makeWorkerEngine = { StubEngine() }
+        model.library.insert(LibraryItem(url: other))
+        model.selectAllPhotos()
+        let store = SidecarStore()
+        let session = model.assistant
+        defer { session.disableRequests(); session.stop() }
+        let locator = try String(
+            contentsOf: folder.appending(path: DesktopLink.inbox.lastPathComponent),
+            encoding: .utf8,
+        )
+        func connect(decline: Bool = false) async throws {
+            let message = Data(#"{"client":"Codex","tool":"current_photo"}"#.utf8)
+            let invite = Task.detached { try DesktopLink.request(message, code: locator) }
+            let pending = try await waitForPrompt(session)
+            if scenario == .readOnly {
+                model.isFindingDust = true
+                #expect(!session.canGrantControl)
+                model.isFindingDust = false
+                #expect(session.canGrantControl)
+            }
+            if decline {
+                session.decline(pending.id)
+            } else {
+                session.allow(pending.id, preview: true, control: true)
+            }
+            _ = try await invite.value
+            #expect((session.driver == .agent) == !decline)
+        }
+        func adjust(_ values: [String: Int]) async throws {
+            let grant = try #require(session.code)
+            let info = try await request(grant, "current_photo")
+            let photo = try #require(info["photo"] as? String)
+            let current = try await request(grant, "current_recipe", ["photo": photo])
+            let revision = try #require(current["revision"] as? String)
+            _ = try await request(grant, "histogram", ["photo": photo])
+            let changes: [[String: Any]] = values.map { ["key": "basic." + $0.key, "value": $0.value] }
+            let reply = try await request(
+                grant,
+                "apply_adjustments",
+                ["photo": photo, "revision": revision, "request": UUID().uuidString, "adjustments": changes],
+            )
+            try #require(reply["applied"] as? Bool == true)
+        }
+        if scenario == .priorUndo || scenario == .mixedUndo || scenario == .trimmedUndo {
+            model.settingsSync.isAutoSyncing = true
+            model.setValue(.contrast, 10)
+            await model.settingsSync.idle()
+            try #require(store.load(for: other)?.recipe[.contrast] == 10)
+        }
+        try await connect()
+        #expect(!model.canPerform(.toggleAutoSync))
+        #expect(!model.canPerform(.undoSync))
+        #expect(!model.canConvertLightroomEdits)
+        switch scenario {
+        case .priorUndo, .mixedUndo, .trimmedUndo:
+            if scenario != .priorUndo {
+                try await adjust(["contrast": 30])
+            }
+            session.stop()
+            if scenario != .priorUndo {
+                model.setValue(.saturation, 9)
+                await model.settingsSync.idle()
+            }
+            if scenario == .trimmedUndo {
+                for _ in 0 ..< 498 {
+                    model.recordHistory(.edit, "later", autoSyncs: false)
+                }
+                try #require(model.history.first?.handoff?.role == .agent)
+            }
+            model.undo()
+            await model.settingsSync.idle()
+            #expect((store.load(for: other)?.recipe[.contrast] ?? 0) == (scenario != .priorUndo ? 10 : 0))
+        case .lateAuto, .lateReturn:
+            model.settingsSync.isAutoSyncing = true
+            session.takeOver()
+            delayed.gate.hold()
+            defer { delayed.gate.release() }
+            model.autoTone()
+            try await SourcesSandbox.eventually { delayed.gate.arrived > 0 }
+            if scenario == .lateAuto {
+                session.stop()
+            } else {
+                session.handBack()
+            }
+            delayed.gate.release()
+            try await Task.sleep(for: .milliseconds(200))
+            await model.settingsSync.idle()
+            #expect(model.recipe[.exposure] == 0)
+            #expect(store.load(for: other) == nil)
+        case .newSync:
+            try await adjust(["contrast": 30])
+            try await adjust(["contrast": 40])
+            session.stop()
+            for _ in 0 ..< 498 {
+                model.recordHistory(.edit, "later", autoSyncs: false)
+            }
+            model.settingsSync.isAutoSyncing = true
+            model.setValue(.saturation, 9)
+            await model.settingsSync.idle()
+            try #require(model.history.first?.handoff?.role == .agent)
+            try #require(store.load(for: other)?.recipe[.saturation] == 9)
+            model.undo()
+            await model.settingsSync.idle()
+            #expect((store.load(for: other)?.recipe[.saturation] ?? 0) == 0)
+            #expect((store.load(for: other)?.recipe[.contrast] ?? 0) == 0)
+        case .afterTrim:
+            try await adjust(["contrast": 30])
+            session.stop()
+            session.restore(model)
+            try await connect()
+            try await adjust(["contrast": 50])
+            session.stop()
+            model.history.removeFirst()
+            model.historyIndex -= 1
+            try model.restoreAgentRun(#require(model.agentRuns.first).id)
+            #expect(model.recipe[.contrast] == 0)
+        case .latePaste:
+            let previous = folder.appending(path: "previous.CR3")
+            try bytes.write(to: previous)
+            var past = EditRecipe()
+            past[.contrast] = 51
+            try store.saveOrRemove(Sidecar(recipe: past), for: previous)
+            model.previousSelection = previous
+            session.takeOver()
+            model.pasteFromPrevious()
+            session.stop()
+            try await Task.sleep(for: .milliseconds(200))
+            await model.settingsSync.idle()
+            #expect(model.recipe[.contrast] == 0)
+            #expect(store.load(for: other) == nil)
+        case .readOnly:
+            try await adjust(["contrast": 30])
+            session.stop()
+            model.readOnlyReason = .damaged
+            #expect(!session.canRestore)
+            model.readOnlyReason = nil
+            #expect(session.canRestore)
+        case .dragExpiry:
+            try await adjust(["contrast": 30])
+            model.beginEdit(.saturation)
+            model.setValue(.saturation, 7)
+            session.stop(.expired)
+            model.endEdit()
+            #expect(model.agentRuns.first?.outcome == DesktopSession.Ending.expired.rawValue)
+            #expect(session.canRestore)
+            session.restore(model)
+            #expect(model.recipe[.saturation] == 7 && model.recipe[.contrast] == 0)
+        case .sameTurn, .repeatedControl, .unlocked:
+            try await adjust(["contrast": 30])
+            model.setValue(.contrast, 7)
+            if scenario == .unlocked {
+                session.unlock(.contrast)
+            }
+            if scenario == .repeatedControl {
+                session.handBack()
+            }
+            model.setValue(.contrast, 30)
+            session.handBack()
+            try await adjust(["saturation": 20])
+            session.stop()
+            session.restore(model)
+            #expect(model.recipe[.contrast] == (scenario == .sameTurn ? 0 : 30))
+            #expect(model.recipe[.saturation] == 0)
+        case .olderFirst, .newerFirst, .trimmedRestore:
+            let initial = model.recipe
+            try await adjust(["contrast": 30, "saturation": 20])
+            session.stop()
+            try await connect()
+            try await adjust(["contrast": 50])
+            session.stop()
+            let runs = model.agentRuns
+            try #require(runs.count == 2)
+            model.restoreAgentRun(runs[scenario != .newerFirst ? 1 : 0].id)
+            #expect(model.recipe[.contrast] == (scenario != .newerFirst ? 50 : 30))
+            #expect(model.recipe[.saturation] == (scenario != .newerFirst ? 0 : 20))
+            if scenario == .trimmedRestore {
+                model.history.removeFirst()
+                model.historyIndex -= 1
+                #expect(model.agentRecovery(runs[0].id) == nil)
+                model.restoreAgentRun(runs[0].id)
+                #expect(model.recipe[.contrast] == 50)
+            } else {
+                model.restoreAgentRun(runs[scenario != .newerFirst ? 0 : 1].id)
+                #expect(model.recipe == initial)
+            }
+        case .switched:
+            try await adjust(["contrast": 30])
+            model.select(other)
+            await model.saves.wait(for: active)
+            #expect(store.loadHistory(for: active).flatMap(\.steps).last?.handoff?.outcome == DesktopSession.Ending
+                .switched.rawValue)
+        case .largeSelection, .decline:
+            try await adjust(["contrast": 30])
+            session.stop()
+            if scenario == .decline {
+                try await connect(decline: true)
+            } else {
+                for index in 1 ... 63 {
+                    model.library.insert(LibraryItem(url: folder.appending(path: "\(index).CR3")))
+                }
+                model.selectAllPhotos()
+                try #require(model.selectedCount == 65)
+                try session.revisit(#require(model.agentRuns.first), in: model)
+            }
+            #expect(session.canRestore)
+            session.restore(model)
+            #expect(model.recipe[.contrast] == 0)
+        case .calibration:
+            try await adjust(["contrast": 30])
+            session.stop()
+            var next = model.recipe
+            next.exposureAnchor = ExposureAnchor(stops: 2, source: .target, camera: next.exposureAnchor?.camera)
+            model.commit(next, .baseLook, "calibrated")
+            try model.restoreAgentRun(#require(model.agentRuns.first).id)
+            #expect(model.recipe.exposureAnchor == next.exposureAnchor)
+            #expect(model.recipe[.contrast] == 0)
+        }
+        model.saveNow()
+        await model.saves.wait(for: active)
+        await model.saves.wait(for: other)
     }
 }

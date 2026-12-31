@@ -191,12 +191,12 @@ extension EditorModel {
     /// A click on the photo with Calibrate from Target on: measures the patch there, over the
     /// readout's area, for the popover.
     func sampleCalibrationTarget(at point: CGPoint) {
-        guard let visit = currentVisit, let framePoint = framePoint(forCanvas: point) else { return }
+        guard let visit = editVisit, let framePoint = framePoint(forCanvas: point) else { return }
         let edit = recipe
         let area = readoutArea
         Task {
             let readout = await engine.readout(at: framePoint, area: area, recipe: edit)
-            guard currentVisit == visit else { return }
+            guard editVisit == visit else { return }
             calibrationTargetActive = false
             guard let readout, let stops = readout.stops else { return }
             calibrationTarget = CalibrationTarget(

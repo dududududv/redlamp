@@ -314,7 +314,7 @@ private struct RangeSampler: View {
                 } else if model.drawingKind == .colorRange {
                     model.sampleColorRange(at: start, radius: radius, adding: NSEvent.modifierFlags.contains(.shift))
                 } else {
-                    Task { await model.sampleLuminanceRange(at: start) }
+                    model.startLocalEdit { await model.sampleLuminanceRange(at: start) }
                 }
             }
     }
@@ -364,7 +364,7 @@ private struct ObjectPicker: View {
                 .onTapGesture(coordinateSpace: .local) { location in
                     guard frame.rect.contains(location) else { return }
                     let excluding = NSEvent.modifierFlags.contains(.option)
-                    Task { await model.selectObject(at: frame.image(location), excluding: excluding) }
+                    model.startLocalEdit { await model.selectObject(at: frame.image(location), excluding: excluding) }
                 }
                 .gesture(
                     DragGesture(minimumDistance: 4)
@@ -382,10 +382,10 @@ private struct ObjectPicker: View {
                             case .rectangle:
                                 guard let box = frame.box(from: gesture.startLocation, to: gesture.location)
                                 else { return }
-                                Task { await model.selectObject(in: box) }
+                                model.startLocalEdit { await model.selectObject(in: box) }
                             case .brush:
                                 let excluding = NSEvent.modifierFlags.contains(.option)
-                                Task { await model.selectObject(along: stroke, excluding: excluding) }
+                                model.startLocalEdit { await model.selectObject(along: stroke, excluding: excluding) }
                             }
                         },
                 )

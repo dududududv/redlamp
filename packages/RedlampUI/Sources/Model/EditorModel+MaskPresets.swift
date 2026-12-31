@@ -44,8 +44,8 @@ public extension EditorModel {
     /// Adds the preset as a new mask, computing its AI components for this photo; with several
     /// photos selected, to every one of them, each one's AI masks computed for it (UX-25).
     func applyMaskPreset(_ preset: MaskPreset) async {
-        guard currentVisit != nil, aiMaskProgress == nil else { return }
-        let selection = assistant.driver == nil && isMultiSelecting
+        guard editVisit != nil, aiMaskProgress == nil else { return }
+        let selection = allowsBatchEdits && isMultiSelecting
         if selection {
             saveNow()
             settingsSync.run(
@@ -60,7 +60,7 @@ public extension EditorModel {
     /// The preset as a new mask on the open photo, a step of its history that Auto Sync repeats
     /// on the rest of the selection unless `autoSyncs` is false.
     internal func addMaskPreset(_ preset: MaskPreset, autoSyncs: Bool = true) async {
-        guard let visit = currentVisit, aiMaskProgress == nil else { return }
+        guard let visit = editVisit, aiMaskProgress == nil else { return }
         activeTool = .masking
         aiMaskProgress = preset.aiKinds.first ?? .subject
         maskMessage = nil
@@ -69,11 +69,11 @@ public extension EditorModel {
         do {
             made = try await Self.mask(of: preset, engine: engine)
         } catch {
-            guard currentVisit == visit else { return }
+            guard editVisit == visit else { return }
             maskMessage = "\(preset.name): \((error as? MaskComputationError)?.description ?? "\(error)")"
             return
         }
-        guard currentVisit == visit, let mask = made, hasRoomForMask(recipe.masks) else { return }
+        guard editVisit == visit, let mask = made, hasRoomForMask(recipe.masks) else { return }
         var next = recipe
         next.masks.append(mask)
         selectedMaskID = mask.id
@@ -127,25 +127,25 @@ public extension EditorModel {
     /// Lightroom does when syncing. Only `masks`, the ones pasted, when given.
     func updatePastedAIMasks(_ masks: Set<UUID>? = nil) {
         guard aiMaskCount > 0, masks?.isEmpty != true else { return }
-        Task { await updateAIMasks(in: masks) }
+        startLocalEdit { [self] in await updateAIMasks(in: masks) }
     }
 
     /// Solves an AI mask's edges again from the photo, as masks of its kind are made now.
     func refineEdges(_ componentID: UUID, in maskID: UUID) async {
-        guard let visit = currentVisit,
+        guard let visit = editVisit,
               let component = recipe.mask(maskID)?.components.first(where: { $0.id == componentID }),
               case let .ai(mask) = component.shape
         else { return }
         do {
             let refined = try await engine.refineMaskEdges(mask)
-            guard currentVisit == visit,
+            guard editVisit == visit,
                   case var .ai(current) = recipe.mask(maskID)?.components.first(where: { $0.id == componentID })?.shape,
                   current.bitmap == mask.bitmap, current.refinements == mask.refinements
             else { return }
             current.bitmap = refined
             updateComponent(componentID, in: maskID, shape: .ai(current), name: String(localized: "Refine Edges"))
         } catch {
-            guard currentVisit == visit else { return }
+            guard editVisit == visit else { return }
             maskMessage = String(localized: "The edges couldn't be refined: \(String(describing: error))")
         }
     }

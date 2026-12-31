@@ -105,6 +105,8 @@ public final class SettingsSync {
         var session: UUID
         /// What each step carried, by the step's id.
         var steps: [UUID: SettingsSelection] = [:]
+        /// The shared state immediately before the oldest retained history step.
+        var trimmedSource: EditRecipe?
         var photos: [PhotoAddress: Member] = [:]
 
         struct Member {
@@ -378,6 +380,37 @@ public final class SettingsSync {
             stepTitle: stepTitle,
             isAutoSync: true, session: step.session, steps: [step.id], done: done,
         ))
+    }
+
+    /// Carry one shared snapshot across history eviction. The first surviving step can
+    /// itself be a local edit, so its recipe is not a safe starting point for Auto Sync.
+    func trimHistory(_ removed: ArraySlice<HistoryStep>, session: UUID) {
+        guard run?.session == session else { return }
+        guard let shared = followSource(removed, session: session) else {
+            endRun()
+            return
+        }
+        run?.trimmedSource = shared
+    }
+
+    /// Reconstruct only changes actually shared, never local-only handoff snapshots.
+    func followSource(_ steps: ArraySlice<HistoryStep>, session: UUID) -> EditRecipe? {
+        guard let run, run.session == session else { return nil }
+        var source = run.trimmedSource
+        var start = steps.startIndex
+        if source == nil {
+            guard let first = steps.firstIndex(where: { $0.handoff != nil }) else { return steps.last?.recipe }
+            // A new run can begin after an earlier local step lost its predecessor.
+            // Only the fields carried by this run will be read from this source.
+            source = first > start ? steps[first - 1].recipe : EditRecipe()
+            start = first
+        }
+        for step in steps[start...] {
+            if let carried = run.steps[step.id] {
+                source = source?.pasting(step.recipe, carried)
+            }
+        }
+        return source
     }
 
     /// The open photo moved through its history (Undo, Redo, a click) to the step whose edit is

@@ -47,10 +47,10 @@ public extension EditorModel {
                 recipe.displayName
             }
         }
-        if needsAutoWhiteBalance(recipe), autoWhiteBalance == nil, let visit = currentVisit {
+        if needsAutoWhiteBalance(recipe), autoWhiteBalance == nil, let visit = editVisit {
             Task {
                 let wb = await engine.autoWhiteBalance()
-                guard currentVisit == visit else { return }
+                guard editVisit == visit else { return }
                 autoWhiteBalance = wb
                 apply()
             }

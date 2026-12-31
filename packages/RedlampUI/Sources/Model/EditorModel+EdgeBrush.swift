@@ -71,7 +71,7 @@ public extension EditorModel {
     }
 
     internal func solveFinishedEdges() async {
-        guard !isSolvingEdges, var visit = currentVisit else { return }
+        guard !isSolvingEdges, var visit = editVisit else { return }
         isSolvingEdges = true
         defer { isSolvingEdges = false }
         while let next = edgeBrushStrokes.first, next.finished {
@@ -82,10 +82,10 @@ public extension EditorModel {
             }
             do {
                 let refined = try await engine.refineMaskEdges(mask.bitmap, along: [next.stroke])
-                // Another photo opened meanwhile: its strokes replaced these, and are solved next
+                // Another photo opened or control changed: its strokes replaced these, and are solved next
                 // (none while it is still opening: the open photo's are dropped as it does).
-                guard currentVisit == visit else {
-                    guard let now = currentVisit else { return }
+                guard editVisit == visit else {
+                    guard let now = editVisit else { return }
                     visit = now
                     continue
                 }
@@ -103,8 +103,8 @@ public extension EditorModel {
                     )
                 }
             } catch {
-                guard currentVisit == visit else {
-                    guard let now = currentVisit else { return }
+                guard editVisit == visit else {
+                    guard let now = editVisit else { return }
                     visit = now
                     continue
                 }
