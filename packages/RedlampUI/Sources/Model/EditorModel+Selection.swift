@@ -195,7 +195,13 @@ public extension EditorModel {
     /// After photos came or went: those gone leave the selection, and the active photo is selected
     /// again when nothing else is, as when a folder is listed afresh.
     internal func keepSelectionShown() {
-        photoSelection.keep(in: library.photoList)
+        // Calling a mutating method on an observable selection notifies even when
+        // nothing changed. A background library refresh must not revoke control.
+        var kept = photoSelection
+        kept.keep(in: library.photoList)
+        if kept != photoSelection {
+            photoSelection = kept
+        }
         if photoSelection.isEmpty, let active = activeAddress, library.photoID(of: active.url) != nil {
             selectOnly(active)
         }

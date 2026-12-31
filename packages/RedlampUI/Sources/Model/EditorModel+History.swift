@@ -238,7 +238,8 @@ extension EditorModel {
                         affected.insert(key)
                     }
                 }
-                if !excluded, actual.whiteBalanceMode != next.whiteBalanceMode {
+                if !excluded, actual.whiteBalanceMode != next.whiteBalanceMode ||
+                    actual[.temperature] != next[.temperature] || actual[.tint] != next[.tint] {
                     replay.whiteBalanceMode = next.whiteBalanceMode
                 }
                 if actual.exposureAnchor != next.exposureAnchor {
@@ -259,10 +260,9 @@ extension EditorModel {
         // Parameter setters enable their panel. Never undo a later manual bypass.
         restored.panelsOff = recipe.panelsOff
         if restored[.temperature] != recipe[.temperature] || restored[.tint] != recipe[.tint] {
+            // As-shot readings have camera precision, not the 50 K precision of the UI.
+            // Replay the stored mode along with its values, including later manual edits.
             restored.whiteBalanceMode = replay.whiteBalanceMode
-            if restored.whiteBalanceMode == .asShot, !matchesAsShot(restored) {
-                restored.whiteBalanceMode = .custom
-            }
         }
         // Only remove the implicit first-edit anchor when returning to the pristine
         // recipe. A later target calibration belongs to the photographer.

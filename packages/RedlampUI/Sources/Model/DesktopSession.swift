@@ -723,7 +723,12 @@ public final class DesktopSession {
             guard original.masks.count < MaskLayer.maximumLayers, model.aiMaskProgress == nil,
                   model.canCreateMask(kind), await model.engine.modelNeeded(for: kind) == nil,
                   code == grant, revision == turn, valid(model) else { return Self.failure("Local mask unavailable.") }
-            let found = try await model.engine.computeMasks(MaskRequest(kind: kind, combined: kind == .people))
+            let found: [AIMask]
+            do {
+                found = try await model.engine.computeMasks(MaskRequest(kind: kind, combined: kind == .people))
+            } catch MaskComputationError.nothingFound {
+                return Self.failure("No matching mask.")
+            }
             guard !found.isEmpty, found.count <= MaskLayer.maximumComponents,
                   found.allSatisfy({ $0.kind == kind }) else { return Self.failure("No matching mask.") }
             layer = MaskLayer(name: kind.name, components: found.map { MaskComponent(shape: .ai($0), operation: .add) })

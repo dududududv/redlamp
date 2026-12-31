@@ -790,6 +790,40 @@ extension DesktopSessionTests {
 }
 
 extension DesktopSessionTests {
+    @Test func `restores camera precision white balance`() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let model = try await readyEditor(in: folder)
+        defer { model.assistant.disableRequests() }
+        var base = model.recipe
+        base[.temperature] = 5166.87
+        base[.tint] = 2.93
+        base.whiteBalanceMode = .asShot
+        model.commit(base, .edit, "Camera")
+        let task = UUID()
+        let start = model.history[model.historyIndex].id
+        var edit = base
+        edit[.temperature] = 5750
+        edit[.tint] = 6
+        edit.whiteBalanceMode = .custom
+        model.commit(
+            edit,
+            .auto,
+            "Agent",
+            autoSyncs: false,
+            handoff: .init(task: task, start: start, started: Date(), role: .agent),
+        )
+        model.setValue(.contrast, 17)
+        let back = try #require(model.agentRecovery(task)?.restored)
+        #expect(back.whiteBalanceMode == .asShot && back[.temperature] == 5166.87 && back[.tint] == 2.93)
+        model.setValue(.tint, 14)
+        let manual = try #require(model.agentRecovery(task)?.restored)
+        #expect(manual.whiteBalanceMode == .custom && manual[.tint] == 14 && manual[.temperature] == 5166.87)
+        model.saveNow()
+        await model.saves.wait(for: folder.appending(path: "private-frame.CR3"))
+    }
+
     @Test func `recovery respects later edits versions and a trimmed baseline`() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -1166,6 +1200,9 @@ extension DesktopSessionTests {
             await model.settingsSync.idle()
             #expect(store.load(for: other) == nil)
         case .localMasks:
+            let ticket = try #require(session.code)
+            model.keepSelectionShown()
+            try #require(session.code == ticket)
             let stub = try #require(engine as? StubEngine)
             let absent = try await send("apply_mask", [.localExposure: 1], extra: ["target": "sky"])
             #expect(absent["error"] != nil && model.recipe.masks.isEmpty)
