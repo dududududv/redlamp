@@ -840,7 +840,7 @@ extension DesktopSessionTests {
     enum HandoffCase: CaseIterable {
         case priorUndo, mixedUndo, latePaste, repeatedControl, sameTurn, olderFirst, newerFirst, switched,
              largeSelection, calibration, decline, unlocked, trimmedUndo, dragExpiry, readOnly, trimmedRestore,
-             afterTrim, newSync, lateAuto, lateReturn
+             afterTrim, newSync, lateAuto, lateReturn, failedSave
     }
 
     @Test(arguments: HandoffCase.allCases)
@@ -1064,6 +1064,30 @@ extension DesktopSessionTests {
             #expect(session.canRestore)
             session.restore(model)
             #expect(model.recipe[.contrast] == 0)
+        case .failedSave:
+            let files = FileManager.default
+            try files.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+            defer { try? files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+            try await adjust(["contrast": 30])
+            model.setValue(.shadows, 13)
+            session.stop(.interrupted)
+            model.saveNow()
+            await model.saves.flush()
+            for _ in 0 ..< 200 where model.saveError == nil {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            try #require(model.saveError?.url == active)
+            try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+            model.saveNow()
+            await model.saves.wait(for: active)
+            let reopened = try await readyEditor(in: folder, engine: StubEngine())
+            defer { reopened.assistant.disableRequests() }
+            try #require(reopened.recipe[.contrast] == 30 && reopened.recipe[.shadows] == 13)
+            try reopened.restoreAgentRun(#require(reopened.agentRuns.first).id)
+            #expect(reopened.recipe[.contrast] == 0 && reopened.recipe[.shadows] == 13)
+            reopened.saveNow()
+            await reopened.saves.wait(for: active)
+            #expect(store.load(for: active)?.recipe[.shadows] == 13)
         case .calibration:
             try await adjust(["contrast": 30])
             session.stop()
