@@ -601,7 +601,7 @@ public final class DesktopSession {
         } else if driver == .agent, name != "apply_adjustments" {
             lastStep = String(localized: "Waiting for next step")
         }
-        record(action, failed: failed)
+        record(name == "apply_adjustments" && !failed ? lastStep ?? action : action, failed: failed)
         if name == "finish_edit", !failed {
             stop(.finished)
         }
@@ -698,7 +698,10 @@ public final class DesktopSession {
                     model.commit(next, .auto, String(localized: "AI edits · \(fields.count) sliders"), autoSyncs: false)
                     writing = false
                     model.assistantSliders.show(from: recipe, to: model.recipe, fields: fields)
-                    lastStep = String(localized: "Adjusted \(fields.count) sliders")
+                    let summary = fields.prefix(2).map { key in
+                        "\(key.spec.label) \(key.spec.formatted(model.recipe[key]))"
+                    }.joined(separator: " · ")
+                    lastStep = fields.count > 2 ? summary + " · +\(fields.count - 2)" : summary
                     result = ["applied": true, "revision": revision.uuidString]
                 }
             case "propose_adjustment":
