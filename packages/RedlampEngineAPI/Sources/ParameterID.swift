@@ -424,6 +424,10 @@ public extension ParameterID {
         .exposure, .contrast, .highlights, .shadows, .whites, .blacks, .texture, .clarity, .dehaze, .vibrance,
         .saturation,
     ]
+    static let assistantLocal: [ParameterID] = [
+        .localExposure, .localContrast, .localHighlights, .localShadows, .localWhites, .localBlacks,
+        .localTexture, .localClarity, .localDehaze, .localSaturation, .localTemperature, .localTint,
+    ]
     static let assistantGlobal: [ParameterID] = assistantTone + [
         .temperature, .tint, .curveHighlights, .curveLights, .curveDarks, .curveShadows,
         .hueRed, .hueOrange, .hueYellow, .hueGreen, .hueAqua, .hueBlue, .huePurple, .hueMagenta, .saturationRed,

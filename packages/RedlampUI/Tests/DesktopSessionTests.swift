@@ -838,7 +838,7 @@ extension DesktopSessionTests {
 
 extension DesktopSessionTests {
     enum HandoffCase: CaseIterable {
-        case priorUndo, mixedUndo, latePaste, repeatedControl, sameTurn, olderFirst, newerFirst, switched,
+        case localMasks, priorUndo, mixedUndo, latePaste, repeatedControl, sameTurn, olderFirst, newerFirst, switched,
              largeSelection, calibration, decline, unlocked, trimmedUndo, dragExpiry, readOnly, trimmedRestore,
              afterTrim, newSync, lateAuto, lateReturn, professional, failedSave
     }
@@ -899,6 +899,27 @@ extension DesktopSessionTests {
                 ["photo": photo, "revision": revision, "request": UUID().uuidString, "adjustments": changes],
             )
             try #require(reply["applied"] as? Bool == true)
+        }
+        func send(
+            _ tool: String,
+            _ values: [ParameterID: Double],
+            extra: [String: Any] = [:],
+        ) async throws -> [String: Any] {
+            let grant = try #require(session.code)
+            let info = try await request(grant, "current_photo")
+            let photo = try #require(info["photo"] as? String)
+            let state = try await request(grant, "current_recipe", ["photo": photo])
+            let revision = try #require(state["revision"] as? String)
+            _ = try await request(grant, "histogram", ["photo": photo])
+            var packet: [String: Any] = [
+                "photo": photo,
+                "request": UUID().uuidString,
+                "revision": revision,
+                "adjustments": values
+                    .map { ["key": $0.key.rawValue, "value": $0.value] as [String: Any] },
+            ]
+            packet.merge(extra) { _, v in v }
+            return try await request(grant, tool, packet)
         }
         if scenario == .priorUndo || scenario == .mixedUndo || scenario == .trimmedUndo {
             model.settingsSync.isAutoSyncing = true
@@ -1065,28 +1086,7 @@ extension DesktopSessionTests {
             session.restore(model)
             #expect(model.recipe[.contrast] == 0)
         case .professional:
-            let grant = try #require(session.code)
-            let info = try await request(grant, "current_photo")
-            let photo = try #require(info["photo"] as? String)
             let original = model.recipe
-            func send(
-                _ tool: String,
-                _ values: [ParameterID: Double],
-                extra: [String: Any] = [:],
-            ) async throws -> [String: Any] {
-                let state = try await request(grant, "current_recipe", ["photo": photo])
-                let revision = try #require(state["revision"] as? String)
-                _ = try await request(grant, "histogram", ["photo": photo])
-                var packet: [String: Any] = [
-                    "photo": photo,
-                    "request": UUID().uuidString,
-                    "revision": revision,
-                    "adjustments": values
-                        .map { ["key": $0.key.rawValue, "value": $0.value] as [String: Any] },
-                ]
-                packet.merge(extra) { _, v in v }
-                return try await request(grant, tool, packet)
-            }
             let invalid = try await send("apply_adjustments", [.exposure: 1, .sharpenRadius: 100])
             #expect(invalid["error"] != nil && model.recipe == original)
             let blocked = try await send("apply_adjustments", [.temperature: 5350, .contrast: 30])
@@ -1113,6 +1113,36 @@ extension DesktopSessionTests {
             for key in controls.keys where key != .hueRed {
                 #expect(model.recipe[key] == original[key])
             }
+        case .localMasks:
+            let stub = try #require(engine as? StubEngine)
+            let absent = try await send("apply_mask", [.localExposure: 1], extra: ["target": "sky"])
+            #expect(absent["error"] != nil && model.recipe.masks.isEmpty)
+            stub.computed = [AIMask(
+                kind: .subject,
+                provider: "stub",
+                revision: 1,
+                analysisHash: "h",
+                center: ImagePoint(x: 0.5, y: 0.5),
+                bitmap: MaskBitmap(sha256: "o", width: 4, height: 4),
+            )]
+            for target in ["subject", "people", "sky", "sky"] {
+                let result = try await send(
+                    "apply_mask",
+                    [.localExposure: model.recipe.masks.count == 3 ? 0.3 : 0.5],
+                    extra: ["target": target],
+                )
+                try #require(result["applied"] as? Bool == true)
+            }
+            try #require(model.recipe.masks.count == 3 && model.recipe.masks[2][.localExposure] == 0.3)
+            var next = model.recipe
+            next.masks[1][.localContrast] = 9
+            model.commit(next, .mask(.people), "manual")
+            session.handBack()
+            let blocked = try await send("apply_mask", [.localExposure: 1], extra: ["target": "people"])
+            #expect(blocked["error"] != nil)
+            session.stop()
+            session.restore(model)
+            #expect(model.recipe.masks == [next.masks[1]])
         case .failedSave:
             let files = FileManager.default
             try files.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)

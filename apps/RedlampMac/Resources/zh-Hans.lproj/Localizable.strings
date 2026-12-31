@@ -4107,3 +4107,4 @@
 "Earlier steps unavailable" = "缺少调色前的记录";
 
 "Editing is unavailable. Wait for the current operation to finish or allow parameters only." = "当前无法调色。请等待操作结束，或仅允许读取参数。";
+"Adjusting mask" = "正在调整局部蒙版";

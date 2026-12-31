@@ -10,7 +10,7 @@ import tempfile
 STUDIO = {"schema", "list_images", "list_recipes", "render", "contact_sheet", "compare",
           "fingerprint", "fit_to_fingerprint", "lint", "save_candidate"}
 DESKTOP = {"request_access", "current_photo", "selection", "current_recipe", "histogram", "preview", "apply_adjustments",
-           "agent_status", "request_user_action", "finish_edit"}
+           "agent_status", "request_user_action", "finish_edit", "apply_mask"}
 
 
 def run(executable, desktop):

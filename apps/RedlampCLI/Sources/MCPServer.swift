@@ -205,7 +205,7 @@ final class MCPServer {
             "description": "Copy the latest revision string exactly from current_recipe or the last successful write. Preserve case.",
         ]
         func edit(_ name: String, _ description: String, _ keys: [ParameterID]) -> [String: Any] {
-            let args: [String: Any] = [
+            var args: [String: Any] = [
                 "photo": photo, "revision": revision, "request": ["type": "string", "format": "uuid"],
                 "adjustments": [
                     "type": "array",
@@ -217,12 +217,15 @@ final class MCPServer {
                     ], "required": ["key", "value"], "additionalProperties": false] as [String: Any],
                 ] as [String: Any],
             ]
+            if name == "apply_mask" {
+                args["target"] = ["type": "string", "enum": ["subject", "people", "sky"]]
+            }
             return tool(
                 name,
                 description +
                     " Use a new UUID per request and a JSON array of {key,value} objects with numeric values.",
                 args,
-                required: ["photo", "revision", "request", "adjustments"],
+                required: args.keys.sorted(),
             )
         }
         return [
@@ -266,6 +269,11 @@ final class MCPServer {
                 "apply_adjustments",
                 "Apply absolute targets to the active photo atomically. Use current_recipe ranges [min,max] and omit protected keys. Inspect preview after each write.",
                 ParameterID.assistantGlobal,
+            ),
+            edit(
+                "apply_mask",
+                "Apply local adjustments to a device-detected subject, people or sky. Local exposure is EV. Repeat to update the same mask. Manual masks are never replaced.",
+                ParameterID.assistantLocal,
             ),
             tool(
                 "preview",

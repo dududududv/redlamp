@@ -205,6 +205,7 @@ extension EditorModel {
         var actual = steps[origin].recipe
         var replay = actual
         var affected = Set<ParameterID>()
+        var generated: [UUID: MaskLayer] = [:]
         var pristine: EditRecipe?
         var index = origin + 1
         while index < steps.count {
@@ -220,6 +221,13 @@ extension EditorModel {
             let next = steps[index].recipe
             let excluded = mark.map { $0.role == .agent && omitted.contains($0.task) } ?? false
             if mark?.role != .restore {
+                // A manually amended or referenced generated layer belongs to the user.
+                if excluded, mark?.task == id {
+                    for layer in next.masks
+                        where generated[layer.id] != nil || !actual.masks.contains(where: { $0.id == layer.id }) {
+                        generated[layer.id] = layer
+                    }
+                }
                 let locked = steps[index].handoff?.locked
                 for key in ParameterID.assistantGlobal
                     where actual[key] != next[key] || locked?.contains(key.rawValue) == true {
@@ -243,6 +251,10 @@ extension EditorModel {
         var restored = recipe
         for key in affected where actual[key] == recipe[key] {
             restored[key] = replay[key]
+        }
+        if !generated.isEmpty {
+            let referenced = Set(recipe.masks.flatMap(\.referencedMasks))
+            restored.masks.removeAll { generated[$0.id] == $0 && !referenced.contains($0.id) }
         }
         // Parameter setters enable their panel. Never undo a later manual bypass.
         restored.panelsOff = recipe.panelsOff

@@ -104,6 +104,8 @@ public final class DesktopSession {
     private var needsRecipe = false
     private var needsImage = false
     private var lastStep: String?
+    // Only layers created in this grant may be amended. Keep IDs private.
+    private var localLayers: [MaskKind: MaskLayer] = [:]
     enum Ending: String {
         case finished, stopped, interrupted, expired, switched
 
@@ -521,6 +523,7 @@ public final class DesktopSession {
         needsRecipe = false
         needsImage = false
         requests = []
+        localLayers = [:]
         lastStep = nil
         if let pending {
             decline(pending.id)
@@ -573,6 +576,7 @@ public final class DesktopSession {
         }
         let action: String
         switch name {
+        case "apply_mask": action = String(localized: "Adjusting mask")
         case "apply_adjustments": action = String(localized: "Adjusting sliders")
         case "request_user_action": action = String(localized: "Needs your input")
         case "finish_edit": action = String(localized: "Deliver edits")
@@ -595,17 +599,73 @@ public final class DesktopSession {
         operation = nil
         let reply = try? JSONSerialization.jsonObject(with: result) as? [String: Any]
         let failed = reply == nil || reply?["error"] != nil
+        let edit = name == "apply_adjustments" || name == "apply_mask"
         if driver == .agent, failed {
             lastStep = name == "preview" || name == "histogram" ? String(localized: "Preview unavailable") :
                 String(localized: "Request blocked")
-        } else if driver == .agent, name != "apply_adjustments" {
+        } else if driver == .agent, !edit {
             lastStep = String(localized: "Waiting for next step")
         }
-        record(name == "apply_adjustments" && !failed ? lastStep ?? action : action, failed: failed)
+        record(edit && !failed ? lastStep ?? action : action, failed: failed)
         if name == "finish_edit", !failed {
             stop(.finished)
         }
         return result
+    }
+
+    private func adjustMask(
+        _ kind: MaskKind,
+        values: [ParameterID: Double],
+        token: UUID,
+        model: EditorModel,
+    ) async throws -> Data {
+        let original = model.recipe
+        let grant = code
+        let turn = revision
+        let index = model.historyIndex
+        let step = model.history[index].id
+        var next = original
+        var layer: MaskLayer
+        if let prior = localLayers[kind] {
+            guard original.masks.contains(prior) else { return Self.failure("Mask changed by user.") }
+            layer = prior
+        } else {
+            guard original.masks.count < MaskLayer.maximumLayers, model.aiMaskProgress == nil,
+                  model.canCreateMask(kind), await model.engine.modelNeeded(for: kind) == nil,
+                  code == grant, revision == turn, valid(model) else { return Self.failure("Local mask unavailable.") }
+            let found = try await model.engine.computeMasks(MaskRequest(kind: kind, combined: kind == .people))
+            guard !found.isEmpty, found.count <= MaskLayer.maximumComponents,
+                  found.allSatisfy({ $0.kind == kind }) else { return Self.failure("No matching mask.") }
+            layer = MaskLayer(name: kind.name, components: found.map { MaskComponent(shape: .ai($0), operation: .add) })
+        }
+        guard grant == code, revision == turn, driver == .agent, valid(model), !model.isReadOnly,
+              model.editStart == nil, !model.isModalDialogOpen, model.recipe == original,
+              model.historyIndex == index, model.history.indices.contains(index), model.history[index].id == step,
+              model.aiMaskProgress == nil, !Task.isCancelled else { return Self.failure("Selection or edit changed") }
+        for (key, value) in values {
+            layer[key] = key.spec.quantize(value)
+        }
+        if let i = next.masks.firstIndex(where: { $0.id == layer.id }) {
+            next.masks[i] = layer
+        } else {
+            guard !layer.adjustments.isEmpty else { return Self.failure("No changes") }
+            next.masks.append(layer)
+        }
+        guard next != original else { return Self.failure("No changes") }
+        requests.insert(token)
+        localLayers[kind] = layer
+        revision = UUID()
+        wroteAdjustments = true
+        writing = true
+        defer { writing = false }
+        let title = String(localized: "AI edits") + " · " + kind.name
+        model.commit(next, .mask(kind), title, autoSyncs: false)
+        lastStep = title
+        return try JSONSerialization.data(withJSONObject: [
+            "applied": true,
+            "revision": revision.uuidString,
+            "target": kind.rawValue,
+        ])
     }
 
     private func writable(_ key: ParameterID, model: EditorModel) -> Bool {
@@ -659,7 +719,7 @@ public final class DesktopSession {
                     "protected": protected.map(\.rawValue).sorted(), "parameters": values,
                     "revision": revision.uuidString,
                 ]
-            case "apply_adjustments", "request_user_action", "finish_edit":
+            case "apply_adjustments", "apply_mask", "request_user_action", "finish_edit":
                 guard driver == .agent, external, !model.isReadOnly, model.editStart == nil,
                       !model.isModalDialogOpen, args["photo"] as? String == id else {
                     return Self.failure("Current photo control required.")
@@ -681,11 +741,13 @@ public final class DesktopSession {
                     pause(.input)
                     result = ["driver": "input", "paused": true]
                 } else {
-                    guard args.count == 4, let raw = args["request"] as? String,
+                    let local = tool == "apply_mask"
+                    let allowed = local ? ParameterID.assistantLocal : ParameterID.assistantGlobal
+                    guard args.count == (local ? 5 : 4), let raw = args["request"] as? String,
                           let token = UUID(uuidString: raw), !requests.contains(token), requests.count < 256,
                           let items = args["adjustments"] as? [[String: Any]],
                           let data = try? JSONSerialization.data(withJSONObject: ["adjustments": items]),
-                          let values = try? AdjustmentReview.parse(data, controls: ParameterID.assistantGlobal) else {
+                          let values = try? AdjustmentReview.parse(data, controls: allowed) else {
                         return Self.failure("Invalid, duplicate or exhausted slider request.")
                     }
                     guard !needsRecipe, !needsImage else {
@@ -700,6 +762,12 @@ public final class DesktopSession {
                     guard model.editStart == nil, model.history.indices.contains(model.historyIndex),
                           model.history.prefix(model.historyIndex + 1).contains(where: { $0.id == startStep }) else {
                         return Self.failure("History changed. End the session and request fresh access.")
+                    }
+                    if local {
+                        guard let target = args["target"] as? String, let kind = MaskKind(rawValue: target),
+                              [.subject, .people, .sky].contains(kind)
+                        else { return Self.failure("Invalid mask target") }
+                        return try await adjustMask(kind, values: values, token: token, model: model)
                     }
                     var next = recipe
                     guard values.keys.allSatisfy({ writable($0, model: model) }) else {
