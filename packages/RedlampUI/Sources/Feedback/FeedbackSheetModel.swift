@@ -61,7 +61,7 @@ public final class FeedbackSheetModel {
     @ObservationIgnored public var onQueue: ((FeedbackSubmission) -> Void)?
 
     /// Raise it when the note's words change, so everyone reads them again.
-    static let noteVersion = 1
+    static let noteVersion = 2
     static let noteKey = "feedback.noteAccepted"
     static let draftKey = "feedback.draft"
 
@@ -167,9 +167,8 @@ public final class FeedbackSheetModel {
 
     /// The last things the person did, as numbered steps they can edit.
     public func insertRecentSteps() {
-        let since = context.captured.addingTimeInterval(-FeedbackReport.activityWindow)
-        let events = context.activity
-            .filter { $0.time >= since && $0.kind != .system && $0.kind != .message }
+        let events = context.recentActivity
+            .filter { $0.kind != .system && $0.kind != .message }
             .suffix(12)
         guard !events.isEmpty else { return }
         let steps = events.enumerated().map { "\($0.offset + 1). \($0.element.text)" }.joined(separator: "\n")

@@ -181,7 +181,7 @@ struct ActivityLogSettingTests {
             captured: context.captured, photo: context.photo, edit: context.edit, state: context.state,
             messages: context.messages, history: context.history, historyIndex: context.historyIndex,
             activity: context.activity, activityLog: false, photos: context.photos, folders: context.folders,
-            sidecar: context.sidecar, suggestion: context.suggestion,
+            suggestion: context.suggestion,
         )
         #expect(context.activity.isEmpty)
         let sheet = FeedbackSheetModel(

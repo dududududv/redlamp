@@ -65,7 +65,6 @@ struct FeedbackReportTests {
             ],
             photos: [PhotoName(alias: "Photo A", fileName: "DSCF1234.RAF")],
             folders: ["/Users/someone/Pictures/Lisbon trip"],
-            sidecar: Data(#"{"format":"app.redlamp.edit","recipe":{"processVersion":10}}"#.utf8),
             suggestion: "masking.objects",
         )
     }
@@ -180,7 +179,7 @@ struct FeedbackReportTests {
         #expect(try report.diagnostics(context: Self.context(), system: Self.system, log: Self.log) == nil)
     }
 
-    @Test func `diagnostics hold the details in full, redacted, with the sidecar`() throws {
+    @Test func `diagnostics include a redacted edit summary without the sidecar`() throws {
         let data = try #require(try Self.report().diagnostics(
             context: Self.context(),
             system: Self.system,
@@ -189,8 +188,9 @@ struct FeedbackReportTests {
         let text = String(decoding: data, as: UTF8.self)
         let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         #expect(object["format"] as? String == "app.redlamp.feedback-diagnostics")
-        #expect((object["sidecar"] as? [String: Any])?["format"] as? String == "app.redlamp.edit")
-        #expect((object["activity"] as? [Any])?.count == 6)
+        #expect(object["sidecar"] == nil && object["edit"] != nil)
+        #expect((object["activity"] as? [Any])?.count == 5)
+        #expect(!text.contains("Photo Z"))
         #expect(object["photoNames"] == nil)
         #expect(!text.contains("/Users/") && !text.contains("DSCF1234") && !text.contains("Lisbon"))
 
@@ -199,6 +199,24 @@ struct FeedbackReportTests {
         let lean = try #require(try withoutPhoto.diagnostics(context: Self.context(), system: Self.system, log: []))
         let leanObject = try #require(try JSONSerialization.jsonObject(with: lean) as? [String: Any])
         #expect(leanObject["sidecar"] == nil && leanObject["photo"] == nil && leanObject["edit"] == nil)
+    }
+
+    @Test func `activity window applies to the issue and attachment`() throws {
+        let report = Self.report()
+        var context = Self.context(activity: [
+            Self.event(901, .photo, "too-old"),
+            Self.event(900, .photo, "at-boundary"),
+            Self.event(-1, .photo, "future-event"),
+        ])
+        for enabled in [true, false] {
+            context.activityLog = enabled
+            let data = try #require(try report.diagnostics(context: context, system: Self.system, log: []))
+            let body = report.issueBody(context: context, system: Self.system, log: [])
+            for text in [body, String(decoding: data, as: UTF8.self)] {
+                #expect(!text.contains("too-old") && !text.contains("future-event"))
+                #expect(text.contains("at-boundary") == enabled)
+            }
+        }
     }
 
     @Test func `only a valid GitHub username is mentioned`() {
@@ -245,7 +263,6 @@ struct FeedbackReportTests {
         #expect(context.photo?.format == "ARW (raw, stub)")
         #expect(context.edit?.settings.first { $0.panel == "Basic" }?.values.contains("Exposure +0.50") == true)
         #expect(context.history.last == "Exposure: 0.00 → +0.50")
-        #expect(context.sidecar != nil)
         #expect(context.photos == [PhotoName(alias: "Photo A", fileName: "IMG_0001.ARW")])
         #expect(context.suggestion == "develop.tone")
     }

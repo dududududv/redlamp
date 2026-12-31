@@ -48,20 +48,11 @@ private struct FeedbackNote: View {
             Text(String(localized: "Before you send a report"))
                 .font(.title2.weight(.semibold))
             VStack(alignment: .leading, spacing: 14) {
+                Text(String(localized: "Reports and attachments are public on GitHub. Anyone can read them."))
                 Text(
                     String(
-                        localized: "Redlamp is made by one person, and every report is read by that person. Bugs get looked into, and ideas shape what comes next.",
+                        localized: "Preview the text, screenshots and diagnostics. Remove private details before sending.",
                     ),
-                )
-                Text(
-                    String(
-                        localized: "Reports are posted on GitHub, in Redlamp's public issues, where anyone can read them. ",
-                    )
-                        +
-                        String(
-                            localized: "You'll see everything a report holds before you send it, and nothing that names you, ",
-                        )
-                        + String(localized: "your files or where they are goes with it unless you add it."),
                 )
                 Text(
                     String(
@@ -118,12 +109,15 @@ private struct FeedbackForm: View {
         }
         .disabled(sheet.phase == .sending)
         .sheet(isPresented: $previewing) {
-            ReportPreview(
-                title: sheet.previewTitle, labels: sheet.outgoing.labels, issue: sheet.previewBody,
-                attachments: sheet.screenshots
-                    .map(\.source) + (sheet.outgoing.includesDetails ? [FeedbackReport.diagnosticsName] : []),
-                done: { previewing = false },
-            )
+            if let submission = try? sheet.submission() {
+                ReportPreview(submission: submission, done: { previewing = false })
+            } else {
+                VStack(spacing: 16) {
+                    Text(String(localized: "Unable to prepare the report. Check the selected details."))
+                    Button(String(localized: "Done")) { previewing = false }
+                }
+                .padding(24)
+            }
         }
     }
 
@@ -183,7 +177,7 @@ private struct FeedbackForm: View {
                     Spacer()
                     Button(String(localized: "Insert Recent Steps"), action: sheet.insertRecentSteps)
                         .help(String(localized: "Adds the last things you did, from the activity this report includes"))
-                        .disabled(sheet.context.activity.isEmpty)
+                        .disabled(sheet.context.recentActivity.isEmpty)
                 }
                 Picker(String(localized: "How often?"), selection: $sheet.report.frequency) {
                     Text(String(localized: "Not sure")).tag(FeedbackReport.Frequency?.none)
@@ -226,8 +220,12 @@ private struct FeedbackForm: View {
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 ActivityLogNote(isOn: sheet.context.activityLog)
-                Text(String(localized: "Paths, folder names, location and serial numbers are never included."))
-                    .formFooter()
+                Text(
+                    String(
+                        localized: "Check the preview for private details before sending. Report text and attachments will be public.",
+                    ),
+                )
+                .formFooter()
             }
         }
     }
@@ -409,7 +407,7 @@ private struct IncidentSections: View {
                 ActivityLogNote(isOn: sheet.context.activityLog)
                 Text(
                     String(
-                        localized: "Photos are named Photo A, Photo B. Paths, folder names, location and serial numbers are never included.",
+                        localized: "Photos are named Photo A, Photo B. Check the preview for private details before sending. Report text and attachments will be public.",
                     ),
                 )
                 .formFooter()
@@ -559,18 +557,27 @@ private struct Thumbnail: View {
 
 /// The issue exactly as it will be filed, before it's sent.
 private struct ReportPreview: View {
-    let title: String
-    let labels: [String]
-    let issue: String
-    let attachments: [String]
+    let submission: FeedbackSubmission
     let done: () -> Void
+    @State private var selection = ""
+
+    private var attachment: FeedbackSubmission.Attachment? {
+        submission.attachments.first { $0.name == selection }
+    }
+
+    private var text: String {
+        if let attachment {
+            return String(decoding: attachment.data, as: UTF8.self)
+        }
+        return "# \(submission.title)\n\n\(submission.body)"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(String(localized: "The report, as it will appear on GitHub")).font(.headline)
-            Text(title).font(.title3.weight(.semibold)).textSelection(.enabled)
+            Text(submission.title).font(.title3.weight(.semibold)).textSelection(.enabled)
             HStack(spacing: 6) {
-                ForEach(labels, id: \.self) { label in
+                ForEach(submission.labels, id: \.self) { label in
                     Text(label)
                         .font(.caption)
                         .padding(.horizontal, 8)
@@ -578,23 +585,41 @@ private struct ReportPreview: View {
                         .background(Capsule().fill(Color.primary.opacity(0.08)))
                 }
             }
-            if !attachments.isEmpty {
-                Text(String(localized: "Attached: ") + attachments.joined(separator: ", ")).font(.caption)
-                    .foregroundStyle(.secondary)
+            if !submission.attachments.isEmpty {
+                Picker(String(localized: "Preview"), selection: $selection) {
+                    Text(String(localized: "Report text")).tag("")
+                    ForEach(submission.attachments, id: \.name) { file in
+                        Text(verbatim: file.name).tag(file.name)
+                    }
+                }
             }
             ScrollView {
-                Text(issue)
-                    .font(.system(size: 11, design: .monospaced))
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(10)
+                if let attachment, attachment.type == "image/jpeg" {
+                    if let image = NSImage(data: attachment.data) {
+                        Image(nsImage: image)
+                            .resizable()
+                            .scaledToFit()
+                            .accessibilityLabel(Text(verbatim: attachment.name))
+                    } else {
+                        Text(String(localized: "Unable to preview this image."))
+                    }
+                } else {
+                    Text(verbatim: attachment == nil ? submission.body : text)
+                        .font(.system(size: 11, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                }
             }
+            .id(selection)
             .overlayScrollers()
             .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.04)))
             HStack {
-                Button(String(localized: "Copy")) {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString("# \(title)\n\n\(issue)", forType: .string)
+                if attachment?.type != "image/jpeg" {
+                    Button(String(localized: "Copy")) {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(text, forType: .string)
+                    }
                 }
                 Spacer()
                 Button(String(localized: "Done"), action: done).keyboardShortcut(.defaultAction)

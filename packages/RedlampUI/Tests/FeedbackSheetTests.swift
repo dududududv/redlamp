@@ -41,6 +41,20 @@ struct FeedbackSheetTests {
         sheet.report.body = "The first object goes."
     }
 
+    @Test func `preview submission omits source names and matches the relay`() async throws {
+        let relay = Relay()
+        let model = sheet(relay: relay)
+        model.acceptNote()
+        model.report = FeedbackReportTests.report()
+        model.report.screenshots = [shot("private-name.png")]
+        let preview = try model.submission()
+        #expect(!preview.body.contains("private-name"))
+        #expect(preview.attachments.map(\.name) == ["screenshot-1.jpg", "diagnostics.json"])
+        await model.send()
+        let sent = try #require(relay.sent.first)
+        #expect(preview.attachments == sent.attachments && preview.body == sent.body)
+    }
+
     @Test func `the note shows until it's read, and again when its words change`() {
         let first = sheet()
         #expect(first.phase == .note)

@@ -258,13 +258,70 @@ public final class FeedbackHistory {
         save()
     }
 
+    @ObservationIgnored private var sendingQueued = false
+
+    /// Older outboxes can contain an entire sidecar. Never retry that field, even if the
+    /// report was queued before the update. Leave unreadable diagnostics local.
+    private func forRetry(_ submission: FeedbackSubmission) throws -> FeedbackSubmission? {
+        var safe = submission
+        for index in safe.attachments.indices where safe.attachments[index].name == FeedbackReport.diagnosticsName {
+            guard var fields = try JSONSerialization.jsonObject(with: safe.attachments[index].data) as? [String: Any],
+                  fields["format"] as? String == "app.redlamp.feedback-diagnostics"
+            else { return nil }
+            var changed = fields.removeValue(forKey: "sidecar") != nil
+            // Only ordinary reports include editor state. Incident activity is already
+            // anchored to the earlier crash/hang, not to when the report was drafted.
+            if fields["state"] != nil, let raw = fields["activity"] {
+                let dates = ISO8601DateFormatter()
+                guard let events = raw as? [[String: Any]], let timestamp = fields["captured"] as? String,
+                      let captured = dates.date(from: timestamp) else { return nil }
+                let window = captured.addingTimeInterval(-FeedbackReport.activityWindow) ... captured
+                let recent = events.filter { event in
+                    guard let text = event["time"] as? String, let date = dates.date(from: text) else { return false }
+                    return window.contains(date)
+                }
+                if recent.count != events.count {
+                    fields["activity"] = recent
+                    changed = true
+                }
+            }
+            if changed {
+                safe.attachments[index].data = try JSONSerialization.data(
+                    withJSONObject: fields, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes],
+                )
+            }
+        }
+        // Older Markdown used the dropped file's name as alt text.
+        for index in 0 ..< FeedbackReport.screenshotLimit {
+            let name = FeedbackReport.screenshotName(index)
+            guard safe.attachments.contains(where: { $0.name == name }) else { continue }
+            let label = "![Screenshot \(index + 1)"
+            let link = "](attachment:\(name))"
+            if let start = safe.body.range(of: label + ": "),
+               let end = safe.body.range(of: link, range: start.upperBound ..< safe.body.endIndex) {
+                safe.body.replaceSubrange(start.lowerBound ..< end.lowerBound, with: label)
+            }
+        }
+        safe.body = safe.body.replacingOccurrences(
+            of: "has these details in full, with the photo's edit in Redlamp's sidecar format.",
+            with: "contains the selected diagnostic details.",
+        )
+        return safe
+    }
+
     /// Sends what's waiting; what can't be sent yet stays.
     public func sendQueued() async {
-        guard let sender else { return }
+        guard let sender, !sendingQueued else { return }
+        sendingQueued = true
+        defer { sendingQueued = false }
         for item in queued {
-            guard case let .filed(number, url)? = try? await sender.send(item.submission) else { continue }
-            queued.removeAll { $0.id == item.id }
-            record(item.submission, number: number, url: url)
+            // The previous await may have let the user forget or replace this item.
+            guard !Task.isCancelled else { return }
+            guard queued.contains(item), let safe = try? forRetry(item.submission),
+                  case let .filed(number, url)? = try? await sender.send(safe),
+                  queued.contains(item) else { continue }
+            queued.removeAll { $0 == item }
+            record(safe, number: number, url: url)
         }
     }
 

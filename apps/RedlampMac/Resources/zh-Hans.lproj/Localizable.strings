@@ -567,7 +567,7 @@
 "Aspect Ratios" = "纵横比";
 "At a glance" = "概览";
 "At this size the smallest %@ is %@ KB, over the %@ KB limit. " = "按此尺寸，最小的 %@ 文件为 %@ KB，超过 %@ KB 的上限。";
-"Attached: " = "附件：";
+"Unable to preview this image." = "无法预览此图像。";
 "Attribute" = "属性";
 "Attribute Row" = "属性栏";
 "Auto" = "自动";
@@ -2043,7 +2043,7 @@
 "Paste Settings from Previous" = "粘贴上一张的设置";
 "Paste from Previous" = "粘贴上一张的设置";
 "Pasted" = "已粘贴";
-"Paths, folder names, location and serial numbers are never included." = "绝不包含路径、文件夹名称、位置或序列号。";
+"Check the preview for private details before sending. Report text and attachments will be public." = "报告正文和附件会公开。发送前请预览，确认没有私人信息。";
 "Paused" = "已暂停";
 "Paused while the Mac cools down" = "已暂停，等待 Mac 降温";
 "Paused while the Mac cools down; the import carries on by itself." = "已暂停，Mac 降温后将自动继续导入。";
@@ -2063,7 +2063,7 @@
 "Photos Redlamp moves to the Trash show here until it's emptied" = "由 Redlamp 移入废纸篓的照片会显示在这里，直到废纸篓清空";
 "Photos a second" = "每秒照片数";
 "Photos access asked for: %@" = "已请求访问「照片」：%@";
-"Photos are named Photo A, Photo B. Paths, folder names, location and serial numbers are never included." = "照片将命名为照片 A、照片 B 等，不包含路径、文件夹名称、位置或序列号。";
+"Photos are named Photo A, Photo B. Check the preview for private details before sending. Report text and attachments will be public." = "照片以 A、B 等代称。报告正文和附件会公开。发送前请预览，确认没有私人信息。";
 "Photos by themselves, new photos coming in and photos deleted in Photos listed by Library Health. " = "新照片将自动出现，已删除的照片会列入“图库检查”。";
 "Photos couldn't give %@: %@" = "「照片」无法提供%@：%@";
 "Photos couldn’t give %@" = "「照片」无法提供%@";
@@ -2245,7 +2245,7 @@
 "Redlamp first renamed it stays in its sidecar, for {original}." = "会存入附属文件，可用 {original} 引用。";
 "Redlamp hasn't been allowed to read Photos yet" = "尚未允许 Redlamp 读取「照片」";
 "Redlamp is an alpha, and only a handful of cameras have been checked properly, so your photos are the best test it can have. Edit them the way you normally would, and tell me what breaks, what looks wrong and what you miss." = "Redlamp 仍处于早期测试阶段，仅有少数相机经过充分验证。请按平时的习惯编辑你的照片，告诉我哪些功能无法使用、哪些效果不对，或还缺少什么。";
-"Redlamp is made by one person, and every report is read by that person. Bugs get looked into, and ideas shape what comes next." = "Redlamp 由一位开发者独立制作。每份报告都会被认真阅读，问题会被调查，建议会帮助决定未来的方向。";
+"Reports and attachments are public on GitHub. Anyone can read them." = "报告和附件会公开发布到 GitHub，任何人都能查看。";
 "Redlamp is open source, under the Mozilla Public License 2.0 (MPL-2.0). You can get its source code, for this version and every other, from its repository on GitHub, and use, change and share it under the licence's terms, which follow.\n\nTwo files of Redlamp's source, its X-Trans demosaic (DemosaicXTrans.metal and XTransDemosaic.swift), are ported from LibRaw and are covered by the CDDL-1.0 instead; LibRaw's entry has that licence." = "Redlamp 是按 Mozilla 公共许可证 2.0（MPL-2.0）发布的开源软件。你可以从 GitHub 仓库获取各版本的源代码，并依据下列条款使用、修改和分享。\n\n其中两个 X-Trans 去马赛克源文件（DemosaicXTrans.metal 和 XTransDemosaic.swift）移植自 LibRaw，适用 CDDL-1.0。请参阅 LibRaw 条目中的许可证。";
 "Redlamp isn't allowed to read Photos" = "Redlamp 无权读取「照片」";
 "Redlamp isn't allowed to read Photos: System Settings › Privacy & Security › Photos allows it" = "Redlamp 无权读取「照片」。请在“系统设置 › 隐私与安全性 › 照片”中允许访问";
@@ -2358,7 +2358,7 @@
 "Report a Bug about this photo not opening" = "报告照片无法打开的问题";
 "Report a Bug or Send Feedback" = "报告问题或发送反馈";
 "Report a Bug or Send Feedback…" = "报告问题或发送反馈…";
-"Reports are posted on GitHub, in Redlamp's public issues, where anyone can read them. " = "报告将发布在 GitHub 上 Redlamp 的公开问题列表中，所有人都可以阅读。";
+"Preview the text, screenshots and diagnostics. Remove private details before sending." = "请预览正文、截图和诊断信息，在发送前移除私人信息。";
 "Reports are public. Please be kind: a person reads every one." = "报告将公开，每一份都有人阅读。请保持友善。";
 "Reports sent from this Mac. Each opens on GitHub, where anyone can read it and its replies, with or without an account." = "从此 Mac 发送的报告。点按可在 GitHub 打开，任何人都无需登录即可阅读报告和回复。";
 "Report…" = "报告…";
@@ -3087,7 +3087,7 @@
 "Yellow Label" = "黄色标签";
 "Yes" = "是";
 "You can close this window: the import carries on." = "关闭窗口后仍会继续导入。";
-"You'll see everything a report holds before you send it, and nothing that names you, " = "发送前你可以查看报告的全部内容。除非主动添加，否则不会包含能够识别你、";
+"Unable to prepare the report. Check the selected details." = "无法生成报告，请检查已选内容。";
 "Your Profiles" = "你的配置文件";
 "Your Reports" = "我的反馈";
 "Your Reports…" = "我的反馈…";
@@ -3737,7 +3737,7 @@
 "your Camera Raw lens profiles" = "你的 Camera Raw 镜头配置文件";
 "your Lens Profiles folder" = "你的镜头配置文件夹";
 "your albums." = "你的相簿。";
-"your files or where they are goes with it unless you add it." = "你的文件或文件位置的信息。";
+"Report text" = "报告正文";
 "“%@” already exists." = "“%@”已存在。";
 "“%@” can't be %@" = "“%@”无法%@";
 "“%@” can't be moved to the Trash" = "无法将“%@”移到废纸篓";

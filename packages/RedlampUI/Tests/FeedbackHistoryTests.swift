@@ -22,8 +22,11 @@ struct FeedbackHistoryTests {
             url: URL(string: "https://github.com/o/r/issues/7")!,
         ))
 
-        func send(_: FeedbackSubmission) async throws -> FeedbackResult {
-            try result.get()
+        var onSend: (@MainActor @Sendable (FeedbackSubmission) async -> Void)?
+
+        func send(_ submission: FeedbackSubmission) async throws -> FeedbackResult {
+            await onSend?(submission)
+            return try result.get()
         }
     }
 
@@ -55,6 +58,54 @@ struct FeedbackHistoryTests {
             report: id, kind: .bug, area: "export.dialog", title: "[Export › Export Dialog] It hangs", body: "Body",
             labels: ["in-app", "bug", "component:export"], attachments: [], dryRun: false,
         )
+    }
+
+    @Test func `legacy diagnostics never retry private sidecar`() async throws {
+        let sender = Sender()
+        var report = submission()
+        let legacy = #"{"format":"app.redlamp.feedback-diagnostics","edit":{"exposure":1},"captured":"2026-01-01T12:00:00Z","state":{},"activity":[{"time":"2026-01-01T11:44:59Z","text":"private-old"},{"time":"2026-01-01T11:45:00Z"}],"sidecar":{"metadata":{"gps":"private-coordinate"},"masks":["private-pixel"]}}"#
+        report.attachments = [.init(
+            name: FeedbackReport.diagnosticsName,
+            type: "application/json",
+            data: Data(legacy.utf8),
+        )]
+        report.body = "![Screenshot 1: private-name.png](attachment:screenshot-1.jpg)"
+        report.attachments.append(.init(name: "screenshot-1.jpg", type: "image/jpeg", data: Data()))
+        history().enqueue(report)
+        let reloaded = history()
+        reloaded.sender = sender
+        var received: [FeedbackSubmission] = []
+        sender.onSend = { received.append($0) }
+        await reloaded.sendQueued()
+        #expect(received.first?.body == "![Screenshot 1](attachment:screenshot-1.jpg)")
+        let data = try #require(received.first?.attachments.first?.data)
+        let fields = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(fields["sidecar"] == nil && fields["edit"] != nil)
+        #expect((fields["activity"] as? [Any])?.count == 1)
+        #expect(!String(decoding: data, as: UTF8.self).contains("private-"))
+        report.attachments[0].data = Data("bad json".utf8)
+        reloaded.enqueue(report)
+        await reloaded.sendQueued()
+        #expect(received.count == 1 && reloaded.queued.count == 1)
+    }
+
+    @Test func `forgetting queued reports during retry prevents further sends`() async {
+        let sender = Sender()
+        let history = history()
+        history.sender = sender
+        let first = submission(), second = submission()
+        history.enqueue(first)
+        history.enqueue(second)
+        var sent: [UUID] = []
+        sender.onSend = { [weak history] report in
+            sent.append(report.report)
+            history?.forget(first.report)
+            history?.forget(second.report)
+            await history?.sendQueued()
+        }
+        await history.sendQueued()
+        #expect(sent == [first.report])
+        #expect(history.queued.isEmpty && history.reports.isEmpty)
     }
 
     @Test func `sent reports are kept across launches, newest first`() throws {

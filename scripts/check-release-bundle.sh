@@ -23,12 +23,12 @@
 #   Resources/Acknowledgements but Sparkle's (ARC-25);
 # - an executable, the app's or a helper's, isn't signed with com.apple.security.app-sandbox;
 # - the app's or an XPC service's version isn't three integers (DEC-92);
-# - the app has no PrivacyInfo.xcprivacy, or its Info.plist no ITSAppUsesNonExemptEncryption;
+# - the app lacks a valid, source-matched PrivacyInfo.xcprivacy, or its Info.plist no ITSAppUsesNonExemptEncryption;
 # - an Info.plist holds an SU… (Sparkle) or RedlampFirmware… key (DEC-89);
 # - a file in the bundle names ko-fi.com, a link to outside payment (guideline 3.1.1(a)).
 #
-# Until the work that settles them lands, each of three can be let through, saying so:
-# --allow-unsandboxed (ARC-17), --allow-no-privacy-manifest (ARC-24), --allow-donation-link (UX-50).
+# Until the work that settles them lands, each of two can be let through, saying so:
+# --allow-unsandboxed (ARC-17), --allow-donation-link (UX-50).
 #
 #   scripts/check-release-bundle.sh build/release/Redlamp.app [build/release/dSYMs]
 #   scripts/check-release-bundle.sh --app-store [--allow-…] <app> [dsyms]
@@ -37,24 +37,22 @@ set -euo pipefail
 
 BUDGET_KB=67000
 OWN_EXPORTS='^(_\$s|_OBJC_(METACLASS_|CLASS_)\$_|_RedlampServicesVersion)'
-USAGE="usage: check-release-bundle.sh [--app-store [--allow-unsandboxed] [--allow-no-privacy-manifest] [--allow-donation-link]] <app> [dsyms]"
+USAGE="usage: check-release-bundle.sh [--app-store [--allow-unsandboxed] [--allow-donation-link]] <app> [dsyms]"
 
 APP_STORE=0
 ALLOW_UNSANDBOXED=0
-ALLOW_NO_PRIVACY_MANIFEST=0
 ALLOW_DONATION_LINK=0
 positional=()
 for argument in "$@"; do
     case "$argument" in
         --app-store) APP_STORE=1 ;;
         --allow-unsandboxed) ALLOW_UNSANDBOXED=1 ;;
-        --allow-no-privacy-manifest) ALLOW_NO_PRIVACY_MANIFEST=1 ;;
         --allow-donation-link) ALLOW_DONATION_LINK=1 ;;
         -*) echo "error: unknown option $argument; $USAGE" >&2; exit 1 ;;
         *) positional+=("$argument") ;;
     esac
 done
-if [ "$APP_STORE" = 0 ] && [ $((ALLOW_UNSANDBOXED + ALLOW_NO_PRIVACY_MANIFEST + ALLOW_DONATION_LINK)) -gt 0 ]; then
+if [ "$APP_STORE" = 0 ] && [ $((ALLOW_UNSANDBOXED + ALLOW_DONATION_LINK)) -gt 0 ]; then
     echo "error: the --allow options go with --app-store; $USAGE" >&2
     exit 1
 fi
@@ -63,6 +61,11 @@ APP="${positional[0]:-}"
 DSYMS="${positional[1]:-}"
 [ -d "$APP" ] || { echo "error: no app at $APP" >&2; exit 1; }
 [ -z "$DSYMS" ] || [ -d "$DSYMS" ] || { echo "error: no dSYMs at $DSYMS" >&2; exit 1; }
+
+manifest="$APP/Contents/Resources/PrivacyInfo.xcprivacy"
+if [ "$APP_STORE" = 1 ] || [ -e "$manifest" ] || [ -L "$manifest" ]; then
+    python3 "$(dirname "$0")/check_privacy_manifest.py" "$manifest"
+fi
 
 dsym_uuids=""
 [ -z "$DSYMS" ] || dsym_uuids="$(find "$DSYMS" -name '*.dSYM' -maxdepth 1 -exec dwarfdump --uuid {} + | awk '{print $2}')"
@@ -200,15 +203,6 @@ print(bool(data.strip()) and plistlib.loads(data).get("com.apple.security.app-sa
         echo "error: the app's Info.plist has no ITSAppUsesNonExemptEncryption, which App Store Connect asks for at every upload" >&2
         failed=1
     fi
-    if [ ! -f "$APP/Contents/Resources/PrivacyInfo.xcprivacy" ]; then
-        if [ "$ALLOW_NO_PRIVACY_MANIFEST" = 1 ]; then
-            echo "warning: let through by --allow-no-privacy-manifest until ARC-24: the app has no Contents/Resources/PrivacyInfo.xcprivacy" >&2
-        else
-            echo "error: the app has no privacy manifest, Contents/Resources/PrivacyInfo.xcprivacy (ARC-24)" >&2
-            failed=1
-        fi
-    fi
-
     keys=()
     while IFS= read -r -d '' plist; do
         while read -r key; do

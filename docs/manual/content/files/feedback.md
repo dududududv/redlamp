@@ -14,9 +14,9 @@ sources = [
 ]
 +++
 
-Report a Bug or Send Feedback files what you write as an issue in Redlamp's public issues on GitHub. It goes through redlamp.app, which files it as the Redlamp Feedback bot, so you don't need a GitHub account. Redlamp is made by one person, who reads every report: bugs get looked into, and ideas shape what comes next.
+Report a Bug or Send Feedback files what you write as an issue in Redlamp's public issues on GitHub. It goes through redlamp.app, which files it as the Redlamp Feedback bot, so you don't need a GitHub account.
 
-Anyone can read an issue, so the sheet shows you everything a report holds before you send it, and leaves out what would say who you are or where your files are, unless you add it.
+Anyone can read the issue and its attachments. Check the text, screenshots and diagnostics for private details before sending.
 
 ## Opening a report
 
@@ -39,7 +39,7 @@ The first time, a note headed Before you send a report asks you to keep reports 
 3. Write a Title of one line.
 4. Fill in the boxes under it. The first is needed; the others help.
 5. Add screenshots if they show the problem.
-6. Under Included with your report, choose what goes with your words, and click Preview the Report… to read the issue as GitHub will show it.
+6. Under Included with your report, choose what goes with your words, and click Preview the Report… to read the issue. Use the Preview menu to inspect each JPEG and diagnostics.json.
 7. Click Send Report.
 
 Each kind asks for different things, and gives the issue a label of its own on GitHub:
@@ -70,10 +70,10 @@ About what I was doing just now
 : Turns the three below it on or off together.
 
 The photo, its edit and its history
-: The open photo's format, camera, lens, exposure, size, as-shot white balance and the kind of disk it's on; its edit, with the settings you've changed, each mask and how it was made, the recipe, the crop and the healing spots; and its steps in History. `diagnostics.json` adds the edit as Redlamp's sidecar holds it, so it can be tried on another photo. For a photo kept in Apple Photos, its disk is Apple Photos, with where its original is: on this Mac, in iCloud only, waiting to download, or downloading; while Develop waits for its original, the photo is included with its file name, format and size. Dimmed when no photo is open.
+: The open photo's format, camera, lens, exposure, size, as-shot white balance and the kind of disk it's on; its edit, with the settings you've changed, each mask and how it was made, the recipe, the crop and the healing spots; and its steps in History. `diagnostics.json` includes a summary of the edit and leaves out the sidecar. For a photo kept in Apple Photos, its disk is Apple Photos, with where its original is: on this Mac, in iCloud only, waiting to download, or downloading; while Develop waits for its original, the photo is included with its file name, format and size. Dimmed when no photo is open.
 
 What I did in the last 15 minutes, and the editor's state
-: The photos you opened, the tools, panels and commands you used, your edits and masks, the messages you saw, exports, model downloads and slow renders, each with how long before the report it happened; then the tool, the open panels, the zoom, the selected mask and the messages on screen. `diagnostics.json` holds the whole session's activity, up to its last 500 events.
+: The photos you opened, the tools, panels and commands you used, your edits and masks, the messages you saw, exports, model downloads and slow renders, each with how long before the report it happened; then the tool, the open panels, the zoom, the selected mask and the messages on screen. `diagnostics.json` uses the same 15-minute window, up to 500 events.
 
 Redlamp's log
 : Redlamp's own notices and errors in the Mac's log since Redlamp opened, the last 60 of them.
@@ -86,7 +86,7 @@ File names (otherwise Photo A, Photo B)
 
 ### What's left out
 
-Paths, folder names, location and serial numbers are never included, as the note under the switches says, and neither is the photo itself. Redlamp doesn't read a photo's location or a camera's serial number for a report, and before anything leaves the Mac it cleans the rest:
+Check the report and screenshots before sending. Your own words, logs and visible pixels can reveal private details. The original photo file stays on your Mac. Redlamp doesn't read a photo's location or a camera's serial number for a report, and before anything leaves the Mac it cleans the rest:
 
 - Your home folder becomes ~.
 - The open folder, and the folders you've added to Redlamp, become a folder.
@@ -105,7 +105,7 @@ Anyone can read an issue and the files attached to it. Read the preview before y
 
 A report can carry up to 3 images. The first can be Redlamp's window as it was when you opened the sheet: tick Include this screenshot of Redlamp's window to send it. It shows your photo and its file name, whatever File names says. Add Image… adds image files, Paste adds the image on the clipboard, and image files can be dragged onto the section; Remove takes one out.
 
-Each image goes as a JPEG of at most 2560 pixels on its long side, without its metadata, location included. A video can't go with a report: once the report is sent, open it on GitHub and drag the video into a comment, which needs a GitHub account.
+Each image gets a numbered name such as screenshot-1.jpg and goes as a JPEG of at most 2560 pixels on its long side, without its metadata, location included. A video can't go with a report: once the report is sent, open it on GitHub and drag the video into a comment, which needs a GitHub account.
 
 ## Sending
 

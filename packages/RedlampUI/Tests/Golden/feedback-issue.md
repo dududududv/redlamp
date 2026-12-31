@@ -19,7 +19,7 @@ Both selected, as the panel says a second click adds.
 
 ### Screenshots
 
-![Screenshot 1: Redlamp's window](attachment:screenshot-1.jpg)
+![Screenshot 1](attachment:screenshot-1.jpg)
 
 <details><summary>Photo</summary>
 
@@ -106,5 +106,5 @@ Both selected, as the panel says a second click adds.
 </details>
 
 ---
-[diagnostics.json](attachment:diagnostics.json) has these details in full, with the photo's edit in Redlamp's sidecar format.
+[diagnostics.json](attachment:diagnostics.json) contains the selected diagnostic details.
 <sub>Sent from Redlamp's Report a Bug or Send Feedback.</sub>

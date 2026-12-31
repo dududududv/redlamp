@@ -130,7 +130,7 @@ public struct FeedbackReport: Codable, Sendable, Hashable {
     /// GitHub's 65,536 characters, less room for the addresses the relay puts in.
     public static let bodyLimit = 60000
     public static let screenshotLimit = 3
-    /// How far back the activity in the issue goes; diagnostics.json has the whole session.
+    /// How far back both the issue and its diagnostic attachment may go.
     public static let activityWindow: TimeInterval = 15 * 60
     public static let diagnosticsName = "diagnostics.json"
 
@@ -255,8 +255,8 @@ public struct FeedbackReport: Codable, Sendable, Hashable {
 
         if !screenshots.isEmpty {
             out += ["", "### Screenshots", ""]
-            out += screenshots.enumerated().map { index, shot in
-                "![Screenshot \(index + 1): \(Self.sanitized(shot.source))](attachment:\(Self.screenshotName(index)))"
+            out += screenshots.prefix(Self.screenshotLimit).indices.map { index in
+                "![Screenshot \(index + 1)](attachment:\(Self.screenshotName(index)))"
             }
         }
 
@@ -278,8 +278,7 @@ public struct FeedbackReport: Codable, Sendable, Hashable {
             )
         }
         if details.activity {
-            let since = context.captured.addingTimeInterval(-Self.activityWindow)
-            let events = context.activity.filter { $0.time >= since }
+            let events = context.recentActivity
             if !events.isEmpty {
                 let shown = events.suffix(limits.activity)
                 let rows = shown.map { event in
@@ -316,8 +315,10 @@ public struct FeedbackReport: Codable, Sendable, Hashable {
         }
         out += ["", "---"]
         if includesDetails {
-            out.append("[\(Self.diagnosticsName)](attachment:\(Self.diagnosticsName)) has these details in full, "
-                + "with the photo's edit in Redlamp's sidecar format.")
+            out
+                .append(
+                    "[\(Self.diagnosticsName)](attachment:\(Self.diagnosticsName)) contains the selected diagnostic details.",
+                )
         }
         out.append("<sub>Sent from Redlamp's Report a Bug or Send Feedback.</sub>")
         return out.joined(separator: "\n") + "\n"
@@ -435,7 +436,7 @@ extension FeedbackReport {
         let photoNames: [PhotoName]?
     }
 
-    /// Everything the issue summarises, in full, and the photo's edit as its sidecar holds it.
+    /// The selected diagnostic fields, including only a summary of the edit.
     /// `nil` when the person sends none of the details.
     public func diagnostics(context: FeedbackContext, system: SystemSnapshot, log: [String]) throws -> Data? {
         guard includesDetails else { return nil }
@@ -451,7 +452,7 @@ extension FeedbackReport {
             historyIndex: details.photo ? context.historyIndex : nil,
             state: details.activity ? context.state : nil,
             messages: details.activity ? context.messages : nil,
-            activity: details.activity && context.activityLog ? context.activity : nil,
+            activity: details.activity && context.activityLog ? context.recentActivity : nil,
             log: details.log ? log : nil,
             photoNames: details.fileNames ? context.photos : nil,
         )
@@ -460,22 +461,18 @@ extension FeedbackReport {
         encoder.dateEncodingStrategy = .iso8601
         let redactor = context.redactor(keepingFileNames: details.fileNames)
         let text = try redactor.redact(String(decoding: encoder.encode(document), as: UTF8.self))
-        guard var object = try JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else { return nil }
-        if details.photo, let sidecar = context.sidecar,
-           var edit = try JSONSerialization.jsonObject(with: Data(redactor.redact(String(
-               decoding: sidecar,
-               as: UTF8.self,
-           )).utf8))
-           as? [String: Any] {
-            // A long session's history can make the sidecar large; the edit itself stays small.
-            if sidecar.count > 1_000_000 {
-                edit["session"] = nil
-            }
-            object["sidecar"] = edit
-        }
-        return try JSONSerialization.data(
-            withJSONObject: object,
-            options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes],
-        )
+        // Send only the typed fields above. A full sidecar also holds unrelated metadata,
+        // versions and masks which the user never selected for publication.
+        let data = Data(text.utf8)
+        _ = try JSONSerialization.jsonObject(with: data)
+        return data
+    }
+}
+
+extension FeedbackContext {
+    var recentActivity: [ActivityLog.Event] {
+        guard activityLog else { return [] }
+        let window = captured.addingTimeInterval(-FeedbackReport.activityWindow) ... captured
+        return activity.filter { window.contains($0.time) }
     }
 }

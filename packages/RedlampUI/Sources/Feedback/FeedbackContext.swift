@@ -79,8 +79,6 @@ public struct FeedbackContext: Sendable {
     /// Photos' identifiers of the photo the report is on (LIB-62), for redaction: its local and cloud identifiers, and
     /// its key in Redlamp's cache.
     public var identifiers: [String]
-    /// The photo's edit in the sidecar format (`docs/recipes/sidecar-format.md`), to reproduce it.
-    public var sidecar: Data?
     /// The feature the person was most likely using.
     public var suggestion: String?
     /// The photo kept in Apple Photos the report is on, whose row `readApplePhotos(from:)` reads.
@@ -94,7 +92,7 @@ public struct FeedbackContext: Sendable {
         captured: Date, photo: Photo? = nil, edit: Edit? = nil, state: State, messages: [String] = [],
         history: [String] = [], historyIndex: Int = 0, activity: [ActivityLog.Event] = [], activityLog: Bool = true,
         photos: [PhotoName] = [], folders: [String] = [], albums: [String] = [], albumFolders: [String] = [],
-        identifiers: [String] = [], sidecar: Data? = nil, suggestion: String? = nil,
+        identifiers: [String] = [], suggestion: String? = nil,
     ) {
         self.captured = captured
         self.photo = photo
@@ -110,7 +108,6 @@ public struct FeedbackContext: Sendable {
         self.albums = albums
         self.albumFolders = albumFolders
         self.identifiers = identifiers
-        self.sidecar = sidecar
         self.suggestion = suggestion
     }
 
@@ -145,7 +142,6 @@ public extension FeedbackContext {
             albums: kept.albums,
             albumFolders: kept.folders,
             identifiers: applePhotosIdentifiers(model),
-            sidecar: model.info == nil ? nil : try? sidecarEncoder.encode(model.sidecarToSave),
             suggestion: suggestion(model),
         )
         context.applePhotosPhoto = model.selection.flatMap { model.library.originals?.owns($0) == true ? $0 : nil }
@@ -217,13 +213,6 @@ public extension FeedbackContext {
             }
             return FeedbackArea.featureID(for: action)
         }
-    }
-
-    private static var sidecarEncoder: JSONEncoder {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        encoder.dateEncodingStrategy = .iso8601
-        return encoder
     }
 
     @MainActor

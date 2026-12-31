@@ -214,7 +214,7 @@
             case "feedback":
                 // For this launch only: the defaults are shared with an installed Redlamp.
                 var arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
-                arguments["feedback.noteAccepted"] = value == "note" ? 0 : 1
+                arguments["feedback.noteAccepted"] = value == "note" ? 0 : 2
                 arguments["feedback.draft"] = Data()
                 UserDefaults.standard.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
                 model.sendFeedback(value == "error" ? model.openErrorReport : nil)
