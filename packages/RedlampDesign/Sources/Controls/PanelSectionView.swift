@@ -11,6 +11,7 @@ import AppKit
 public final class PanelSectionView: NSView, HeightProviding {
     public struct Actions {
         public var isExpanded: @MainActor () -> Bool
+        public var isAdjusting: @MainActor () -> Bool
         public var isEdited: @MainActor () -> Bool
         public var toggle: @MainActor (_ solo: Bool) -> Void
         public var reset: @MainActor () -> Void
@@ -23,6 +24,7 @@ public final class PanelSectionView: NSView, HeightProviding {
 
         public init(
             isExpanded: @escaping @MainActor () -> Bool,
+            isAdjusting: @escaping @MainActor () -> Bool = { false },
             isEdited: @escaping @MainActor () -> Bool,
             toggle: @escaping @MainActor (_ solo: Bool) -> Void,
             reset: @escaping @MainActor () -> Void,
@@ -31,6 +33,7 @@ public final class PanelSectionView: NSView, HeightProviding {
             editedItems: (@MainActor () -> [String])? = nil,
         ) {
             self.isExpanded = isExpanded
+            self.isAdjusting = isAdjusting
             self.isEdited = isEdited
             self.toggle = toggle
             self.reset = reset
@@ -197,6 +200,7 @@ public final class PanelSectionView: NSView, HeightProviding {
             },
             Tracker { [weak self] in
                 guard let self else { return }
+                header.isAdjusting = actions.isAdjusting()
                 header.isEdited = actions.isEdited()
                 header.editedItems = actions.editedItems?() ?? []
             },
@@ -290,6 +294,14 @@ final class PanelHeaderView: NSView, NSViewToolTipOwner {
     var isExpanded = false {
         didSet {
             if isExpanded != oldValue {
+                needsDisplay = true
+            }
+        }
+    }
+
+    var isAdjusting = false {
+        didSet {
+            if oldValue != isAdjusting {
                 needsDisplay = true
             }
         }
@@ -460,8 +472,8 @@ final class PanelHeaderView: NSView, NSViewToolTipOwner {
             // A fixed slot, so titles line up whatever each glyph's width.
             let slot = Metrics.panelSymbolSlot
             Symbol.draw(
-                symbol, pointSize: highlightsOnHover ? 13 : 11,
-                color: highlightsOnHover ? Palette.label : Palette.secondaryLabel,
+                isAdjusting ? "sparkles" : symbol, pointSize: highlightsOnHover ? 13 : 11,
+                color: isAdjusting || highlightsOnHover ? Palette.label : Palette.secondaryLabel,
                 centeredAt: CGPoint(x: x + slot / 2, y: midY), scale: scale,
             )
             x += slot + 6

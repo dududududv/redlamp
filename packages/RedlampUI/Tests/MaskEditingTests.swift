@@ -213,10 +213,12 @@ final class StubEngine: EditingEngine, @unchecked Sendable {
     }
 
     var stills: [StillRequest] = []
+    var beforeStill: (@MainActor @Sendable () throws -> Void)?
 
     /// A grey still at the requested size, or the photo's.
     func renderStill(_ request: StillRequest) async throws -> CGImage {
         stills.append(request)
+        try await beforeStill?()
         let size = request.maxLongEdge.map { PixelSize(width: 600, height: 400).fitted(within: PixelSize(
             width: $0,
             height: $0,

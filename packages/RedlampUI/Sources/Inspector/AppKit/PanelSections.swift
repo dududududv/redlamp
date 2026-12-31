@@ -24,6 +24,7 @@ extension PanelSectionView {
             rows: rows,
             actions: Actions(
                 isExpanded: { model.expandedPanels.contains(panel) },
+                isAdjusting: { model.assistantSliders.highlights(panel) },
                 isEdited: { model.isEdited(panel) },
                 toggle: { solo in model.togglePanel(panel, solo: solo) },
                 reset: { model.resetPanel(panel) },

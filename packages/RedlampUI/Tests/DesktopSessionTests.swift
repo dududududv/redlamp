@@ -59,6 +59,8 @@ struct DesktopSessionTests {
         let token = try #require(session.code)
         let info = try await request(token, "current_photo")
         let id = try #require(info["photo"] as? String)
+        let limited = try await request(token, "inspect_photo")
+        #expect(limited["jpeg"] == nil && limited["previewAllowed"] as? Bool == false)
         let selection = try await request(token, "selection")
         #expect(selection["photos"] as? [String] == [id])
         let recipe = try await request(token, "current_recipe", ["photo": id])
@@ -605,6 +607,134 @@ extension DesktopSessionTests {
 }
 
 extension DesktopSessionTests {
+    @Test func `unavailable and interrupted reviews never replay committed edits`() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let engine = StubEngine()
+        let model = try await readyEditor(in: folder, engine: engine)
+        let session = model.assistant
+        defer { session.disableRequests(); session.stop() }
+        let locator = try String(
+            contentsOf: folder.appending(path: DesktopLink.inbox.lastPathComponent),
+            encoding: .utf8,
+        )
+        let message = Data(#"{"client":"Codex","tool":"inspect_photo"}"#.utf8)
+        let invite = Task.detached { try DesktopLink.request(message, code: locator) }
+        let pending = try await waitForPrompt(session)
+        session.allow(pending.id, preview: true, control: true)
+        let decision = try await invite.value
+        let grant = try #require(JSONDecoder().decode([String: String].self, from: decision)["grant"])
+        let initial = try await request(grant, "inspect_photo")
+        let photo = try #require(initial["photo"] as? String)
+        let turn = try #require(initial["revision"] as? String)
+        let base = model.recipe
+        #expect(initial["jpeg"] != nil && initial["clipping"] != nil)
+        func edit(_ revision: String, _ value: Int) async throws -> [String: Any] {
+            try await request(grant, "edit_and_review", [
+                "photo": photo, "revision": revision, "request": UUID().uuidString,
+                "adjustments": [["key": "basic.contrast", "value": value]],
+            ])
+        }
+        engine.beforeStill = { throw CancellationError() }
+        let failure = try await edit(turn, 13)
+        #expect(failure["applied"] as? Bool == true && failure["review"] as? String == "unavailable")
+        let next = try #require(failure["revision"] as? String)
+        let blocked = try await edit(next, 20)
+        #expect(blocked["error"] != nil && model.recipe[.contrast] == 13)
+        engine.beforeStill = nil
+        _ = try await request(grant, "inspect_photo")
+        engine.beforeStill = { [weak session] in session?.takeOver() }
+        let late = try await edit(next, 18)
+        #expect(late["review"] as? String == "interrupted" && late["jpeg"] == nil)
+        #expect(session.driver == .user && model.recipe[.contrast] == 18)
+        #expect(session.rounds.count == 2 && !model.assistantSliders.highlights(.basic))
+        session.stop()
+        session.restore(model)
+        #expect(model.recipe == base)
+    }
+
+    @Test func `each reviewed write returns one fresh version and restores as a session`() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let engine = StubEngine()
+        let model = try await readyEditor(in: folder, engine: engine)
+        let session = model.assistant
+        defer { session.disableRequests(); session.stop() }
+        let locator = try String(
+            contentsOf: folder.appending(path: DesktopLink.inbox.lastPathComponent),
+            encoding: .utf8,
+        )
+        let message = Data(#"{"client":"Codex","tool":"inspect_photo"}"#.utf8)
+        let invite = Task.detached { try DesktopLink.request(message, code: locator) }
+        let pending = try await waitForPrompt(session)
+        session.allow(pending.id, preview: true, control: true)
+        let decision = try await invite.value
+        let grant = try #require(JSONDecoder().decode([String: String].self, from: decision)["grant"])
+        let initial = try await request(grant, "inspect_photo")
+        let photo = try #require(initial["photo"] as? String)
+        let turn = try #require(initial["revision"] as? String)
+        let base = model.recipe
+        #expect(initial["jpeg"] != nil && initial["clipping"] != nil)
+        let count = engine.stills.count
+        _ = try await request(grant, "inspect_photo")
+        #expect(engine.stills.count == count)
+        session.takeOver()
+        session.handBack()
+        let refreshed = try await request(grant, "inspect_photo")
+        let fresh = try #require(refreshed["revision"] as? String)
+        #expect(engine.stills.count == count + 1 && turn != fresh)
+        let params: [String: Any] = [
+            "photo": photo,
+            "revision": fresh,
+            "request": UUID().uuidString,
+            "adjustments": [
+                ["key": "basic.contrast", "value": 21],
+                ["key": "basic.saturation", "value": -6],
+            ],
+        ]
+        let first = try await request(grant, "edit_and_review", params)
+        let next = try #require(first["revision"] as? String)
+        #expect(first["jpeg"] != nil && first["review"] as? String == "ready" && next != fresh)
+        #expect(engine.stills.last?.recipe == model.recipe && model.recipe[.contrast] == 21)
+        let retry = try await request(grant, "edit_and_review", params)
+        #expect(retry["error"] != nil)
+        #expect(first["previousNearBlackWhitePercent"] != nil && session.rounds.count == 1)
+        #expect(session.rounds.first?.changes.count == 2 && session.rounds.first?.measurement != nil)
+        var rev = next
+        for (target, points) in [
+            ("linear", [0.0, 0.1, 0.0, 0.6]),
+            ("radial", [0.5, 0.5, 0.2, 0.4]),
+            ("luminanceRange", [55.0, 92]),
+            ("colorRange", [0.3, 0.6]),
+        ] {
+            var entry: [String: Any] = [
+                "photo": photo,
+                "revision": rev,
+                "request": UUID().uuidString,
+                "target": target,
+                "geometry": [true, false],
+                "adjustments": [[
+                    "key": "local.exposure",
+                    "value": 0.2,
+                ]],
+            ]
+            let invalid = try await request(grant, "edit_and_review", entry)
+            #expect(invalid["error"] != nil)
+            entry["geometry"] = points
+            let applied = try await request(grant, "edit_and_review", entry)
+            rev = try #require(applied["revision"] as? String)
+            #expect(applied["jpeg"] != nil && applied["applied"] as? Bool == true)
+        }
+        #expect(model.recipe.masks.count == 4 && session.rounds.count == 5)
+        _ = try await request(grant, "finish_edit", ["photo": photo, "revision": rev])
+        #expect(session.rounds.count == 5)
+        #expect(session.canRestore)
+        session.restore(model)
+        #expect(model.recipe == base)
+    }
+
     @Test func `agent rounds respect interruptions, manual changes and one restore`() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -640,6 +770,7 @@ extension DesktopSessionTests {
         #expect(session.review.draft == nil && session.driver == .agent)
         #expect(model.recipe[.contrast] == 30 && model.recipe[.saturation] == 18)
         #expect(model.assistantSliders.indication(for: .contrast)?.preview == false)
+        #expect(model.assistantSliders.highlights(.basic) && !model.assistantSliders.highlights(.detail))
         let detail = try #require(session.recentActions.first?.action)
         #expect(detail.contains(ParameterID.contrast.spec.label) && detail.contains("+30"))
         #expect(detail.contains(ParameterID.saturation.spec.label) && detail.contains("+18"))
@@ -671,6 +802,8 @@ extension DesktopSessionTests {
         session.handBack()
         let resumed = try await request(grant, "agent_status")
         let fresh = try #require(resumed["revision"] as? String)
+        let premature = try await request(grant, "finish_edit", ["photo": photo, "revision": fresh])
+        #expect(premature["error"] != nil && session.driver == .agent)
         let blind = try await request(grant, "apply_adjustments", packet(fresh, contrast: 49))
         #expect(blind["error"] != nil)
         let now = try await request(grant, "current_recipe", ["photo": photo])

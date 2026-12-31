@@ -587,23 +587,27 @@ private struct AssistantOverlay: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(width: 332, alignment: .leading)
                         .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 6)
-                } else if expanded, !manual, session.ending == nil {
+                } else if expanded, !manual {
                     VStack(spacing: 8) {
-                        ForEach(session.recentActions) { event in
-                            HStack {
-                                Image(systemName: event.failed ? "exclamationmark.circle" : "checkmark")
-                                Text(event.action)
-                                Spacer()
-                                Text(event.time, style: .time).monospacedDigit().foregroundStyle(.secondary)
+                        if !session.rounds.isEmpty {
+                            AssistantRounds(rounds: session.rounds)
+                        } else {
+                            ForEach(session.recentActions) { event in
+                                HStack {
+                                    Image(systemName: event.failed ? "exclamationmark.circle" : "checkmark")
+                                    Text(event.action)
+                                    Spacer()
+                                    Text(event.time, style: .time).monospacedDigit().foregroundStyle(.secondary)
+                                }
                             }
                         }
                         Button("View AI activity") { model.onShowAssistant?() }
                             .buttonStyle(.plain).automationIdentifier("assistant.details")
-                    }.font(.callout).padding(12).frame(width: 308)
+                    }.font(.callout).padding(12).frame(width: 356)
                 }
                 HStack(spacing: 8) {
                     Button {
-                        if !manual, session.ending == nil {
+                        if !manual, session.ending == nil || !session.rounds.isEmpty {
                             expanded.toggle()
                         }
                     } label: {
@@ -613,9 +617,15 @@ private struct AssistantOverlay: View {
                             if session.driver != .user {
                                 Text(verbatim: session.service).fontWeight(.semibold)
                             }
+                            if !manual, let round = session.rounds.first {
+                                Text("Round \(round.id)").monospacedDigit().foregroundStyle(.secondary)
+                            }
                             Text(session.status).opacity(manual ? 1 : 0.85)
                                 .contentTransition(.opacity)
                                 .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: session.status)
+                            if !manual, session.ending == nil || !session.rounds.isEmpty {
+                                Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.caption2)
+                            }
                         }.contentShape(Rectangle())
                     }.buttonStyle(.plain).automationIdentifier("assistant.activity")
                     if manual, !session.protected.isEmpty {
@@ -682,7 +692,7 @@ private struct AssistantOverlay: View {
                 }
                 .font(.system(size: 12)).lineLimit(1)
                 .padding(.leading, 8).frame(height: 28)
-                .frame(width: session.instruction != nil ? 356 : expanded && !manual ? 308 : nil)
+                .frame(minWidth: session.instruction != nil || expanded && !manual ? 356 : nil)
             }
             .padding(4)
             .foregroundStyle(manual ? Color(white: 0.12) : .white)
@@ -746,6 +756,31 @@ private struct DriverAction: ButtonStyle {
             .foregroundStyle(manual ? .white : Color(white: 0.11))
             .background(manual ? Color(white: 0.16) : Color(white: 0.94), in: .rect(cornerRadius: 9))
             .opacity(configuration.isPressed ? 0.68 : 1)
+    }
+}
+
+private struct AssistantRounds: View {
+    let rounds: [DesktopSession.Round]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(rounds) { round in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack {
+                            Text("Round \(round.id)").fontWeight(.semibold)
+                            Text(round.title)
+                            Spacer()
+                            if let measurement = round.measurement {
+                                Text(measurement).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        Text(verbatim: round.changes.joined(separator: "  ·  "))
+                            .monospacedDigit().foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }.scrollBounceBehavior(.basedOnSize).frame(height: rounds.count == 1 ? 94 : 170)
     }
 }
 

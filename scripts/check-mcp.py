@@ -9,7 +9,7 @@ import tempfile
 
 STUDIO = {"schema", "list_images", "list_recipes", "render", "contact_sheet", "compare",
           "fingerprint", "fit_to_fingerprint", "lint", "save_candidate"}
-DESKTOP = {"request_access", "current_photo", "selection", "current_recipe", "histogram", "preview", "apply_adjustments",
+DESKTOP = {"inspect_photo", "edit_and_review", "request_access", "current_photo", "selection", "current_recipe", "histogram", "preview", "apply_adjustments",
            "agent_status", "request_user_action", "finish_edit", "apply_mask", "request_batch"}
 
 
@@ -55,6 +55,16 @@ def run(executable, desktop):
         assert responses[0]["result"]["capabilities"].get("tools") is not None
         tools = responses[1]["result"]["tools"]
         assert {t["name"] for t in tools} == (DESKTOP if desktop else STUDIO)
+        if desktop:
+            schemas = {tool["name"]: tool["inputSchema"] for tool in tools}
+            edit = schemas["edit_and_review"]
+            assert set(edit["required"]) == {"request", "revision", "photo", "adjustments"}
+            assert "target" in schemas["apply_mask"]["required"]
+            assert set(edit["properties"]["target"]["enum"]) == {
+                "subject", "sky", "people", "linear", "radial", "luminanceRange", "colorRange"
+            }
+            assert edit["properties"]["geometry"]["maxItems"] == 4
+            assert "inspect_photo" in responses[0]["result"]["instructions"]
         for name, response in zip(calls, responses[3:]):
             result = response["result"]
             assert bool(result.get("isError")) == desktop, (name, str(result)[:180])

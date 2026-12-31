@@ -89,7 +89,20 @@ public final class DesktopSession {
     public enum Driver: String { case agent, user, input }
     public private(set) var driver: Driver?
     public private(set) var instruction: String?
-    private var revision = UUID()
+    @ObservationIgnored private var frame: (turn: UUID, request: StillRequest, image: CGImage)?
+    @ObservationIgnored private var pendingRender: Task<CGImage, Error>?
+
+    private var previousReview: (revision: UUID, dark: Double, bright: Double)?
+    private func discardFrame() {
+        frame = nil
+        pendingRender?.cancel()
+        pendingRender = nil
+    }
+
+    private var revision = UUID() {
+        didSet { discardFrame() }
+    }
+
     /// A delayed local edit must never land under a different writer or sync policy.
     @ObservationIgnored private(set) var editEpoch = UUID()
     private var manualTurn: UUID?
@@ -104,6 +117,35 @@ public final class DesktopSession {
     private var needsRecipe = false
     private var needsImage = false
     private var lastStep: String?
+
+    /// Only committed changes count. Never retain prompts, pixels or file identifiers in the timeline.
+    struct Round: Identifiable {
+        let id: Int
+        let revision: UUID
+        let title: String
+        let changes: [String]
+        var measurement: String?
+    }
+
+    private(set) var rounds: [Round] = []
+    private var timelineTask: UUID?
+
+    private func recordRound(
+        _ title: String,
+        fields: [ParameterID],
+        from: (ParameterID) -> Double,
+        to: (ParameterID) -> Double,
+    ) {
+        let changes = fields.filter { from($0) != to($0) }.map {
+            "\($0.spec.label) \($0.spec.formatted(from($0))) → \($0.spec.formatted(to($0)))"
+        }
+        timelineTask = activityID
+        rounds.insert(Round(id: (rounds.first?.id ?? 0) + 1, revision: revision, title: title, changes: changes), at: 0)
+        if rounds.count > 12 {
+            rounds.removeLast()
+        }
+    }
+
     // Only layers created in this grant may be amended. Keep IDs private.
     private var localLayers: [MaskKind: MaskLayer] = [:]
     enum Ending: String {
@@ -150,6 +192,8 @@ public final class DesktopSession {
     }
 
     func dismissDelivery() {
+        rounds = []
+        timelineTask = nil
         ending = nil
         deliveredTask = nil
         hasRestorableChanges = false
@@ -193,6 +237,9 @@ public final class DesktopSession {
     }
 
     private func showRun(_ task: UUID, in model: EditorModel, reason: Ending) {
+        if timelineTask != task {
+            rounds = []
+        }
         ending = reason
         deliveredTask = task
         let recovery = model.agentRecovery(task)
@@ -222,6 +269,7 @@ public final class DesktopSession {
     }
 
     private func pause(_ mode: Driver) {
+        previousReview = nil
         handoffBase = editor?.recipe
         previousLocks = protected
         manualTurn = UUID()
@@ -262,6 +310,7 @@ public final class DesktopSession {
     }
 
     private func requireRefresh() {
+        previousReview = nil
         revision = UUID()
         needsRecipe = true
         needsImage = true
@@ -289,7 +338,17 @@ public final class DesktopSession {
             return String(localized: "Needs your input")
         }
         if driver == .agent {
-            return operation ?? lastStep ?? String(localized: "Editing photo")
+            if let operation {
+                return operation
+            }
+            if lastStep == String(localized: "Preview unavailable") || lastStep ==
+                String(localized: "Request blocked") {
+                return lastStep ?? ""
+            }
+            if let round = rounds.first {
+                return round.title + " · " + String(localized: "Waiting for next step")
+            }
+            return lastStep ?? String(localized: "Preparing edit")
         }
         if pending != nil {
             return String(localized: "Awaiting permission")
@@ -320,6 +379,7 @@ public final class DesktopSession {
 
     public func clearHistory() {
         history.removeAll()
+        rounds = []
     }
 
     private func record(_ action: String, failed: Bool = false) {
@@ -362,7 +422,8 @@ public final class DesktopSession {
             return Self.failure("Open the selected photo or version in Develop and finish any active session first.")
         }
         guard let fields = try? JSONDecoder().decode([String: String].self, from: data),
-              let client = fields["client"], let tool = fields["tool"], ["current_photo", "selection"].contains(tool)
+              let client = fields["client"], let tool = fields["tool"],
+              ["current_photo", "selection", "inspect_photo"].contains(tool)
         else { return Self.failure("Invalid access request") }
         let name = switch client.lowercased() {
         case "codex", "codex-mcp-client", "codex_cli_rs", "codex-app-server": "Codex"
@@ -513,6 +574,8 @@ public final class DesktopSession {
     }
 
     func stop(_ reason: Ending) {
+        previousReview = nil
+        discardFrame()
         if driver != nil, let editor {
             changeWriter()
             manualTurn = nil
@@ -585,6 +648,8 @@ public final class DesktopSession {
         switch name {
         case "request_batch": action = String(localized: "Request batch preview")
         case "apply_mask": action = String(localized: "Adjusting mask")
+        case "inspect_photo": action = String(localized: "Checking the current photo")
+        case "edit_and_review": action = String(localized: "Adjusting sliders")
         case "apply_adjustments": action = String(localized: "Adjusting sliders")
         case "request_user_action": action = String(localized: "Needs your input")
         case "finish_edit": action = String(localized: "Deliver edits")
@@ -607,9 +672,15 @@ public final class DesktopSession {
         operation = nil
         let reply = try? JSONSerialization.jsonObject(with: result) as? [String: Any]
         let failed = reply == nil || reply?["error"] != nil
-        let edit = name == "apply_adjustments" || name == "apply_mask"
-        if driver == .agent, failed {
-            lastStep = name == "preview" || name == "histogram" ? String(localized: "Preview unavailable") :
+        let edit = ["apply_adjustments", "edit_and_review", "apply_mask"].contains(name)
+        if driver == .agent, edit, reply?["review"] as? String == "unavailable" {
+            if rounds.first?.revision == revision {
+                rounds[0].measurement = String(localized: "Preview unavailable")
+            }
+            lastStep = String(localized: "Preview unavailable")
+        } else if driver == .agent, failed {
+            lastStep = name == "preview" || name == "histogram" || name == "inspect_photo" ?
+                String(localized: "Preview unavailable") :
                 String(localized: "Request blocked")
         } else if driver == .agent, !edit {
             lastStep = String(localized: "Waiting for next step")
@@ -703,8 +774,38 @@ public final class DesktopSession {
         }
     }
 
+    /// Coordinates are relative to the uncropped, camera-oriented frame.
+    static func maskShape(_ kind: MaskKind, geometry: Any?) -> MaskShape? {
+        guard let numbers = geometry as? [NSNumber], numbers.count <= 4,
+              numbers.allSatisfy({ CFGetTypeID($0) != CFBooleanGetTypeID() && $0.doubleValue.isFinite })
+        else { return nil }
+        let g = numbers.map(\.doubleValue)
+        if kind == .luminanceRange {
+            guard g.count == 2, g[0] >= 0, g[1] <= 100, g[1] > g[0] else { return nil }
+            return .luminanceRange(.init(
+                lower: g[0],
+                upper: g[1],
+                lowerFeather: min(10, g[0]),
+                upperFeather: min(10, 100 - g[1]),
+            ))
+        }
+        guard g.allSatisfy({ (0 ... 1).contains($0) }), g.count >= 2 else { return nil }
+        let point = ImagePoint(x: g[0], y: g[1])
+        switch kind {
+        case .linear where g.count == 4 && hypot(g[0] - g[2], g[1] - g[3]) >= 0.01:
+            return .linear(.init(start: point, end: .init(x: g[2], y: g[3])))
+        case .radial where g.count == 4 && min(g[2], g[3]) >= 0.01:
+            return .radial(.init(center: point, radiusX: g[2], radiusY: g[3]))
+        case .colorRange where g.count == 2:
+            return .colorRange(.init(samples: [.init(center: point)]))
+        default: return nil
+        }
+    }
+
     private func adjustMask(
         _ kind: MaskKind,
+        shape: MaskShape?,
+        reviewResult: Bool,
         values: [ParameterID: Double],
         token: UUID,
         model: EditorModel,
@@ -719,6 +820,14 @@ public final class DesktopSession {
         if let prior = localLayers[kind] {
             guard original.masks.contains(prior) else { return Self.failure("Mask changed by user.") }
             layer = prior
+            if let shape {
+                layer.components[0].shape = shape
+            }
+        } else if let shape {
+            guard model.canCreateMask(kind), original.masks.count < MaskLayer.maximumLayers else {
+                return Self.failure("Local mask unavailable.")
+            }
+            layer = MaskLayer(name: kind.name, components: [.init(shape: shape, operation: .add)])
         } else {
             guard original.masks.count < MaskLayer.maximumLayers, model.aiMaskProgress == nil,
                   model.canCreateMask(kind), await model.engine.modelNeeded(for: kind) == nil,
@@ -737,6 +846,7 @@ public final class DesktopSession {
               model.editStart == nil, !model.isModalDialogOpen, model.recipe == original,
               model.historyIndex == index, model.history.indices.contains(index), model.history[index].id == step,
               model.aiMaskProgress == nil, !Task.isCancelled else { return Self.failure("Selection or edit changed") }
+        let previous = layer
         for (key, value) in values {
             layer[key] = key.spec.quantize(value)
         }
@@ -752,15 +862,19 @@ public final class DesktopSession {
         revision = UUID()
         wroteAdjustments = true
         writing = true
-        defer { writing = false }
         let title = String(localized: "AI edits") + " · " + kind.name
         model.commit(next, .mask(kind), title, autoSyncs: false)
+        writing = false
+        recordRound(kind.name, fields: ParameterID.assistantLocal, from: { previous[$0] }, to: { layer[$0] })
         lastStep = title
-        return try JSONSerialization.data(withJSONObject: [
-            "applied": true,
-            "revision": revision.uuidString,
-            "target": kind.rawValue,
-        ])
+        let receipt: [String: Any] = [
+            "applied": true, "revision": revision.uuidString, "target": kind.rawValue,
+            "values": Dictionary(uniqueKeysWithValues: values.keys.map { ($0.rawValue, layer[$0]) }),
+        ]
+        if reviewResult {
+            return try await reviewedWrite(receipt, model: model)
+        }
+        return try JSONSerialization.data(withJSONObject: receipt)
     }
 
     private func writable(_ key: ParameterID, model: EditorModel) -> Bool {
@@ -797,10 +911,11 @@ public final class DesktopSession {
                 ]
             case "selection" where args.isEmpty:
                 result = ["active": id, "photos": ids]
-            case "current_recipe" where args.count == 1 && args["photo"] as? String == id:
+            case "inspect_photo" where args.isEmpty,
+                 "current_recipe" where args.count == 1 && args["photo"] as? String == id:
                 needsRecipe = false
                 let values = Dictionary(uniqueKeysWithValues: ParameterID.allCases.map { ($0.rawValue, recipe[$0]) })
-                result = [
+                var state: [String: Any] = [
                     "photo": id,
                     "process": recipe.processVersion,
                     "treatment": recipe.treatment.rawValue,
@@ -814,7 +929,30 @@ public final class DesktopSession {
                     "protected": protected.map(\.rawValue).sorted(), "parameters": values,
                     "revision": revision.uuidString,
                 ]
-            case "apply_adjustments", "apply_mask", "request_batch", "request_user_action", "finish_edit":
+                if tool == "inspect_photo" {
+                    state["controlAllowed"] = driver == .agent
+                    state["previewAllowed"] = allowsPreview
+                    state["look"] = [
+                        "type": BuiltInBaseLook(rawValue: recipe.baseLook.id)?.rawValue ?? "custom",
+                        "strength": recipe.baseLook.amount,
+                    ] as [String: Any]
+                    state["maskCount"] = recipe.masks.count
+                    state["pointMasksAllowed"] = recipe.withGeometry(of: EditRecipe()) == recipe
+                    state["localRanges"] = Dictionary(uniqueKeysWithValues: ParameterID.assistantLocal.map {
+                        ($0.rawValue, [$0.spec.range.lowerBound, $0.spec.range.upperBound])
+                    })
+                    state["parameters"] = values
+                        .filter { key, _ in ParameterID.assistantGlobal.contains { $0.rawValue == key } }
+                    if allowsPreview {
+                        needsImage = true
+                        let frame = try await reviewedFrame(model)
+                        state.merge(frame) { _, updated in updated }
+                        needsImage = false
+                    }
+                }
+                result = state
+            case "apply_adjustments", "edit_and_review", "apply_mask", "request_batch", "request_user_action",
+                 "finish_edit":
                 guard driver == .agent, external, !model.isReadOnly, model.editStart == nil,
                       !model.isModalDialogOpen, args["photo"] as? String == id else {
                     return Self.failure("Current photo control required.")
@@ -822,8 +960,13 @@ public final class DesktopSession {
                 guard args["revision"] as? String == revision.uuidString else {
                     return Self.failure("Stale revision. Read current_recipe and preview again.")
                 }
+                if tool == "edit_and_review", !allowsPreview {
+                    return Self.failure("Preview permission required.")
+                }
                 if tool == "finish_edit" {
                     guard args.count == 2 else { return Self.failure("Invalid finish") }
+                    guard !needsRecipe,
+                          !needsImage else { return Self.failure("Refresh with inspect_photo before delivery.") }
                     result = ["finished": true]
                 } else if tool == "request_user_action" {
                     guard args.count == 3, let text = args["message"] as? String,
@@ -836,11 +979,12 @@ public final class DesktopSession {
                     pause(.input)
                     result = ["driver": "input", "paused": true]
                 } else {
-                    let local = tool == "apply_mask"
+                    let local = tool == "apply_mask" || (tool == "edit_and_review" && args["target"] != nil)
                     let allowed = local ? ParameterID
                         .assistantLocal :
                         (tool == "request_batch" ? ParameterID.assistantTone : ParameterID.assistantGlobal)
-                    guard args.count == (local ? 5 : 4), let raw = args["request"] as? String,
+                    guard args.count == (local ? (args["geometry"] == nil ? 5 : 6) : 4),
+                          let raw = args["request"] as? String,
                           let token = UUID(uuidString: raw), !requests.contains(token), requests.count < 256,
                           let items = args["adjustments"] as? [[String: Any]],
                           let data = try? JSONSerialization.data(withJSONObject: ["adjustments": items]),
@@ -891,10 +1035,25 @@ public final class DesktopSession {
                         ])
                     }
                     if local {
+                        operation = String(localized: "Adjusting mask")
                         guard let target = args["target"] as? String, let kind = MaskKind(rawValue: target),
-                              [.subject, .people, .sky].contains(kind)
+                              [.subject, .people, .sky, .linear, .radial, .colorRange, .luminanceRange].contains(kind)
                         else { return Self.failure("Invalid mask target") }
-                        return try await adjustMask(kind, values: values, token: token, model: model)
+                        let shape = Self.maskShape(kind, geometry: args["geometry"])
+                        guard kind.isAI ? args["geometry"] == nil : shape != nil else {
+                            return Self.failure("Invalid mask geometry")
+                        }
+                        if !kind.isAI, kind != .luminanceRange, recipe.withGeometry(of: EditRecipe()) != recipe {
+                            return Self.failure("Point masks require an untransformed frame.")
+                        }
+                        return try await adjustMask(
+                            kind,
+                            shape: shape,
+                            reviewResult: tool == "edit_and_review",
+                            values: values,
+                            token: token,
+                            model: model,
+                        )
                     }
                     var next = recipe
                     guard values.keys.allSatisfy({ writable($0, model: model) }) else {
@@ -922,17 +1081,28 @@ public final class DesktopSession {
                     writing = true
                     model.commit(next, .auto, String(localized: "AI edits · \(fields.count) sliders"), autoSyncs: false)
                     writing = false
+                    let panels = PanelID.allCases.filter { !$0.parameters.allSatisfy { !fields.contains($0) } }
+                    recordRound(
+                        panels.first?.title ?? String(localized: "Adjusting sliders"),
+                        fields: fields,
+                        from: { recipe[$0] },
+                        to: { next[$0] },
+                    )
                     model.assistantSliders.show(from: recipe, to: model.recipe, fields: fields)
                     let summary = fields.prefix(2).map { key in
                         "\(key.spec.label) \(key.spec.formatted(model.recipe[key]))"
                     }.joined(separator: " · ")
                     lastStep = fields.count > 2 ? summary + " · +\(fields.count - 2)" : summary
-                    result = [
+                    let receipt: [String: Any] = [
                         "applied": true,
                         "revision": revision.uuidString,
                         "values": Dictionary(uniqueKeysWithValues: fields
                             .map { ($0.rawValue, model.recipe[$0]) }),
                     ]
+                    if tool == "edit_and_review" {
+                        return try await reviewedWrite(receipt, model: model)
+                    }
+                    result = receipt
                 }
             case "propose_adjustment":
                 guard args.count == 3, review.enabled, args["photo"] as? String == id,
@@ -972,16 +1142,103 @@ public final class DesktopSession {
         } catch { return Self.failure("Editor unavailable") }
     }
 
+    /// A committed write must stay distinguishable from a failed render. The client
+    /// may refresh the image, but must not resubmit an edit with a fresh request ID.
+    private func reviewedWrite(_ receipt: [String: Any], model: EditorModel) async throws -> Data {
+        let turn = revision
+        var result = receipt
+        needsImage = true
+        do {
+            operation = String(localized: "Checking the result")
+            let frame = try await reviewedFrame(model)
+            result.merge(frame) { _, updated in updated }
+            needsImage = false
+        } catch {
+            result["review"] = turn == revision ? "unavailable" : "interrupted"
+        }
+        return try JSONSerialization.data(withJSONObject: result)
+    }
+
+    private func reviewedFrame(_ model: EditorModel) async throws -> [String: Any] {
+        let recipe = model.recipe, turn = revision, grant = code
+        let image = try await render(model, recipe: recipe, size: 768)
+        guard code == grant, valid(model), turn == revision, recipe == model.recipe, allowsPreview,
+              !Task.isCancelled else { throw DesktopLink.Failure.unavailable }
+        let (bins, jpeg) = try await Task.detached(priority: .userInitiated) {
+            try (Self.histogram(image), Self.jpeg(image))
+        }.value
+        guard code == grant, valid(model), turn == revision, recipe == model.recipe, allowsPreview,
+              !Task.isCancelled else { throw DesktopLink.Failure.unavailable }
+        guard let luma = bins["luminance"], image.width > 0, image.height > 0 else { throw DesktopLink.Failure.invalid }
+        let total = image.width * image.height
+        func percent(_ count: Int) -> Double {
+            (10000 * Double(count) / Double(total)).rounded() / 100
+        }
+        let dark = percent(luma.prefix(9).reduce(0,+)), bright = percent(luma.suffix(9).reduce(0,+))
+        var result: [String: Any] = [
+            "review": "ready", "width": image.width, "height": image.height, "jpeg": jpeg,
+            "clipping": bins.mapValues { [$0[0], $0[255]] },
+            "lumaP05P50P95": [5, 50, 95].map { percentile in
+                var sum = 0
+                for (i, count) in luma.enumerated() {
+                    sum += count
+                    if sum * 100 >= total * percentile {
+                        return i
+                    }
+                }
+                return 255
+            },
+            "nearBlackWhitePercent": [dark, bright],
+            "scope": "sRGB preview only. Clipping counts at 0/255. Luma tails <=8 and >=247. Inspect the image for intent. Cannot verify sensor clipping, full-resolution noise or sharpness.",
+        ]
+        if let prior = previousReview, prior.revision != turn {
+            result["previousNearBlackWhitePercent"] = [prior.dark, prior.bright]
+        }
+        var checks: [String] = []
+        if bright >= 1 {
+            checks.append("Check bright detail before raising whites.")
+        }
+        if dark >= 2 {
+            checks.append("Check shadow separation before lowering blacks.")
+        }
+        if abs(recipe[.dehaze]) >= 50 || abs(recipe[.clarity]) >=
+            50 {
+            checks.append("High local contrast: check halos and colour shifts.")
+        }
+        result["checkVisually"] = checks
+        previousReview = (turn, dark, bright)
+        if rounds.first?.revision == turn {
+            rounds[0].measurement = String(localized: "Shadows") + " \(dark)% · " + String(localized: "Highlights") + " \(bright)%"
+        }
+        return result
+    }
+
     private func render(_ model: EditorModel, recipe: EditRecipe, size: Int) async throws -> CGImage {
         var request = StillRequest(recipe: recipe, maxLongEdge: size)
         request.source = photos[current].url
-        let image = try await model.engine.renderStill(request)
+        let turn = revision, grant = code
+        if let frame, frame.turn == turn, frame.request == request {
+            return frame.image
+        }
+        let work = Task { @MainActor [request] in try await model.engine.renderStill(request) }
+        pendingRender = work
+        defer {
+            if pendingRender == work {
+                pendingRender = nil
+            }
+        }
+        let image = try await work.value
+        guard !work.isCancelled, !Task.isCancelled, code == grant, valid(model), revision == turn,
+              model.recipe == recipe else { throw DesktopLink.Failure.unavailable }
         guard max(image.width, image.height) <= size else { throw DesktopLink.Failure.oversized }
+        if driver == .agent {
+            frame = (turn, request, image)
+        }
         return image
     }
 
     /// Re-encode pixels alone. Never forward an embedded preview or its EXIF.
-    private static func jpeg(_ image: CGImage) throws -> String {
+    private nonisolated static func jpeg(_ image: CGImage) throws -> String {
         let data = NSMutableData()
         guard let file = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil)
         else { throw DesktopLink.Failure.invalid }
@@ -1010,7 +1267,7 @@ public final class DesktopSession {
         throw DesktopLink.Failure.invalid
     }
 
-    private static func histogram(_ image: CGImage) throws -> [String: [Int]] {
+    private nonisolated static func histogram(_ image: CGImage) throws -> [String: [Int]] {
         var bytes = [UInt8](repeating: 0, count: 4 * image.width * image.height)
         try bytes.withUnsafeMutableBytes {
             guard let ctx = CGContext(

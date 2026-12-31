@@ -67,7 +67,7 @@ final class MCPServer {
                 "capabilities": ["tools": [String: Any]()],
                 "serverInfo": ["name": "redlamp", "version": "1"],
                 "instructions": desktop ?
-                    "Start with current_photo. With controlAllowed, read current_recipe, apply_adjustments, inspect preview or histogram and iterate. Use the latest revision for each write. If paused, poll agent_status at one second intervals until agent, then reread recipe and image before editing. Exclude protected keys from every group. Call finish_edit when done. After a switch or denial, only use request_access at the user's explicit request. Never request files, paths or credentials." :
+                    "For editing, start with inspect_photo (no arguments). Check controlAllowed and the actual image. Prefer edit_and_review for one related group per round. Read both content blocks, the new revision and the rendered JPEG. If your client stores the returned image as an attachment, use its image viewer only on that exact response attachment. If you cannot see it, report the limitation instead of guessing. Preserve the existing treatment, base look and manual work. Use luma and per-channel clipping to check each rendering against the previous one. Prefer local corrections for local issues. Never claim detail beyond preview resolution. Review highlights, shadow detail and local colour before deciding whether to refine. Never retry an applied edit if review fails. Use the latest revision for each write. If paused, poll agent_status at one second intervals until agent, then inspect_photo before editing. Exclude protected keys from every group. Call finish_edit when done. After a switch or denial, only use request_access at the user's explicit request. Never request originals, local file access, paths or credentials." :
                     """
                     Redlamp's rendering engine and recipe library. Recipes are JSON (see the schema tool); \
                     render, compare and contact_sheet return images. Pass `run` to keep outputs in \
@@ -198,11 +198,11 @@ final class MCPServer {
     private static var desktopTools: [[String: Any]] {
         let photo = [
             "type": "string",
-            "description": "Copy the opaque photo string from current_photo exactly, preserving case",
+            "description": "Copy the opaque photo string from inspect_photo or current_photo exactly, preserving case",
         ]
         let revision = [
             "type": "string",
-            "description": "Copy the latest revision string exactly from current_recipe or the last successful write. Preserve case.",
+            "description": "Copy the latest revision string exactly from inspect_photo, current_recipe or the last successful write. Preserve case.",
         ]
         func edit(_ name: String, _ description: String, _ keys: [ParameterID]) -> [String: Any] {
             var args: [String: Any] = [
@@ -217,15 +217,30 @@ final class MCPServer {
                     ], "required": ["key", "value"], "additionalProperties": false] as [String: Any],
                 ] as [String: Any],
             ]
-            if name == "apply_mask" {
-                args["target"] = ["type": "string", "enum": ["subject", "people", "sky"]]
+            var required = args.keys.sorted()
+            if name == "apply_mask" || name == "edit_and_review" {
+                if name == "apply_mask" {
+                    required.append("target")
+                }
+                args["target"] = [
+                    "type": "string",
+                    "enum": ["subject", "people", "sky", "linear", "radial", "luminanceRange", "colorRange"],
+                    "description": "Set for local.* adjustments only. One agent mask per target. Repeating updates it.",
+                ]
+                args["geometry"] = [
+                    "type": "array",
+                    "items": ["type": "number"],
+                    "minItems": 2,
+                    "maxItems": 4,
+                    "description": "Omit for subject, people, sky. Required for linear [startX,startY,endX,endY], radial [cx,cy,rx,ry], colorRange [x,y] (uncropped, top-left 0,0 to 1,1), luminanceRange [low,high] (0..100).",
+                ] as [String: Any]
             }
             return tool(
                 name,
                 description +
                     " Use a new UUID per request and a JSON array of {key,value} objects with numeric values.",
                 args,
-                required: args.keys.sorted(),
+                required: required,
             )
         }
         return [
@@ -233,6 +248,16 @@ final class MCPServer {
                 "request_access",
                 "Ask again for the active photo only when the user explicitly requests a new session. Never retry automatically.",
                 [:],
+            ),
+            tool(
+                "inspect_photo",
+                "Start or refresh a single-photo edit. Returns permissions, current controls, exposure checks and a JPEG when permitted. View the returned image or its client-provided attachment before editing. Never call after denial.",
+                [:],
+            ),
+            edit(
+                "edit_and_review",
+                "Set global values (omit target) OR local values (specify target) and return new revision, measured clipping, and the rendered JPEG in one call. If applied is true do not repeat the write, even if review is unavailable.",
+                ParameterID.assistantGlobal + ParameterID.assistantLocal,
             ),
             tool("agent_status", "Poll during handoff. While driver is user or input, wait without editing.", [:]),
             tool(
@@ -277,7 +302,7 @@ final class MCPServer {
             ),
             edit(
                 "apply_mask",
-                "Apply local adjustments to a device-detected subject, people or sky. Local exposure is EV. Repeat to update the same mask. Manual masks are never replaced.",
+                "Apply local adjustments to a detected, geometric or range mask. Local exposure is EV. Repeat to update the same mask. Manual masks are never replaced.",
                 ParameterID.assistantLocal,
             ),
             tool(
@@ -304,8 +329,8 @@ final class MCPServer {
         else { throw RPCError(code: -32602, message: "Fresh access unavailable") }
         let name = fresh ? "current_photo" : name
         if fresh || (grant == nil && !requested) {
-            guard ["current_photo", "selection"].contains(name), arguments.isEmpty else {
-                throw RPCError(code: -32602, message: "Start with current_photo or selection.")
+            guard ["current_photo", "selection", "inspect_photo"].contains(name), arguments.isEmpty else {
+                throw RPCError(code: -32602, message: "Start with inspect_photo, current_photo or selection.")
             }
             var locator = DesktopLink.inbox
             if let namespace = ProcessInfo.processInfo.environment["REDLAMP_QA_INBOX"] {

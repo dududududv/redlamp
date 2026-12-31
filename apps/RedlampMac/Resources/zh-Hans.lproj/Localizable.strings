@@ -4117,3 +4117,11 @@
 "Request batch preview" = "请求批量预览";
 "Apply to %lld photos" = "应用到 %lld 张";
 "Applied to %lld photos" = "已应用到 %lld 张";
+
+"Checking the current photo" = "正在查看照片";
+
+"Checking the result" = "正在渲染调整结果";
+
+"Preparing edit" = "正在准备调色";
+
+"Round %lld" = "第 %lld 轮";

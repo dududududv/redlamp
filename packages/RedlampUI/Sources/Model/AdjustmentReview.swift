@@ -364,6 +364,10 @@ final class AssistantSliderMotion {
     private var elapsed = 0.0
     @ObservationIgnored private var animation: Task<Void, Never>?
 
+    func highlights(_ panel: PanelID) -> Bool {
+        !preview && !moves.isEmpty && panel.parameters.contains { moves[$0] != nil }
+    }
+
     func indication(for field: ParameterID) -> SliderIndication? {
         guard let move = moves[field] else { return nil }
         let t = min(1, elapsed / travel)
